@@ -461,9 +461,9 @@ test("Veteran save compatibility: the Bisky intro is already backfilled, then ke
   assert.equal(trip2.kind, "main_story");
   assert.equal(trip2.storyId, "story_soufrabi_dodgeball");
   assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("soufrabi_dodgeball"), true);
-  assert.equal(trip2.gauge.nextMainStoryId, null, "Limeiro Quiz stays gated until 90+ cards / 70+ slots");
+  assert.equal(trip2.gauge.nextMainStoryId, null, "Limeiro Quiz never queues behind the Journey gauge");
 
-  // 3. True endgame (uniqueOwned=92): triggers Limeiro Castle Ruler's Quiz!
+  // 3. Even at uniqueOwned=92 (without 99/100 designated slots), Journey never unlocks Limeiro Quiz!
   vetSave.eventGauge.current = vetSave.eventGauge.max;
   vetSave.eventGauge.ready = true;
   const trip3 = triggerJourneyEvent(vetSave, {
@@ -472,11 +472,10 @@ test("Veteran save compatibility: the Bisky intro is already backfilled, then ke
     spellsUsed: {},
     random: () => 0.2,
   });
-  assert.equal(trip3.kind, "main_story");
-  assert.equal(trip3.storyId, "story_limeiro_quiz");
-  assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("limeiro_quiz"), true);
-  assert.equal(trip3.gauge.nextMainStoryId, null, "all 12 main stories complete; no old chapters replay");
-  assert.equal(vetSave.eventGauge.completedMainStoryIds.length, 12);
+  assert.notEqual(trip3.storyId, "story_limeiro_quiz");
+  assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("limeiro_quiz"), false);
+  assert.equal(trip3.gauge.nextMainStoryId, null, "all 11 journey main stories complete; no old chapters replay");
+  assert.equal(vetSave.eventGauge.completedMainStoryIds.length, 11);
 });
 
 test("already-unlocked map sites reconcile queued main-story milestones without blocking later stories", () => {
@@ -521,15 +520,15 @@ test("already-unlocked map sites reconcile queued main-story milestones without 
   assert.equal(state.eventGauge.completedMainStoryIds.includes("story_antokiba_rps"), true);
 });
 
-test("110 Ruler Invite cannot resurrect the Limeiro map unlock encounter", () => {
+test("110 Ruler Invite never spawns a premature Limeiro encounter on the Journey bar", () => {
   const state = {
     eventGauge: {
       ...createEmptyEventGauge(),
       current: 100,
       ready: true,
-      completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+      completedMainStoryIds: MAIN_STORY_EVENTS.filter((m) => !m.autoTriggeredOnMap).map((m) => m.id),
     },
-    islandMap: { unlocked: true, unlockedSites: ["masadora_shop", "limeiro_quiz"] },
+    islandMap: { unlocked: true, unlockedSites: ["masadora_shop", "antokiba_rps"] },
     firstSpellPackOpened: true,
     firstSpellDuelCompleted: true,
   };
@@ -541,5 +540,7 @@ test("110 Ruler Invite cannot resurrect the Limeiro map unlock encounter", () =>
     random: () => 0,
   });
   assert.notEqual(result.title, "利梅罗城堡 · 支配者问答盛典");
+  assert.notEqual(result.title, "利梅罗城堡 · 支配者问答大会");
   assert.notEqual(result.freePacks.rare, 1);
+  assert.equal(state.islandMap.unlockedSites.includes("limeiro_quiz"), false);
 });

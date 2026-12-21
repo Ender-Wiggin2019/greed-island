@@ -287,7 +287,7 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "094": "对决偷牌优先锁定最稀有卡（Lv.3 起单次偷 2 张）",
   "095": "对决开局展开暗幕，旅途中可隐身绕开不想打的拦截。节奏对决每段第 5 招前额外回 1 格念气，每段限一次",
   "101": "岛屿旅途进度条满格门槛降低 20%",
-  "110": "商店永久额外 88 折，解锁利梅罗城堡问答奇遇",
+  "110": "商店永久额外 88 折，支配者问答大会享 1 次皇家豁免",
   "263": `感恩村民：每次岛屿奇遇赠送 ${VILLAGER_JOURNEY_COINS} 金币`,
   "266": "玛莎多拉商路通行证，常驻全店买包 94 折",
   "598": "按出战其他【生物】数，开局控住对手并震落金币（≥2 只翻开暗牌）",
@@ -1111,7 +1111,7 @@ export function evaluateActiveBuffs(
       case "110":
         shopDiscountPct += 12;
         hasRulerInvite = true;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "支配者邀请 · 88 折", detail: "全店额外 88 折并解锁利梅罗城堡问答奇遇", accent: "sun", icon: "ticket" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: "支配者邀请 · 88 折", detail: "全店额外 88 折，利梅罗支配者问答大会享 1 次答错豁免换题", accent: "sun", icon: "ticket" });
         break;
       case "263":
         villagerCount += 1;
@@ -1382,12 +1382,7 @@ function isMasterEggWarmable(
   const entry = bookState.widgets?.[cardId];
   if (entry?.hatched || lvInfo.maxed) return false;
   if ((Number(entry?.cooldownUntil) || 0) > now) return false;
-  const subMods = slot.subMods ?? evaluateCardSubAffixMods(bookState.v5Affixes?.[cardId] as never, altSet.has(cardId));
-  const effectiveSpeed = buffEval.widgetSpeedMult * (slot.localSpeedMult ?? subMods.hasteMult);
-  const passiveSteps = entry
-    ? Math.floor(elapsedForSanctuary(entry, now, effectiveSpeed * buffEval.eggAutoSpeedMult) / (20 * MIN_MS))
-    : 0;
-  const curProg = Math.floor(Number(entry?.progress) || 0) + passiveSteps;
+  const curProg = Math.floor(Number(entry?.progress) || 0);
   return curProg < 12;
 }
 
@@ -1576,12 +1571,10 @@ export function evaluateWidgetViews(
       statusLine = ready ? "孕育完成，可诞下稀有卡" : "秘石正在孕育";
       actionLabel = ready ? "诞下" : "孕育中";
     } else if (EGG_SET.has(cardId)) {
-      // Unified Master Eggs (037–045): secret hazy omens before hatching!
+      // Unified Master Eggs (037–045): pure active manual warming (12 steps, 3-minute CD; zero passive auto-hatching!)
       const omens = EGG_HAZY_OMENS[cardId] || ["壳内微微发热", "蛋身轻轻颤动", "裂纹浮现星芒"];
       const eggTarget = 12;
-      // Passive time progression (boosted by 099 佣人熊猫 auto-care!) + manual warming progress
-      const passiveSteps = Math.floor(elapsedForSanctuary(entry, now, effectiveSpeed * buffEval.eggAutoSpeedMult) / (20 * MIN_MS));
-      const curProgress = Math.min(eggTarget, Math.floor(Number(entry.progress) || 0) + passiveSteps);
+      const curProgress = Math.min(eggTarget, Math.floor(Number(entry.progress) || 0));
       progressRatio = curProgress / eggTarget;
       progressLabel = `${curProgress}/${eggTarget}`;
       if (hatched) {
@@ -2355,10 +2348,7 @@ export function interactWithWidget(
       result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
       return result;
     }
-    const eggElapsed = elapsedForSanctuary(entry, now, effectiveSpeed * buffEval.eggAutoSpeedMult);
-    const passiveSteps = Math.floor(eggElapsed / (20 * MIN_MS));
-    const remainderMs = eggElapsed % (20 * MIN_MS);
-    const curProg = Math.floor(Number(entry.progress) || 0) + passiveSteps;
+    const curProg = Math.floor(Number(entry.progress) || 0);
     if (curProg >= eggTarget) {
       entry.hatched = true;
       entry.progress = eggTarget;
@@ -2383,13 +2373,11 @@ export function interactWithWidget(
         const remainSec = Math.ceil(((entry.cooldownUntil || 0) - now) / 1000);
         throw Object.assign(new Error(`卡片冷却中，剩余 ${remainSec} 秒。`), { code: "WIDGET_ON_COOLDOWN", status: 409 });
       }
-      // Bake any earned passive steps into entry.progress so changing speed buffs later never rolls progress back.
-      const bakedBase = Math.min(eggTarget, Math.floor(Number(entry.progress) || 0) + passiveSteps);
       const gain = Math.max(1, Math.round(1 * subMods.growthMult * buffEval.growthExpMult * procMult));
-      const nextProg = Math.min(eggTarget, bakedBase + gain);
+      const nextProg = Math.min(eggTarget, curProg + gain);
       entry.progress = nextProg;
       entry.accrualAt = now;
-      entry.custom = { ...(entry.custom || {}), pausedElapsedMs: remainderMs };
+      entry.custom = { ...(entry.custom || {}), pausedElapsedMs: 0 };
       entry.cooldownUntil = nextProg >= eggTarget ? 0 : nextCooldown(manifestItem.cooldownMs);
       result.soundCue = "egg";
       const omens = EGG_HAZY_OMENS[cardId] || ["壳内温热"];
@@ -3754,16 +3742,6 @@ export function onPackOpenedWidgetsHook(
         );
       } else if (!hasPaladin) {
         bonusLuck -= 5;
-      }
-    }
-    if (EGG_SET.has(cardId) && cardId !== "007" && !entry.hatched && isPaid) {
-      const prevPts = Math.floor(Number(entry.custom?.eggPackPts) || 0);
-      const totalPts = prevPts + packWeight;
-      const stepGain = Math.floor(totalPts / 2);
-      entry.custom = { ...(entry.custom || {}), eggPackPts: totalPts % 2 };
-      if (stepGain > 0) {
-        entry.progress = Math.min(12, Math.floor(Number(entry.progress) || 0) + stepGain);
-        if (entry.progress >= 12) entry.cooldownUntil = 0;
       }
     }
   }

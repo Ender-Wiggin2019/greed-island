@@ -426,6 +426,10 @@ registerDict({
   "躲避球 · 宗师赛": { ja: "ドッジボール · 達人", en: "Dodgeball · Master" },
   "躲避球 · 进阶赛": { ja: "ドッジボール · 上級", en: "Dodgeball · Advanced" },
   "多利亚斯 · 风险骰台通关": { ja: "ドリアス · リスキーダイスをクリア", en: "Dorias · Clear Risky Dice" },
+  "集齐 99 张指定卡 · 利梅罗城堡满分问答": {
+    ja: "指定カード99種コンプ · リーメイロ城クイズ全問正解",
+    en: "Collect all 99 specified cards · Ace the Limeiro Castle Quiz",
+  },
   "利梅罗城堡 · 问答全对": { ja: "リーメイロ城 · クイズ全問正解", en: "Limeiro Castle · Ace the quiz" },
   "旅途发现秘境 · 宗师试炼": { ja: "旅で秘境を発見 · 達人試練", en: "Discover on a journey · Master Trial" },
   "旅途发现秘境 · 进阶试炼": { ja: "旅で秘境を発見 · 上級試練", en: "Discover on a journey · Advanced Trial" },

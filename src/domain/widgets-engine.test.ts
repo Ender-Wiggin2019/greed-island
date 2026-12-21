@@ -136,7 +136,7 @@ test("unified egg hatching (037–045) keeps secrets pre-hatch, reveals diff on 
   );
 });
 
-test("master egg takes 12 base warms (+1 each), enforces warm CD below 12, and cracks immediately when passive timer hits 12/12 during warm CD", () => {
+test("master egg takes 12 manual warms (+1 each, 3-min CD), never auto-hatches passively, and cracks immediately at 12/12", () => {
   const start = 20_000_000;
   const state: WidgetEngineBookState = {
     deck: ["038"],
@@ -146,11 +146,17 @@ test("master egg takes 12 base warms (+1 each), enforces warm CD below 12, and c
     cardExp: { "038": 0 },
   };
 
+  // Even after sitting idle for 2 hours, progress stays strictly 0/12 (pure manual warming)
+  const [idleView] = evaluateWidgetViews(state, { now: start + 120 * 60_000 });
+  assert.equal(idleView.progressLabel, "0/12");
+  assert.equal(idleView.actionLabel, "温养");
+  assert.equal(idleView.ready, true);
+
   // First warm advances by exactly 1 step (0 -> 1) and enters 3-minute warm cooldown
   const first = interactWithWidget(state, { cardId: "038", action: "primary" }, { now: start, random: () => 0.99 });
   assert.equal(state.widgets!["038"].progress, 1);
   assert.ok(first.statusText.includes("+1"));
-  assert.ok((state.widgets!["038"].cooldownUntil || 0) > start);
+  assert.equal(state.widgets!["038"].cooldownUntil, start + 3 * 60_000);
 
   // Warming again while < 12 and in cooldown is still blocked by WIDGET_ON_COOLDOWN
   assert.throws(
@@ -158,45 +164,23 @@ test("master egg takes 12 base warms (+1 each), enforces warm CD below 12, and c
     (err: { code?: string }) => err?.code === "WIDGET_ON_COOLDOWN",
   );
 
-  // Remaining 11 base warms (with passive anchor reset so only manual warms count) reach 12/12 in 12 total warms
+  // Remaining 11 manual warms (every 3 minutes) reach 12/12 with zero passive increments
   let t = start;
   for (let step = 2; step <= 12; step += 1) {
     t += 3 * 60_000;
-    state.widgets!["038"].accrualAt = t;
     interactWithWidget(state, { cardId: "038", action: "primary" }, { now: t, random: () => 0.99 });
     assert.equal(state.widgets!["038"].progress, step);
   }
   assert.equal(state.widgets!["038"].cooldownUntil, 0);
+  const [readyView] = evaluateWidgetViews(state, { now: t + 1_000 });
+  assert.equal(readyView.progressLabel, "12/12");
+  assert.equal(readyView.actionLabel, "破壳");
+  assert.equal(readyView.ready, true);
+
   const crackedAfter12 = interactWithWidget(state, { cardId: "038", action: "primary" }, { now: t + 1_000 });
   assert.equal(crackedAfter12.meta?.unifiedHatchAnimation, true);
+  assert.equal(crackedAfter12.meta?.hatchedKind, "master_egg");
   assert.equal(state.widgets!["038"].hatched, true);
-
-  // Warm 10 -> 11 right before a 20m passive tick, then passive timer pushes it to 12/12 during the 3m warm CD
-  const passiveState: WidgetEngineBookState = {
-    deck: ["039"],
-    widgets: {
-      "039": { cardId: "039", progress: 10, accrualAt: start - 19.5 * 60_000, cooldownUntil: 0, hatched: false, custom: {} },
-    },
-    cardExp: { "039": 0 },
-  };
-  interactWithWidget(passiveState, { cardId: "039", action: "primary" }, { now: start, random: () => 0.99 });
-  assert.equal(passiveState.widgets!["039"].progress, 11);
-  assert.ok((passiveState.widgets!["039"].cooldownUntil || 0) > start + 60_000);
-
-  // 31 seconds later: 20m passive step ticks -> curProgress = 11 + 1 = 12/12 while warm CD still has ~149s left
-  const tReady = start + 31_000;
-  const [view] = evaluateWidgetViews(passiveState, { now: tReady });
-  assert.equal(view.progressLabel, "12/12");
-  assert.equal(view.actionLabel, "破壳");
-  assert.equal(view.ready, true);
-  assert.equal(view.cooldownRemainingMs, 0);
-
-  // Clicking 破壳 right away succeeds instead of throwing WIDGET_ON_COOLDOWN
-  const hatched = interactWithWidget(passiveState, { cardId: "039", action: "primary" }, { now: tReady });
-  assert.equal(hatched.meta?.unifiedHatchAnimation, true);
-  assert.equal(hatched.meta?.hatchedKind, "master_egg");
-  assert.equal(passiveState.widgets!["039"].hatched, true);
-  assert.equal(passiveState.widgets!["039"].cooldownUntil, 0);
 });
 
 test("004 美肌温泉 accumulates alt-art meter and triggers player-chosen 10-min Alt-Art burst window", () => {
@@ -336,7 +320,8 @@ test("078 孤独的蓝宝石 caps empty-page bonus, removes solo speed/double pr
   const severState: WidgetEngineBookState = { deck: ["014"], cardExp: { "014": 3 } };
   assert.equal(evaluateActiveBuffs(severState, { now }).severCap, 6);
 
-  // Pack open hook scales 004 altMeter, 054 powder, 027 stamps, 037 egg, and 089 tax by actual paid spend
+  // Pack open hook scales 004 altMeter, 054 powder, 027 stamps, and 089 tax by actual paid spend;
+  // master eggs (037–045) only advance via manual warming clicks.
   const packState: WidgetEngineBookState = { deck: ["004", "054", "027", "089", "077", "037"] };
   const hook = onPackOpenedWidgetsHook(packState, {
     draws: [{ id: "049", variant: "alt" }],
@@ -350,7 +335,7 @@ test("078 孤独的蓝宝石 caps empty-page bonus, removes solo speed/double pr
   assert.equal(packState.altMeter?.value, 24);
   assert.equal(packState.widgets!["054"].custom?.powder, 4);
   assert.equal(packState.widgets!["027"].custom?.stamps, 4);
-  assert.equal(packState.widgets!["037"].progress, 2);
+  assert.equal(packState.widgets!["037"]?.progress ?? 0, 0);
   assert.equal(hook.bonusFreePacks.rare, 1);
 
   // Free vouchers do not farm 004 / 027 / 054 / egg progress
@@ -993,24 +978,25 @@ test("099 Panda Maid focuses on one-click AFK claiming + egg warming without hid
   assert.equal(fullWineState.widgets!["006"].charges, 0);
 });
 
-test("Master Egg manual warm bakes accrued passive steps so removing speed buffs never rolls progress back", () => {
+test("Master Egg progresses purely via manual warm clicks and removing speed buffs never rolls progress back", () => {
   const start = 60_000_000;
   const after20m = start + 20 * 60_000;
-  // With 047 (+35% speed), 20 real minutes = 27 boosted minutes -> 1 passive step + 7m remainder
+  // Even with 047 (+35% speed) equipped and 20m elapsed, zero passive steps accrue automatically
   const state: WidgetEngineBookState = {
     deck: ["047", "037"],
     widgets: { "037": { cardId: "037", progress: 2, accrualAt: start, cooldownUntil: 0 } },
     cardExp: { "037": 0 },
   };
   interactWithWidget(state, { cardId: "037", action: "primary" }, { now: after20m, basePages: 6, random: () => 0.99 });
-  // 2 base + 1 passive + 1 manual = 4, and 7m remainder saved in pausedElapsedMs
-  assert.equal(state.widgets!["037"].progress, 4);
-  assert.equal(state.widgets!["037"].custom?.pausedElapsedMs, 7 * 60_000);
+  // 2 base + 1 manual warm = 3 (no passive AFK step added), cooldown set by speed-scaled 3m interval
+  assert.equal(state.widgets!["037"].progress, 3);
+  assert.equal(state.widgets!["037"].custom?.pausedElapsedMs, 0);
+  assert.ok((state.widgets!["037"].cooldownUntil || 0) > after20m);
 
   // Removing 047 right after must NOT roll 037's progress backwards!
   state.deck = ["037"];
   const [afterRemove] = evaluateWidgetViews(state, { now: after20m + 1000, basePages: 6, cardIds: ["037"] });
-  assert.equal(afterRemove.progressLabel, "4/12");
+  assert.equal(afterRemove.progressLabel, "3/12");
 });
 
 test("076 Ruby honors shared return pool while 006 Wine Spring pays full WYSIWYG with zero smoothing", () => {

@@ -261,6 +261,8 @@ export default function IslandMap({
   coins = null,
   now,
   initialSiteId = null,
+  autoLaunchSiteId = null,
+  onAutoLaunchConsumed = null,
   onStartRps,
   onPlayRps,
   onStartMinigame,
@@ -280,18 +282,19 @@ export default function IslandMap({
 }) {
   const { t, tx } = useI18n();
   const sites = islandMap?.sites || ISLAND_MAP_SITES.map((s) => ({ ...s, discovered: true, completed: false, wins: 0, activeMatch: null }));
+  const isSecretSite = (site) => site.id === "nen_arena" || site.id === "limeiro_quiz";
   const visibleSites = useMemo(
-    () => sites.filter((site) => site.id !== "nen_arena" || site.discovered),
+    () => sites.filter((site) => !isSecretSite(site) || site.discovered),
     [sites],
   );
   const defaultSiteId = useMemo(() => {
     const initialSite = initialSiteId && sites.find((site) => site.id === initialSiteId);
-    if (initialSite && (initialSite.id !== "nen_arena" || initialSite.discovered)) return initialSite.id;
+    if (initialSite && (!isSecretSite(initialSite) || initialSite.discovered)) return initialSite.id;
     const discoveredArena = sites.find((site) => site.id === "nen_arena" && site.discovered);
     const firstDiscoveredMinigame = sites.find((s) => s.status === "minigame" && s.discovered);
     if (discoveredArena && (arenaBattle || !firstDiscoveredMinigame)) return discoveredArena.id;
-    return firstDiscoveredMinigame?.id || sites[0]?.id || "antokiba_rps";
-  }, [initialSiteId, sites, arenaBattle]);
+    return firstDiscoveredMinigame?.id || visibleSites[0]?.id || sites[0]?.id || "antokiba_rps";
+  }, [initialSiteId, sites, visibleSites, arenaBattle]);
 
   const [selectedId, setSelectedId] = useState(defaultSiteId);
   const [selectedStages, setSelectedStages] = useState({});
@@ -299,6 +302,7 @@ export default function IslandMap({
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState(null);
   const appliedInitialSiteRef = useRef(null);
+  const appliedAutoLaunchRef = useRef(null);
   const detailRef = useRef(null);
 
   useEffect(() => {
@@ -307,7 +311,7 @@ export default function IslandMap({
       appliedInitialSiteRef.current = null;
     } else if (
       initialSite &&
-      (initialSite.id !== "nen_arena" || initialSite.discovered) &&
+      (!isSecretSite(initialSite) || initialSite.discovered) &&
       appliedInitialSiteRef.current !== initialSite.id
     ) {
       appliedInitialSiteRef.current = initialSite.id;
@@ -351,10 +355,17 @@ export default function IslandMap({
     activeMatch: null,
     hasInsightBuff: false,
   };
-  const achievements = islandMap?.achievements || [];
-  const earnedCount = achievements.filter((a) => a.earned).length;
-  const discoveredCount = islandMap?.discoveredCount ?? sites.filter((s) => s.status === "minigame" && s.discovered).length;
-  const totalMinigames = islandMap?.totalMinigames ?? 4;
+  const limeiroDiscovered = useMemo(
+    () => sites.some((s) => s.id === "limeiro_quiz" && s.discovered),
+    [sites],
+  );
+  const visibleAchievements = useMemo(
+    () => (islandMap?.achievements || []).filter((a) => a.siteId !== "limeiro_quiz" || limeiroDiscovered),
+    [islandMap?.achievements, limeiroDiscovered],
+  );
+  const earnedCount = visibleAchievements.filter((a) => a.earned).length;
+  const discoveredCount = visibleSites.filter((s) => s.status === "minigame" && s.discovered).length;
+  const totalMinigames = visibleSites.filter((s) => s.status === "minigame").length;
 
   const siteArtURL = (site, variant = "normal") =>
     site?.artAsset ? assetUrl(site.artAsset) : displayURL(site?.artCardId || "1005", variant);
@@ -398,6 +409,20 @@ export default function IslandMap({
       setLaunching(false);
     }
   }
+
+  useEffect(() => {
+    if (!autoLaunchSiteId) {
+      appliedAutoLaunchRef.current = null;
+      return;
+    }
+    if (appliedAutoLaunchRef.current === autoLaunchSiteId) return;
+    const target = visibleSites.find((s) => s.id === autoLaunchSiteId && s.discovered && s.status === "minigame");
+    if (!target) return;
+    appliedAutoLaunchRef.current = autoLaunchSiteId;
+    setSelectedId(target.id);
+    onAutoLaunchConsumed?.();
+    void launchMinigame(target);
+  }, [autoLaunchSiteId, visibleSites, onAutoLaunchConsumed]);
 
   if (!islandMap?.unlocked) {
     return (
@@ -452,7 +477,7 @@ export default function IslandMap({
           <span className={"imap-stat-pill" + (earnedCount > 0 ? " is-earned" : "")}>
             <TrophyCupGlyph size={16} />
             <span>地图成就</span>
-            <b>{earnedCount}/{Math.max(1, achievements.length)}</b>
+            <b>{earnedCount}/{Math.max(1, visibleAchievements.length)}</b>
           </span>
         </div>
       </header>
@@ -500,7 +525,9 @@ export default function IslandMap({
                 <path d="M384 250 Q 272 302 176 340" />
                 <path d="M384 250 Q 484 322 576 390" />
                 <path d="M384 250 Q 518 214 640 190" />
-                <path d="M384 250 Q 394 165 400 80" />
+                {visibleSites.some((site) => site.id === "limeiro_quiz") && (
+                  <path d="M384 250 Q 394 165 400 80" />
+                )}
                 <path d="M384 250 Q 312 192 224 180" />
                 {visibleSites.some((site) => site.id === "nen_arena") && (
                   <path className="imap-nen-route" d="M384 250 Q 352 326 368 405" />
@@ -666,6 +693,18 @@ export default function IslandMap({
 
                 <p className="imap-detail-lore">{t(selectedSite.canonNote)}</p>
 
+                {selectedSite.id === "limeiro_quiz" && (
+                  <p className={"imap-secret-hint" + (islandMap?.hasRulerInvite ? " is-perk-active" : "")}>
+                    <span>
+                      {islandMap?.hasRulerInvite
+                        ? t("「110 支配者的邀请」已出战：本次应考享 1 次皇家豁免（答错免淘汰并由考官另换一题）")
+                        : islandMap?.ownsRulerInvite
+                          ? t("将已持有的「110 支配者的邀请」放入 Book! 出战，应考可享 1 次皇家豁免换题")
+                          : t("十题满分全对通关；若在 Book! 装备「110 支配者的邀请」，可享 1 次皇家豁免换题")}
+                    </span>
+                  </p>
+                )}
+
                 {selectedSite.id !== "nen_arena" && selectedSite.status === "minigame" && Array.isArray(selectedSite.stages) && selectedSite.stages.length > 0 && (
                   <div className="imap-arena-stages-wrap">
                     <div className="imap-secret-stages" role="radiogroup" aria-label="选择赛场难度">
@@ -747,7 +786,7 @@ export default function IslandMap({
                       <Sparkles size={17} aria-hidden="true" />
                       <span>
                         {selectedSite.activeMatch?.status === "active"
-                          ? `继续第 ${selectedSite.activeMatch.round}/${selectedSite.activeMatch.totalRounds || (selectedSite.id === "antokiba_rps" ? RPS_TOTAL_ROUNDS : selectedSite.id === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3)} 轮挑战`
+                          ? `继续第 ${selectedSite.activeMatch.round}/${selectedSite.activeMatch.totalRounds || (selectedSite.id === "antokiba_rps" ? RPS_TOTAL_ROUNDS : selectedSite.id === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3)} ${selectedSite.id === "limeiro_quiz" ? "题" : "轮"}挑战`
                           : selectedArenaStageView
                             ? `挑战${selectedArenaStageView.label}（${selectedArenaStageView.totalRounds}${selectedSite.id === "antokiba_rps" ? "轮" : "波"}）`
                             : selectedSite.activeMatch
@@ -779,14 +818,14 @@ export default function IslandMap({
         </aside>
       </div>
 
-      {/* 4 Exclusive Map Achievements (prizes stay hidden until earned!) */}
+      {/* Exclusive Map Achievements (prizes stay hidden until earned; Limeiro hidden until 99/100 or legacy earned!) */}
       <section className="imap-trophy-section" aria-label="常驻地图试炼成就">
         <header className="imap-trophy-head">
-          <strong>地图常驻成就（{earnedCount}/{achievements.length}）</strong>
+          <strong>地图常驻成就（{earnedCount}/{visibleAchievements.length}）</strong>
           <span>通关各地标试炼后点亮专属印记并揭晓秘宝</span>
         </header>
         <div className="imap-ach-grid">
-          {achievements.map((ach) => {
+          {visibleAchievements.map((ach) => {
             const linkedSite = sites.find((s) => s.id === ach.siteId);
             const isDiscovered = Boolean(linkedSite?.discovered);
             const card = byId?.get?.(ach.rewardCardId) || {
@@ -902,6 +941,7 @@ export default function IslandMap({
           siteId={openModalSiteId}
           match={islandMap?.minigames?.[openModalSiteId]?.activeMatch}
           hasInsightBuff={Boolean(islandMap?.hasInsightBuff)}
+          hasRulerInvite={Boolean(islandMap?.hasRulerInvite)}
           byId={byId}
           coins={coins}
           now={now}

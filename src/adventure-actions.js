@@ -132,13 +132,17 @@ import { ARMORY_TAG_IDS, PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./domain/ca
 import {
   ISLAND_MAP_ACHIEVEMENTS,
   ISLAND_MAP_GATE_VERSION,
+  RULER_QUIZ_SLOT_TARGET,
   buildIslandMapView,
+  countLimeiroSlotProgress,
   getMapSiteSpec,
+  hasEarnedRulersBlessing,
   isGenericMinigameSiteId,
   normalizeIslandMapState,
   playAntokibaRpsRound,
   playMapMinigameStep,
   reconcileIslandMapGate,
+  syncLimeiroMapAccess,
   unlockIslandMapState,
   startAntokibaRpsMatch,
   startMapMinigameMatch,
@@ -667,6 +671,9 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
     if (byId.has(id) && byId.get(id).type !== "gm") recorded.add(id);
   }
   bookState.catalogUnlocked = [...recorded];
+  // Enforce the 99/100 Designated Pocket gate for Limeiro Castle (000):
+  // already-earned saves stay untouched; 99/100 saves auto-unlock; premature legacy unlocks hide.
+  syncLimeiroAccessOnBook(bookState, { owned, now });
   // Never grant or backfill series completion rewards on load: existing saves
   // keep an empty list until a future draw touches a completed series.
   bookState.seriesRewardsClaimed = normalizeSeriesRewardsClaimed(
@@ -882,6 +889,25 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     facts: trialFacts,
     now: t,
   });
+  const limeiroAccessFacts = {
+    ownedCardIds: sets.owned,
+    catalogUnlocked: bookState?.catalogUnlocked,
+    catalogAltUnlocked: bookState?.catalogAltUnlocked,
+    catalogStereoUnlocked: bookState?.catalogStereoUnlocked,
+    islandMap: bookState?.islandMap,
+  };
+  const rulerSlotsCollected = countLimeiroSlotProgress(limeiroAccessFacts);
+  const rulerEarned = hasEarnedRulersBlessing(limeiroAccessFacts);
+  const rulerSummonAcked = liveEventGauge.completedMainStoryIds.includes("story_limeiro_quiz");
+  const rulerSummon = {
+    pending: !rulerEarned && rulerSlotsCollected >= RULER_QUIZ_SLOT_TARGET && !rulerSummonAcked,
+    unlocked: rulerEarned || rulerSlotsCollected >= RULER_QUIZ_SLOT_TARGET,
+    earned: rulerEarned,
+    slotsCollected: rulerSlotsCollected,
+    target: RULER_QUIZ_SLOT_TARGET,
+    hasRulerInvite: Boolean(buffEval.hasRulerInvite),
+    ownsRulerInvite: sets.owned.has("110"),
+  };
   const pendingTrialSpec = normTrials.pendingTrialId ? getDesignatedTrialSpec(normTrials.pendingTrialId) : null;
   const pendingDesignatedTrial = pendingTrialSpec
     ? buildDesignatedTrialLaunchView(pendingTrialSpec, {
@@ -926,6 +952,7 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
       activeDeck: activeDeckIds,
       facts: trialFacts,
     }),
+    rulerSummon,
     discoveredTrials,
     pendingDesignatedTrial,
     nenArena: arenaProfile(bookState, sets.owned),
@@ -1487,6 +1514,7 @@ export function settleOpenedPack({
     bookState,
     ladderFacts({ owned: after.owned, catalogById: byId, paidPacksCount: paidPacksCountAfter, bookState }),
   );
+  syncLimeiroAccessOnBook(bookState, { owned: after.owned, now });
   const afterAlts = effectiveAltSet(after.alts, bookState);
   const buffModsAfter = evaluateActiveBuffs(bookState, {
     now,
@@ -1774,6 +1802,30 @@ function applyMapMinigameReward(bookState, total, byId, reward, siteSpec) {
     const siteTitle = siteSpec ? siteSpec.name : "地图赛场";
     total.text = `再次制霸「${siteTitle}」！赢得卫冕奖金 +${int(reward.coins)} 金币！`;
   }
+}
+
+function syncLimeiroAccessOnBook(bookState, { owned = new Set(), now = Date.now() } = {}) {
+  const synced = syncLimeiroMapAccess(bookState.islandMap, {
+    ownedCardIds: owned,
+    catalogUnlocked: bookState.catalogUnlocked,
+    catalogAltUnlocked: bookState.catalogAltUnlocked,
+    catalogStereoUnlocked: bookState.catalogStereoUnlocked,
+    now,
+  });
+  bookState.islandMap = synced.state;
+  if (synced.revokedLegacySite) {
+    const gauge = normalizeEventGauge(bookState.eventGauge);
+    gauge.completedMainStoryIds = gauge.completedMainStoryIds.filter((id) => id !== "story_limeiro_quiz");
+    if (gauge.nextMainStoryId === "story_limeiro_quiz") gauge.nextMainStoryId = null;
+    bookState.eventGauge = gauge;
+    if (
+      bookState.adventure?.event &&
+      (bookState.adventure.event.id === "ruler_banquet" || bookState.adventure.event.storyId === "story_limeiro_quiz")
+    ) {
+      bookState.adventure.event = null;
+    }
+  }
+  return synced;
 }
 
 function ensureMapFrameUnlockedForTrial(bookState, now) {
@@ -2910,6 +2962,14 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         bookState.tutorial = { step: "done" };
       } else if (kind === "card-adjustments") {
         changed = acknowledgeCardAdjustmentNotices(bookState.cardAdjustmentNotices, input.releaseIds, owned);
+      } else if (kind === "ruler-summon") {
+        const gauge = normalizeEventGauge(bookState.eventGauge);
+        if (!gauge.completedMainStoryIds.includes("story_limeiro_quiz")) {
+          gauge.completedMainStoryIds.push("story_limeiro_quiz");
+          bookState.eventGauge = gauge;
+        } else {
+          changed = false;
+        }
       } else {
         throw ruleError("ACK_INVALID", "Unknown acknowledgement", 400);
       }
@@ -2993,8 +3053,23 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       };
       const started = siteId === "antokiba_rps"
         ? startAntokibaRpsMatch(bookState.islandMap, now, input, coins, { stage: input.stage, facts: mFacts })
-        : startMapMinigameMatch(bookState.islandMap, siteId, { now, random, retry: input, coins, stage: input.stage, facts: mFacts });
+        : startMapMinigameMatch(bookState.islandMap, siteId, {
+            now,
+            random,
+            retry: input,
+            coins,
+            stage: input.stage,
+            facts: mFacts,
+            hasRulerInvite: Boolean(mBuffs.hasRulerInvite),
+          });
       bookState.islandMap = started.state;
+      if (siteId === "limeiro_quiz") {
+        const gauge = normalizeEventGauge(bookState.eventGauge);
+        if (!gauge.completedMainStoryIds.includes("story_limeiro_quiz")) {
+          gauge.completedMainStoryIds.push("story_limeiro_quiz");
+          bookState.eventGauge = gauge;
+        }
+      }
       total.coins -= started.cost;
       response = {
         siteId,
@@ -3412,6 +3487,34 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
   // Collection copies never go negative either (throws COLLECTION_UNDERFLOW).
   const collectionAfter = applyCollectionDelta(collection, total.collection);
   const after = collectionSets(collectionAfter, byId);
+  const limeiroSync = syncLimeiroAccessOnBook(bookState, { owned: after.owned, now });
+  if (limeiroSync.autoUnlockedNow && response.islandMap) {
+    const postAlts = effectiveAltSet(after.alts, bookState);
+    const postBuffs = evaluateActiveBuffs(bookState, {
+      now,
+      altCardIds: postAlts,
+      ownedCardIds: after.owned,
+      walletCoins: coins + total.coins,
+    });
+    const postActiveDeck = postBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
+    const postFacts = {
+      ...storyFacts({
+        owned: after.owned,
+        collectible: after.collectible,
+        alts: postAlts,
+        paidPacksCount: ctx.paidPacksCount,
+        bookState,
+      }),
+      catalogUnlocked: bookState.catalogUnlocked,
+      catalogAltUnlocked: bookState.catalogAltUnlocked,
+      catalogStereoUnlocked: bookState.catalogStereoUnlocked,
+    };
+    response.islandMap = buildIslandMapView(bookState.islandMap, {
+      ownedCardIds: after.owned,
+      activeDeck: postActiveDeck,
+      facts: postFacts,
+    });
+  }
   const newlyUnlockedPacks = refreshPackUnlocks(
     bookState,
     ladderFacts({ owned: after.owned, catalogById: byId, paidPacksCount: ctx.paidPacksCount, bookState }),

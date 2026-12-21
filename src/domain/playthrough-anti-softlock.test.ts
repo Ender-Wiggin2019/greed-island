@@ -270,21 +270,23 @@ test("Layer-3 Anti-Softlock Playthrough Bot: 100 seeds complete all 8 Main Story
         }
       }
 
+      const journeyStories = MAIN_STORY_EVENTS.filter((s) => !s.autoTriggeredOnMap);
       const completedStories = bookState.eventGauge?.completedMainStoryIds || [];
       const unlockedPacks = bookState.unlockedPacks || [];
       if (
-        completedStories.length >= MAIN_STORY_EVENTS.length &&
+        journeyStories.every((s) => completedStories.includes(s.id)) &&
         PACK_LADDER_IDS.every((pid) => unlockedPacks.includes(pid))
       ) {
         break;
       }
     }
 
+    const journeyStories = MAIN_STORY_EVENTS.filter((s) => !s.autoTriggeredOnMap);
     const completed = bookState.eventGauge?.completedMainStoryIds || [];
     assert.equal(
-      completed.length,
-      MAIN_STORY_EVENTS.length,
-      `Seed ${seed} stalled at ${completed.length}/${MAIN_STORY_EVENTS.length} chapters (${completed.join(",")})`,
+      journeyStories.filter((s) => completed.includes(s.id)).length,
+      journeyStories.length,
+      `Seed ${seed} stalled at ${completed.length}/${journeyStories.length} chapters (${completed.join(",")})`,
     );
     for (const pid of PACK_LADDER_IDS) {
       assert.ok(

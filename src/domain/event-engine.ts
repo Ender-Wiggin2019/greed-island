@@ -22,7 +22,12 @@ import { CARD_CATALOG } from "./cards-catalog.ts";
 import { ARENA_SITE, BISKY_INTRO, BISKY_STORY, ENCOUNTERS, meetingForStage, realNpc, rememberMeeting } from "./arena-encounters.js";
 import { ECONOMY } from "./economy-config.ts";
 import { FULL_ART_PACK_WIDGET_COINS, RARE_PACK_WIDGET_COINS } from "../pack-ladder.js";
-import { unlockIslandMapState, type DiscoverableMapSiteId } from "./island-map.ts";
+import {
+  RULER_QUIZ_SLOT_TARGET,
+  countNonRulerSlots,
+  unlockIslandMapState,
+  type DiscoverableMapSiteId,
+} from "./island-map.ts";
 
 export const EVENT_GAUGE_MAX = 100;
 export const EVENT_GAUGE_MAX_OVERFLOW = 2;
@@ -65,6 +70,8 @@ interface MainStoryDefinition extends MainStoryEventSpec {
   prereqId: string | null;
   /** Independent key story milestone: never freezes earlier/later linear chapters and always backfills for veteran saves. */
   independentMilestone?: boolean;
+  /** Auto-triggered directly by a collection milestone (e.g. 99/100 Ruler's Quiz summons), never queued behind the Journey gauge. */
+  autoTriggeredOnMap?: boolean;
   /** Optional permanent Island Map minigame site unlocked by this chapter. */
   unlockMapSiteId?: DiscoverableMapSiteId;
   alreadyUnlockedCoins?: number;
@@ -100,6 +107,7 @@ function completedStoryIds(gauge: EventGauge, facts: MainStoryFacts): Set<string
   const done = new Set(gauge.completedMainStoryIds);
   const unlocked = new Set(facts.unlockedMapSiteIds);
   for (const story of MAIN_STORY_EVENTS) {
+    if (story.autoTriggeredOnMap) continue;
     if (story.unlockMapSiteId && unlocked.has(story.unlockMapSiteId)) done.add(story.id);
   }
   return done;
@@ -280,23 +288,21 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     qualifies: (f) => f.uniqueOwned >= 80 || (Number(f.altOwned) || 0) >= 15,
   },
   {
-    // True Endgame Championship Milestone: Limeiro Castle Ruler's Quiz only opens when the hunter is close to mastering Greed Island!
+    // True 99/100 Designated Pocket Milestone: Limeiro Castle Ruler's Quiz auto-triggers immediately upon collecting all 99 other slot cards (001–099), never via the Journey gauge!
     id: "story_limeiro_quiz",
     order: 11,
     prereqId: null,
     independentMilestone: true,
+    autoTriggeredOnMap: true,
     unlockMapSiteId: "limeiro_quiz",
-    title: "利梅罗城堡 · 支配者问答盛典",
-    subtitle: "终局主线 · 云海首都终极考核",
+    title: "利梅罗城堡 · 支配者问答大会",
+    subtitle: "终局召请 · 指定口袋 99/100 自动触发",
     unlockPackId: null,
-    triggerDescription: "终局收录 90 种非咒语卡、拥有 70 种指定口袋卡，或携「110 支配者的邀请」且收录 75 种卡触发",
-    narration: "云海之上的利梅罗白城降下皇家火漆邀函——只有走遍玛莎多拉与各大秘境的资深猎人，方有资格登殿接受五题终极考核！",
-    rewardText: "永久开启地图常驻终局试炼「利梅罗城堡 · 支配者问答盛典」",
+    triggerDescription: "集齐除 № 000 之外的全部 99 张指定口袋卡（001–099）后自动触发全岛召请",
+    narration: "你已集齐除 000 号之外的全部 99 张指定口袋卡！云海之上的利梅罗白城向全岛发出召请——登殿参加十题满分支配者问答大会！",
+    rewardText: "自动开启地图常驻终局试炼「利梅罗城堡 · 支配者问答大会」",
     rewardCoins: 0,
-    qualifies: (f) =>
-      f.uniqueOwned >= 90 ||
-      countSlotOwned(f) >= 70 ||
-      (Boolean(f.ownedCardIds?.has("110")) && f.uniqueOwned >= 75),
+    qualifies: (f) => countNonRulerSlots(f.ownedCardIds) >= RULER_QUIZ_SLOT_TARGET,
   },
 ]);
 
@@ -392,6 +398,7 @@ export function findNextMainStory(
   const done = completedStoryIds(gauge, facts);
   if (!done.has(BISKY_STORY) && biskyTrial.qualifies(facts, gauge)) return biskyTrial;
   for (const story of MAIN_STORY_EVENTS) {
+    if (story.autoTriggeredOnMap) continue;
     if (done.has(story.id)) continue;
     if (story.prereqId && !done.has(story.prereqId)) {
       if (story.independentMilestone) continue;
@@ -531,14 +538,6 @@ const NEGATIVE_TWISTS = Object.freeze([
   { id: "neg_fog", title: "迷雾森林的陷阱", narration: "林中白雾骤起，你在岔路踩中了旧猎人留下的绊脚阵，狼狈丢下些许盘缠脱身。", coinPenalty: 15 },
   { id: "neg_forger", title: "黑市赝品摊主", narration: "街角摊主向你兜售金光闪闪的神秘礼盒，付完定金才发觉只是空盒！", coinPenalty: 18 },
 ]);
-
-const CASTLE_QUIZ_EVENT = Object.freeze({
-  id: "castle_limero_quiz",
-  title: "利梅罗城堡 · 支配者问答盛典",
-  narration: "凭「110 支配者的邀请」踏入首都利梅罗城堡！你从容答对全部岛屿谜题，赢得丰厚皇家赏金与稀有包券！",
-  coins: 88,
-  freePack: "rare",
-});
 
 export interface JourneyEventMods {
   eventPositiveBias?: number;
@@ -1077,32 +1076,9 @@ export function triggerJourneyEvent(
     return res;
   }
 
-  // Positive Fortune Encounter (075 Alexandrite high-variance OR 110 Ruler Invite castle quiz!)
-  // The castle quiz is the one-time unlock encounter for the permanent
-  // Limeiro map site; after discovery, 110 only affects ordinary fortune
-  // resolution and cannot resurrect the unlock event.
-  if (mods.hasRulerInvite && !new Set(storyFacts.unlockedMapSiteIds).has("limeiro_quiz") && random() < 0.25) {
-    const coins = Math.round(CASTLE_QUIZ_EVENT.coins * rewardMult);
-    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
-    bookState.eventGauge = gauge;
-    const res: TriggerJourneyResult = {
-      kind: "fortune",
-      nature: "fortune",
-      title: CASTLE_QUIZ_EVENT.title,
-      subtitle: "利梅罗特权奇遇",
-      narration: CASTLE_QUIZ_EVENT.narration,
-      rewardText: `获得 +${coins} 金币，附赠稀有包券 ×1`,
-      coinsDelta: coins,
-      luckDelta: 0,
-      freePacks: { [CASTLE_QUIZ_EVENT.freePack]: 1 },
-      grantedCards: [],
-      gate,
-      gauge,
-    };
-    applyPostEventPassives(bookState, res, mods, opts.facts?.ownedCardIds);
-    return res;
-  }
-
+  // Positive Fortune Encounter (075 Alexandrite high-variance).
+  // Note: 110 Ruler's Invitation now grants shop 88折 + 1 Royal Exemption inside the 99/100 Limeiro Castle Quiz,
+  // never spawning a premature castle quiz encounter on the Journey bar.
   if (mods.hasAlexandrite && random() < 0.5) {
     const jackpot = random() < 0.72;
     const coins = jackpot ? Math.round(52 * rewardMult) : -8;

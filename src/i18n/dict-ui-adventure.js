@@ -1062,7 +1062,57 @@ registerDict({
   "收录指定口袋卡": { ja: "指定ポケット収録", en: "Specified Cards" },
   "收录全幅异画": { ja: "フルアート収録", en: "Full-Art Cards" },
   "动作躲避球 · 接杀反轰": { ja: "アクションドッジボール", en: "Action Dodgeball · Catch & Counter" },
+  "支配者问答": { ja: "支配者クイズ", en: "Ruler's Quiz" },
   "支配者五题考核": { ja: "支配者の5問試験", en: "Ruler's 5-Question Quiz" },
+  "全岛召请 · 支配者问答大会": { ja: "全島招集 · 支配者クイズ大会", en: "Island-Wide Summons · Ruler's Quiz" },
+  "GREED ISLAND · {cur}/{target} FULL-ISLAND SUMMON": {
+    ja: "GREED ISLAND · {cur}/{target} 全島招集",
+    en: "GREED ISLAND · {cur}/{target} FULL-ISLAND SUMMON",
+  },
+  "利梅罗城堡召请": { ja: "リーメイロ城の招集状", en: "Limeiro Castle Summons" },
+  "指定口袋 99/100 达成 · 地图地标已开启": {
+    ja: "指定ポケット 99/100 達成 · 地図スポット解放",
+    en: "99/100 Specified Pocket Complete · Map Landmark Open",
+  },
+  "利梅罗城堡向你敞开殿门": {
+    ja: "リーメイロ城の正門が開かれた",
+    en: "Limeiro Castle Opens Its Gates",
+  },
+  "你已集齐除 № 000 之外的全部 99 张指定口袋卡。云海之上的白石城堡已向全岛降下火漆召请——唯有十题满分折桂的猎人，方能受颁传说中的终极限定卡。": {
+    ja: "№ 000 を除く指定ポケット99種をすべて集めました。雲海の上の白石城から全島へ封蝋の招集状が届いています——10問全問正解で優勝したハンターだけが、伝説の究極限定カードを授かります。",
+    en: "You have collected all 99 Specified Pocket cards besides No. 000. The white castle above the clouds has issued an island-wide summons—only a hunter who scores a perfect 10/10 claims the legendary final card.",
+  },
+  "终极考核：连续满分答对 {n} 道贪婪之岛实操与规则考题；答错即淘汰，休整 10 分钟或请考官喝茶可再次应考。": {
+    ja: "究極試験：グリードアイランドの実践・ルール問題に {n} 問連続で全問正解せよ。1問でも誤答すると失格となり、10分休憩または試験官へのお茶代で再挑戦できます。",
+    en: "Final Exam: Answer all {n} Greed Island gameplay and rules questions with a perfect score. One miss eliminates you; retry free every 10 minutes or treat the proctor to tea.",
+  },
+  "「110 支配者的邀请」已生效：本次登殿享 1 次皇家豁免（答错免淘汰并由考官另换一题）。": {
+    ja: "「110 支配者からの招待」発動中：今回の挑戦では王室免除を1回獲得（誤答しても失格せず別問題へ差し替え）。",
+    en: "\"110 Ruler's Invitation\" active: 1 Royal Exemption ready (one wrong answer swaps in a fresh question instead of elimination).",
+  },
+  "你已持有「110 支配者的邀请」：将其放入 Book! 出战后赴考，可享 1 次答错豁免换题特权。": {
+    ja: "「110 支配者からの招待」を所持中：Book! に編成して挑戦すると、1回だけ誤答免除＆問題差し替えの特権を得られます。",
+    en: "You own \"110 Ruler's Invitation\": equip it in Book! before taking the quiz for 1 Royal Exemption (fresh replacement question on a miss).",
+  },
+  "地图地标「利梅罗城堡」已永久点亮，你可随时往返应考；装备「110 支配者的邀请」可享 1 次皇家豁免。": {
+    ja: "地図スポット「リーメイロ城」が永久解放されました。いつでも挑戦可能で、「110 支配者からの招待」装備時は王室免除1回が付与されます。",
+    en: "\"Limeiro Castle\" is permanently open on the Map so you can challenge anytime; equip \"110 Ruler's Invitation\" for 1 Royal Exemption.",
+  },
+  "立即登殿参加支配者问答": { ja: "今すぐ登城して支配者クイズへ", en: "Enter Limeiro Castle Quiz Now" },
+  "稍后从地图赴约": { ja: "あとで地図から向かう", en: "Visit Later From the Map" },
+  "稍后再去": { ja: "あとで向かう", en: "Later" },
+  "「110 支配者的邀请」已出战：本次应考享 1 次皇家豁免（答错免淘汰并由考官另换一题）": {
+    ja: "「110 支配者からの招待」編成中：王室免除1回（誤答時に別問題へ差し替え）",
+    en: "\"110 Ruler's Invitation\" active: 1 Royal Exemption ready (swaps in a fresh question on a miss)",
+  },
+  "将已持有的「110 支配者的邀请」放入 Book! 出战，应考可享 1 次皇家豁免换题": {
+    ja: "所持中の「110 支配者からの招待」を Book! に編成すると、1回分の王室免除が発動します",
+    en: "Equip your \"110 Ruler's Invitation\" in Book! for 1 Royal Exemption during the exam",
+  },
+  "十题满分全对通关；若在 Book! 装备「110 支配者的邀请」，可享 1 次皇家豁免换题": {
+    ja: "10問全問正解で合格。「110 支配者からの招待」を Book! に編成すると1回分の王室免除を獲得",
+    en: "Requires a perfect 10/10 score; equip \"110 Ruler's Invitation\" in Book! for 1 Royal Exemption",
+  },
   "已发现秘境": { ja: "発見済みの秘境", en: "Discovered Secret Landmarks" },
   "每处秘境含三档难度 · 休整 10 分钟后可免费再战": {
     ja: "各秘境に3段階の難易度 · 10分休憩で無料再戦",

@@ -658,6 +658,10 @@ registerDict({
     ja: "島の旅路ゲージの満タン必要量を 20% 軽減",
     en: "Reduces the Island Journey gauge requirement by 20%",
   },
+  "商店永久额外 88 折，支配者问答大会享 1 次皇家豁免": {
+    ja: "ショップ常時追加 12%OFF、支配者クイズ大会で王室免除 1 回",
+    en: "Permanent extra 12% shop discount and 1 Royal Exemption in the Ruler's Quiz",
+  },
   "商店永久额外 88 折，解锁利梅罗城堡问答奇遇": {
     ja: "ショップ常時追加 12%OFF、さらにリメイロ城のクイズ奇遇を解放",
     en: "Permanent extra 12% shop discount and unlocks the Limeiro Castle Quiz encounter",
@@ -864,6 +868,10 @@ registerDict({
     en: "Lowers the progress required to trigger Island Journeys by 20%",
   },
   "支配者邀请 · 88 折": { ja: "支配者の招待 · 12%OFF", en: "Ruler's Invitation · 12% Off" },
+  "全店额外 88 折，利梅罗支配者问答大会享 1 次答错豁免换题": {
+    ja: "全店追加 12%OFF、リメイロ支配者クイズで誤答免除＆問題差し替え 1 回",
+    en: "Extra 12% off all shop packs & 1 Royal Exemption (fresh question) in the Limeiro Ruler's Quiz",
+  },
   "全店额外 88 折并解锁利梅罗城堡问答奇遇": {
     ja: "全店追加 12%OFF、リメイロ城のクイズ奇遇を解放",
     en: "Extra 12% off all shop packs & unlocks the Limeiro Castle Quiz",

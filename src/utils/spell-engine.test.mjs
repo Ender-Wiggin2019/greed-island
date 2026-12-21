@@ -830,12 +830,17 @@ test("pure 5-beat heist duel: zero resolve/heal, alert-3 auto-expose + bait-to-r
 
 /* ---------- events ---------- */
 
-test("27 events: 15 reserved stories (one per reserved card) + 12 others, 1-3 nodes, 2-3 choices", () => {
-  assert.equal(EVENT_IDS.length, 27);
+test("26 events: 14 reserved stories (000 via 99/100 map quiz, 083 via RPS) + 12 others, 1-3 nodes, 2-3 choices", () => {
+  assert.equal(EVENT_IDS.length, 26);
+  assert.equal(EVENTS.ruler_quiz, undefined, "legacy ruler_quiz backdoor for #000 must stay removed");
   const reserved = EVENT_IDS.filter((id) => EVENTS[id].kind === "reserved");
-  assert.equal(reserved.length, 15);
-  assert.deepEqual(new Set(reserved.map((id) => EVENTS[id].cardId)), new Set(RESERVED.map((c) => c.id)));
+  assert.equal(reserved.length, 14);
+  assert.deepEqual(
+    new Set(reserved.map((id) => EVENTS[id].cardId)),
+    new Set(RESERVED.filter((c) => c.id !== "000").map((c) => c.id)),
+  );
   assert.equal(RESERVED_CARD_IDS.size, 16);
+  assert.ok(RESERVED_CARD_IDS.has("000"), "000 Ruler's Blessing remains reserved");
   assert.ok(RESERVED_CARD_IDS.has("083"), "083 Sword of Truth is also reserved");
   for (const id of EVENT_IDS) {
     const ev = EVENTS[id];
@@ -872,7 +877,7 @@ test("every event id is reachable via startEvent", () => {
     seen.add(ev.id);
     book.adventure.event = null;
   }
-  assert.equal(seen.size, 27);
+  assert.equal(seen.size, 26);
   const again = startEvent(book, { mode: "revisit" }, ctx);
   assert.ok(seen.has(again.id));
 });
@@ -908,27 +913,27 @@ test("every choice of every node resolves without throwing (win and lose rolls)"
 test("eventView: narration, step i/n, tags, disabled reasons, markBest", () => {
   const book = makeBook();
   const ctx = makeCtx({ wallet: 5, eventMods: { markBest: true } });
-  const st = startEvent(book, { eventId: "ruler_quiz" }, ctx);
+  const st = startEvent(book, { eventId: "razor_dodgeball" }, ctx);
   const v = eventView(st, { ...ctx, bookState: book });
-  assert.equal(v.title, "支配者问答大会");
-  assert.equal(v.cardId, "000");
+  assert.equal(v.title, "磊札躲避球");
+  assert.equal(v.cardId, "002");
   assert.equal(v.step, 1);
   assert.equal(v.steps, 3);
-  const join = v.choices.find((c) => c.id === "join");
-  assert.deepEqual(join.costs, [{ kind: "coins", amount: 30 }]);
-  assert.equal(join.enabled, false);
-  assert.equal(join.reason, "金币不足");
-  assert.equal(join.recommended, true);
-  assert.equal(join.continues, true);
-  assert.equal(v.choices.find((c) => c.id === "watch").recommended, false);
+  const hire = v.choices.find((c) => c.id === "hire");
+  assert.deepEqual(hire.costs, [{ kind: "coins", amount: 30 }]);
+  assert.equal(hire.enabled, false);
+  assert.equal(hire.reason, "金币不足");
+  assert.equal(hire.recommended, true);
+  assert.equal(hire.continues, true);
+  assert.equal(v.choices.find((c) => c.id === "quit").recommended, false);
 
   const b2 = makeBook();
-  b2.adventure.event = { id: "ruler_quiz", node: "q2", step: 3, steps: 3, mode: "drift", flags: [] };
+  b2.adventure.event = { id: "genie_list", node: "review", step: 2, steps: 2, mode: "drift", flags: [] };
   const v2 = eventView(b2.adventure.event, { ...makeCtx(), bookState: b2 });
   const check = v2.choices.find((c) => c.id === "check");
   assert.equal(check.enabled, false);
   assert.match(check.reason, /解析/);
-  assert.deepEqual(v2.choices.find((c) => c.id === "heal").rewards, [{ kind: "card", cardId: "000", reserved: true }]);
+  assert.deepEqual(v2.choices.find((c) => c.id === "rewrite").rewards, [{ kind: "card", cardId: "015", reserved: true }]);
 });
 
 test("reserved card is granted once; afterwards a consolation is paid", () => {

@@ -64,6 +64,7 @@ import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
 import DesignatedTrialModal from "./components/DesignatedTrialModal";
 import IslandMap from "./components/IslandMap";
+import RulerSummonModal from "./components/RulerSummonModal";
 import { ARENA_SITE, BISKY_STORY } from "./domain/arena-encounters.js";
 import TradeShop from "./components/TradeShop";
 import PackUnlockBanner from "./components/PackUnlockBanner";
@@ -948,6 +949,9 @@ function Game({ fromTitle }) {
 
   const [adventureStage, setAdventureStage] = useState(null);
   const [mapFocusSiteId, setMapFocusSiteId] = useState(null);
+  const [mapAutoLaunchSiteId, setMapAutoLaunchSiteId] = useState(null);
+  const [rulerSummonAcking, setRulerSummonAcking] = useState(false);
+  const [dismissedRulerSummonUsers, setDismissedRulerSummonUsers] = useState({});
   const [duelBriefing, setDuelBriefing] = useState(null);
   const [switchingPreset, setSwitchingPreset] = useState(false);
   const [journeyNotice, setJourneyNotice] = useState(null);
@@ -1213,6 +1217,27 @@ function Game({ fromTitle }) {
     if (typeof siteId === "string" && siteId) setMapFocusSiteId(siteId);
     window.location.hash = "#map";
   }, []);
+  const handleRulerSummonAction = useCallback(async (enterImmediately) => {
+    const userId = sessionRef.current?.user?.id;
+    if (rulerSummonAcking) return;
+    setRulerSummonAcking(true);
+    if (userId) {
+      setDismissedRulerSummonUsers((prev) => ({ ...prev, [userId]: true }));
+    }
+    try {
+      await adventureCall("adventure/ack", { kind: "ruler-summon", ...(userId ? { expectedUserId: userId } : {}) }, null, { quiet: true });
+    } catch {
+      /* best effort; local dismissal prevents trapping the player */
+    } finally {
+      setRulerSummonAcking(false);
+    }
+    if (enterImmediately) {
+      setAdventureStage(null);
+      setMapFocusSiteId("limeiro_quiz");
+      setMapAutoLaunchSiteId("limeiro_quiz");
+      window.location.hash = "#map";
+    }
+  }, [adventureCall, rulerSummonAcking]);
   const launchDesignatedTrial = useCallback(async (trialId, stage = null, retry = null) => {
     if (!trialId) return null;
     const payload = { trialId };
@@ -1688,10 +1713,26 @@ function Game({ fromTitle }) {
     heldCardIds,
     dismissedAdjustments,
   ]);
+  const showRulerSummon =
+    init === "ready" &&
+    Boolean(session?.starterClaimed) &&
+    Boolean(session?.adventure?.rulerSummon?.pending) &&
+    !dismissedRulerSummonUsers[session?.user?.id] &&
+    !opening &&
+    !pendingSeriesRewards &&
+    !pendingDuelRewards &&
+    !adventureStage &&
+    !detail &&
+    !modal &&
+    !diceStageOpen &&
+    !duelBriefing &&
+    !tvPreview &&
+    !journeyNotice;
   const canShowNotice =
     init === "ready" &&
     Boolean(session?.starterClaimed) &&
     noticeTutorialStep === "done" &&
+    !showRulerSummon &&
     !opening &&
     !detail &&
     !modal &&
@@ -2278,6 +2319,8 @@ function Game({ fromTitle }) {
               byId={byId}
               coins={displayedCoins}
               initialSiteId={mapFocusSiteId}
+              autoLaunchSiteId={mapAutoLaunchSiteId}
+              onAutoLaunchConsumed={() => setMapAutoLaunchSiteId(null)}
               onStartRps={startRpsMatch}
               onPlayRps={playRpsRound}
               onStartMinigame={startMapMinigame}
@@ -2535,8 +2578,21 @@ function Game({ fromTitle }) {
           />
         )}
 
+        {/* 99/100 Designated Pocket Auto-Triggered Limeiro Castle Summons Ceremony */}
+        {showRulerSummon && (
+          <RulerSummonModal
+            slotsCollected={adventure.rulerSummon.slotsCollected}
+            target={adventure.rulerSummon.target}
+            hasRulerInvite={Boolean(adventure.rulerSummon.hasRulerInvite)}
+            ownsRulerInvite={Boolean(adventure.rulerSummon.ownsRulerInvite)}
+            busy={rulerSummonAcking}
+            onEnterQuiz={() => void handleRulerSummonAction(true)}
+            onDefer={() => void handleRulerSummonAction(false)}
+          />
+        )}
+
         {/* Pack ladder: a lock just broke → ceremony + the gifted free pack */}
-        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !opening && !pendingSeriesRewards && !pendingDuelRewards && !adventureStage && !diceStageOpen && (
+        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !showRulerSummon && !opening && !pendingSeriesRewards && !pendingDuelRewards && !adventureStage && !diceStageOpen && (
           <PackUnlockBanner entries={unlockEntries} onOpenNow={openUnlockedPack} onLater={dismissUnlock} />
         )}
 

@@ -24,7 +24,7 @@ test("one local save collects every regular, full-art and stereo ID and survives
       designatedTrials: { discovered: DESIGNATED_CARD_TRIALS.map(t => t.id) },
       islandMap: {
         unlocked: true, gateVersion: ISLAND_MAP_GATE_VERSION,
-        unlockedSites: ISLAND_MAP_ACHIEVEMENTS.map(p => p.siteId),
+        unlockedSites: ISLAND_MAP_ACHIEVEMENTS.filter(p => p.siteId !== "limeiro_quiz").map(p => p.siteId),
       },
     },
     openings: [], idempotency: {},
@@ -79,7 +79,7 @@ test("one local save collects every regular, full-art and stereo ID and survives
     ["paper", 0.05], ["rock", 0.5], ["scissors", 0.8], ["paper", 0.05],
     ["scissors", 0.8], ["paper", 0.05], ["paper", 0.05], ["scissors", 0.8],
   ];
-  for (const { siteId, rewardCardId } of ISLAND_MAP_ACHIEVEMENTS) {
+  for (const { siteId, rewardCardId } of ISLAND_MAP_ACHIEVEMENTS.filter(p => p.siteId !== "limeiro_quiz")) {
     const stages = ["antokiba_rps", "soufrabi_dodgeball"].includes(siteId) ? [1, 2, 3] : [1];
     for (const stage of stages) {
       now += MAP_RETRY_INTERVAL_MS + 1;
@@ -90,8 +90,7 @@ test("one local save collects every regular, full-art and stereo ID and survives
         let choice;
         if (siteId === "antokiba_rps") [choice, roll] = hands[i];
         else if (siteId === "soufrabi_dodgeball") choice = "wave_clear";
-        else if (siteId === "dorias_casino") choice = "bold_roll";
-        else choice = LIMEIRO_QUIZ_BANK.find(q => q.id === match.questionIds[i]).answerId;
+        else choice = "bold_roll";
         const result = await post("map/minigame-play", { siteId, choice });
         if (i === match.totalRounds - 1) assert.equal(result.match.status, "champion");
       }
@@ -99,11 +98,36 @@ test("one local save collects every regular, full-art and stereo ID and survives
     assert.ok((await api("auth/me")).bookState.catalogStereoUnlocked.includes(rewardCardId), siteId);
   }
 
+  // At 98/99 non-000 designated slots (still missing 017), Limeiro Castle remains hidden & locked!
+  const before99 = await api("auth/me");
+  assert.equal(before99.bookState.islandMap.unlockedSites.includes("limeiro_quiz"), false);
+  assert.equal(before99.adventure.rulerSummon.pending, false);
+  await assert.rejects(post("map/minigame-start", { siteId: "limeiro_quiz" }), { code: "MAP_SITE_LOCKED" });
+
+  // Claiming 017 completes all 99 non-000 designated slots (001–099) -> Limeiro Castle auto-unlocks!
   await post("book/deck", { deck: ["102"] });
   for (const tier of tiers) {
     const result = await post("widgets/interact", { cardId: "102", action: "primary" });
     assert.ok(result.session.bookState[tier].includes("017"), tier);
   }
+
+  const at99 = await api("auth/me");
+  assert.equal(at99.bookState.islandMap.unlockedSites.includes("limeiro_quiz"), true);
+  assert.equal(at99.adventure.rulerSummon.pending, true);
+  assert.equal(at99.adventure.rulerSummon.slotsCollected, 99);
+
+  // Ace all 10 questions at Limeiro Castle -> earn #000 Ruler's Blessing (normal + alt + stereo)!
+  now += MAP_RETRY_INTERVAL_MS + 1;
+  const { match: quizMatch } = await post("map/minigame-start", { siteId: "limeiro_quiz" });
+  assert.equal(quizMatch.totalRounds, 10);
+  for (let i = 0; i < quizMatch.totalRounds; i++) {
+    now += 1000;
+    const choice = LIMEIRO_QUIZ_BANK.find(q => q.id === quizMatch.questionIds[i]).answerId;
+    const result = await post("map/minigame-play", { siteId: "limeiro_quiz", choice });
+    if (i === quizMatch.totalRounds - 1) assert.equal(result.match.status, "champion");
+  }
+  assert.ok((await api("auth/me")).bookState.catalogStereoUnlocked.includes("000"), "limeiro_quiz");
+  assert.equal((await api("auth/me")).adventure.rulerSummon.pending, false);
 
   const regular = new Set(cards.filter(c => c.type !== "gm").map(c => c.id));
   assert.equal(regular.size, 166);
