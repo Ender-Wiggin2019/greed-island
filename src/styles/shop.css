@@ -671,6 +671,7 @@
   min-height: 372px;
   padding: clamp(14px, 1.8vw, 26px) clamp(16px, 2.6vw, 36px);
   overflow: hidden;
+  overflow: clip;
   border: var(--line) solid var(--ink-900);
   border-radius: var(--r-xl);
   background-color: var(--pk);
@@ -859,6 +860,18 @@
   color: var(--ink-900);
 }
 .pack-description { margin: 0 0 12px; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }
+.full-art-type {
+  width: 100%;
+  min-height: 38px;
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-sm);
+  background: var(--paper-3);
+  color: var(--ink-900);
+  font: 400 14px/1.25 var(--font-display);
+  cursor: pointer;
+}
 .pack-facts { display: flex; flex-wrap: wrap; gap: 6px; }
 .pack-facts span {
   display: inline-flex;

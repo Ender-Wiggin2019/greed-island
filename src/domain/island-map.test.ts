@@ -14,11 +14,14 @@ import {
   MAP_MINIGAME_SITE_IDS,
   MAP_RETRY_INTERVAL_MS,
   mapRetryOffer,
+  resolveLimeiroQuizQuestion,
   startMapMinigameMatch,
   playMapMinigameStep,
   RARE_EVENT_TO_MAP_SITE,
   RPS_OPPONENTS,
   RPS_TOTAL_ROUNDS,
+  RULER_QUIZ_REQUIRED_SLOT_IDS,
+  RULER_QUIZ_SLOT_TARGET,
   buildIslandMapView,
   compareRpsHands,
   createEmptyIslandMapState,
@@ -26,6 +29,7 @@ import {
   playAntokibaRpsRound,
   reconcileIslandMapGate,
   startAntokibaRpsMatch,
+  syncLimeiroMapAccess,
   unlockIslandMapState,
 } from "./island-map.ts";
 import {
@@ -46,10 +50,11 @@ test("RPS comparator and 4-minigame map registry stay consistent", () => {
   assert.equal(RPS_OPPONENTS.length, 8);
   assert.equal(MAP_MINIGAME_SITE_IDS.length, 4);
   assert.equal(ISLAND_MAP_ACHIEVEMENTS.length, 4);
-  assert.equal(Object.keys(RARE_EVENT_TO_MAP_SITE).length, 6);
+  assert.equal(Object.keys(RARE_EVENT_TO_MAP_SITE).length, 5);
   assert.equal(RARE_EVENT_TO_MAP_SITE.story_bisky_trial, "nen_arena");
   assert.ok(ISLAND_MAP_SITES.some((s) => s.id === "nen_arena" && s.status === "portal"));
   assert.ok(ISLAND_MAP_SITES.some((s) => s.id === "antokiba_rps" && s.rewardMapExclusive));
+  assert.ok(ISLAND_MAP_SITES.some((s) => s.id === "limeiro_quiz" && s.rewardMapExclusive));
   const tradeShop = ISLAND_MAP_SITES.find((s) => s.id === "antokiba_trade");
   assert.equal(tradeShop?.status, "portal");
   assert.equal(tradeShop?.minigameKind, null);
@@ -62,14 +67,34 @@ test("RPS comparator and 4-minigame map registry stay consistent", () => {
   const unlockedWithTrade = unlockIslandMapState(unlockedWithoutTrade, 1_760_000_000_000, "antokiba_trade");
   const mapViewAfterTrade = buildIslandMapView(unlockedWithTrade);
   assert.equal(mapViewAfterTrade.sites.find((s) => s.id === "antokiba_trade")?.discovered, true);
-  assert.equal(LIMEIRO_QUIZ_ROUNDS, 5);
-  assert.ok(LIMEIRO_QUIZ_BANK.length >= 24, `expected rich quiz bank (>=24), got ${LIMEIRO_QUIZ_BANK.length}`);
+  assert.equal(LIMEIRO_QUIZ_ROUNDS, 10);
+  assert.equal(RULER_QUIZ_SLOT_TARGET, 99);
+  assert.equal(RULER_QUIZ_REQUIRED_SLOT_IDS.length, 99);
+  assert.ok(LIMEIRO_QUIZ_BANK.length >= 32, `expected rich quiz bank (>=32), got ${LIMEIRO_QUIZ_BANK.length}`);
   const quizIds = new Set(LIMEIRO_QUIZ_BANK.map((q) => q.id));
   assert.equal(quizIds.size, LIMEIRO_QUIZ_BANK.length, "all quiz question IDs must be unique");
+  const answerCounts: Record<string, number> = { a: 0, b: 0, c: 0 };
   for (const q of LIMEIRO_QUIZ_BANK) {
     assert.ok(q.options.some((o) => o.id === q.answerId), `${q.id} answerId matches an option`);
     assert.ok(q.explanation.length > 8, `${q.id} has explanation`);
+    answerCounts[q.answerId] = (answerCounts[q.answerId] || 0) + 1;
+    if (q.cardIds) {
+      assert.ok(q.cardIds.length <= 2, `${q.id} renders at most 2 cards`);
+      const correctText = q.options.find((o) => o.id === q.answerId)!.text;
+      for (const cid of q.cardIds) {
+        const card = CARD_CATALOG_BY_ID.get(cid);
+        assert.ok(card, `${q.id} featured card ${cid} exists in catalog`);
+        assert.ok(!correctText.includes(card.name), `${q.id} featured card ${cid} (${card.name}) must not spoil answer "${correctText}"`);
+      }
+    }
   }
+  assert.ok(answerCounts.a >= 10 && answerCounts.b >= 10 && answerCounts.c >= 10, `balanced A/B/C answers: ${JSON.stringify(answerCounts)}`);
+
+  // Legacy compatibility: existing in-progress 3-round Limeiro quiz match carrying retired question IDs resolves deterministically without duplicates
+  const legacyQIds = ["q_masadora_shop", "q_accompany", "q_angel_breath"];
+  const resolved = [1, 2, 3].map((r) => resolveLimeiroQuizQuestion(legacyQIds, r));
+  assert.equal(new Set(resolved.map((q) => q.id)).size, 3, "legacy retired questionIds resolve to 3 distinct valid questions");
+  assert.equal(resolveLimeiroQuizQuestion(legacyQIds, 2).id, resolved[1].id, "legacy resolution is deterministic");
 });
 
 test("owning #101 Detailed Map does not bypass event gates, and legacy 101-blanket saves re-lock unplayed late-game sites", () => {
@@ -212,19 +237,18 @@ test("Antokiba Daily RPS 3-stage ladder (5/7/8 rounds) replays draws, eliminates
 test("end-to-end adventure-actions: 3-stage RPS (083) & Dodgeball (002) plus Dorias (025) and Limeiro (000) unlock all stereo rewards and achievements", () => {
   const bookState: Record<string, any> = emptyBookState();
   bookState.unlockedPacks = ["relic"];
-  // Provide enough unique non-spell cards so Stage 2 & Stage 3 milestones are satisfied during E2E climb
+  // Provide all 97 non-000/083/002 slot cards so winning RPS (083) + Dodgeball (002) hits 99/100 and auto-unlocks Limeiro!
   let collection: Record<string, number> = { "022|normal": 1, "025|alt": 1 };
-  let added = 1;
   for (const c of CARD_CATALOG) {
-    if (c.type === "slot" && c.id !== "022" && c.id !== "083" && c.id !== "002" && c.id !== "000") {
+    if (c.type === "slot" && c.id !== "022" && c.id !== "025" && c.id !== "083" && c.id !== "002" && c.id !== "000") {
       collection[`${c.id}|normal`] = 1;
-      added += 1;
-      if (added >= 80) break;
     }
   }
   let coins = 50;
   let now = 1_760_000_000_000;
-  bookState.islandMap = unlockIslandMapState(null, now, "all");
+  bookState.islandMap = unlockIslandMapState(null, now, "antokiba_rps");
+  bookState.islandMap = unlockIslandMapState(bookState.islandMap, now, "soufrabi_dodgeball");
+  bookState.islandMap = unlockIslandMapState(bookState.islandMap, now, "dorias_casino");
 
   const call = (route: string, body: Record<string, unknown>, randomVal = 0.05): Record<string, any> => {
     const out: Record<string, any> = applyAdventureAction(route, body, {
@@ -448,4 +472,134 @@ test("historic wins restore map marks without granting first-clear rewards again
   assert.equal(win.reward?.canonCardId, null);
   assert.equal(win.reward?.coins, ANTOKIBA_REPEAT_WIN_COINS);
   assert.throws(() => startMapMinigameMatch(win.state, siteId, { now }), { code: "MAP_COOLDOWN" });
+});
+
+test("99/100 Designated Pocket auto-unlocks Limeiro Castle, enforces legacy compatibility, and supports 110 Royal Exemption", () => {
+  const now = 1_810_000_000_000;
+
+  // 1. Legacy compatibility: old save WITHOUT #000 and <99 slots hides premature limeiro_quiz
+  const prematureLegacy: Record<string, any> = emptyBookState();
+  prematureLegacy.islandMap = {
+    ...unlockIslandMapState(null, now - 10_000, "antokiba_rps"),
+    unlockedSites: ["masadora_shop", "antokiba_rps", "limeiro_quiz"],
+  };
+  prematureLegacy.eventGauge = { completedMainStoryIds: ["story_limeiro_quiz"] };
+  const preparedHidden: Record<string, any> = prepareBookState(prematureLegacy, {
+    collection: { "022|normal": 1, "110|normal": 1 },
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    now,
+  } as Record<string, any>);
+  assert.equal(preparedHidden.bookState.islandMap.unlockedSites.includes("limeiro_quiz"), false);
+  assert.equal(preparedHidden.bookState.islandMap.unlockedSites.includes("antokiba_rps"), true);
+  assert.equal(preparedHidden.bookState.eventGauge.completedMainStoryIds.includes("story_limeiro_quiz"), false);
+
+  // 2. Legacy compatibility: old save that ALREADY owns #000 keeps #000 and its Limeiro entrance untouched
+  const legacyOwner: Record<string, any> = emptyBookState();
+  legacyOwner.islandMap = {
+    ...unlockIslandMapState(null, now - 10_000, "limeiro_quiz"),
+    achievements: ["limeiro_quiz_scholar"],
+  };
+  const preparedLegacyOwner: Record<string, any> = prepareBookState(legacyOwner, {
+    collection: { "022|normal": 1, "000|normal": 1 },
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    now,
+  } as Record<string, any>);
+  assert.equal(preparedLegacyOwner.bookState.islandMap.unlockedSites.includes("limeiro_quiz"), true);
+  assert.ok(preparedLegacyOwner.bookState.catalogUnlocked.includes("000"));
+  const ownerAdv: Record<string, any> = buildAdventureView({
+    bookState: preparedLegacyOwner.bookState,
+    collection: { "022|normal": 1, "000|normal": 1 },
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    now,
+  } as Record<string, any>);
+  assert.equal(ownerAdv.rulerSummon.pending, false, "already-earned saves never re-show summons modal");
+  assert.equal(ownerAdv.rulerSummon.earned, true);
+
+  // 3. Collecting all 99 non-000 slots (001–099) auto-unlocks Limeiro Castle & raises rulerSummon.pending!
+  const all99: Record<string, number> = { "110|normal": 1 };
+  for (const id of RULER_QUIZ_REQUIRED_SLOT_IDS) all99[`${id}|normal`] = 1;
+  const synced = syncLimeiroMapAccess(createEmptyIslandMapState(), { ownedCardIds: [...RULER_QUIZ_REQUIRED_SLOT_IDS, "110"], now });
+  assert.equal(synced.autoUnlockedNow, true);
+  assert.equal(synced.slotsCollected, 99);
+  assert.equal(synced.state.unlocked, true);
+  assert.ok(synced.state.unlockedSites.includes("limeiro_quiz"));
+
+  const book99: Record<string, any> = prepareBookState(
+    { ...emptyBookState(), deck: ["110"] },
+    { collection: all99, catalog: CARD_CATALOG, catalogById: CARD_CATALOG_BY_ID, now } as Record<string, any>,
+  ).bookState;
+  assert.ok(book99.islandMap.unlockedSites.includes("limeiro_quiz"));
+  const advBeforeAck: Record<string, any> = buildAdventureView({
+    bookState: book99,
+    collection: all99,
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    now,
+  } as Record<string, any>);
+  assert.equal(advBeforeAck.rulerSummon.pending, true);
+  assert.equal(advBeforeAck.rulerSummon.hasRulerInvite, true);
+  assert.equal(advBeforeAck.islandMap.hasRulerInvite, true);
+
+  const act = (route: string, body: Record<string, unknown>, ts: number, randVal = 0.25): Record<string, any> =>
+    applyAdventureAction(route, body, {
+      bookState: book99,
+      collection: all99,
+      catalog: CARD_CATALOG,
+      catalogById: CARD_CATALOG_BY_ID,
+      now: ts,
+      random: () => randVal,
+    }) as Record<string, any>;
+
+  // Acknowledging the summons dismisses pending state without locking the map landmark
+  act("adventure/ack", { kind: "ruler-summon" }, now);
+  const advAfterAck: Record<string, any> = buildAdventureView({
+    bookState: book99,
+    collection: all99,
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    now,
+  } as Record<string, any>);
+  assert.equal(advAfterAck.rulerSummon.pending, false);
+
+  // 4. With 110 Ruler's Invitation active in Book!: 1st wrong answer swaps in a fresh question instead of eliminating; 2nd wrong answer eliminates!
+  const startedWith110 = act("map/minigame-start", { siteId: "limeiro_quiz" }, now, 0.15);
+  assert.equal(startedWith110.response.match.totalRounds, 10);
+  assert.equal(startedWith110.response.match.shieldAvailable, true);
+  const firstQid = startedWith110.response.match.questionIds[0];
+  const firstQ = LIMEIRO_QUIZ_BANK.find((q) => q.id === firstQid)!;
+  const wrongChoice1 = firstQ.options.find((o) => o.id !== firstQ.answerId)!.id;
+
+  const shielded = act("map/minigame-play", { siteId: "limeiro_quiz", choice: wrongChoice1 }, now + 1000, 0.35);
+  assert.equal(shielded.response.roundLog.outcome, "shielded");
+  assert.equal(shielded.response.ended, false);
+  assert.equal(shielded.response.match.round, 1, "stays on round 1 so 10/10 correct answers are still required");
+  assert.equal(shielded.response.match.shieldAvailable, false, "exemption is consumed once");
+  const replacementQid = shielded.response.match.questionIds[0];
+  assert.notEqual(replacementQid, firstQid, "missed question is replaced with a fresh unused question");
+
+  // 2nd wrong answer eliminates immediately
+  const repQ = LIMEIRO_QUIZ_BANK.find((q) => q.id === replacementQid)!;
+  const wrongChoice2 = repQ.options.find((o) => o.id !== repQ.answerId)!.id;
+  const elim = act("map/minigame-play", { siteId: "limeiro_quiz", choice: wrongChoice2 }, now + 2000, 0.35);
+  assert.equal(elim.response.ended, true);
+  assert.equal(elim.response.won, false);
+  assert.equal(elim.response.match.status, "eliminated");
+
+  // Retry after 10 min cooldown, ace all 10 questions -> wins #000 (normal + alt + stereo)!
+  const retryAt = now + 2000 + MAP_RETRY_INTERVAL_MS;
+  const retryStart = act("map/minigame-start", { siteId: "limeiro_quiz" }, retryAt, 0.25);
+  let finalRes: Record<string, any> = {};
+  for (let i = 0; i < LIMEIRO_QUIZ_ROUNDS; i += 1) {
+    const qid = retryStart.response.match.questionIds[i];
+    const q = LIMEIRO_QUIZ_BANK.find((item) => item.id === qid)!;
+    finalRes = act("map/minigame-play", { siteId: "limeiro_quiz", choice: q.answerId }, retryAt + (i + 1) * 1000, 0.25);
+  }
+  assert.equal(finalRes.response.won, true);
+  assert.ok(book99.catalogUnlocked.includes("000"));
+  assert.ok(book99.catalogAltUnlocked.includes("000"));
+  assert.ok(book99.catalogStereoUnlocked.includes("000"));
+  assert.ok(book99.islandMap.achievements.includes("limeiro_quiz_scholar"));
 });

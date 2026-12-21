@@ -180,13 +180,13 @@ test("Layer-4 Double-Click & Concurrency Safety: hatch, last consumable, 036 rep
   const now = 1_760_600_000_000;
   const rng = () => 0.42;
 
-  // 1. Double-clicking egg hatch on ready 037
+  // 1. Double-clicking egg hatch on ready 037 (12/12 manual warms complete)
   const eggCol = { "037|normal": 1 };
   const { bookState: bookEgg } = prepBook({
     schemaVersion: 6,
     deck: ["037"],
     widgets: {
-      "037": { cardId: "037", accrualAt: now - 10 * 3600_000, charges: 0, hatched: false, custom: {} },
+      "037": { cardId: "037", progress: 12, accrualAt: now, charges: 0, hatched: false, custom: {} },
     },
   }, { collection: eggCol, catalog, catalogById, now });
   const eggCtx = { bookState: bookEgg, collection: eggCol, coins: 100, luck: 0, paidPacksCount: 5, catalog, catalogById, now, random: rng };

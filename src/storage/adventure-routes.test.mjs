@@ -1106,12 +1106,12 @@ test("map cooldown survives reload across both RPS routes, with free continuatio
 });
 
 test("an already discovered landmark cannot return through a saved journey or an explicit event ID", async () => {
-  const unlockedSites = ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz", "nen_arena"];
+  const unlockedSites = ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "nen_arena"];
   const { api } = hunter({
     random: () => 0.1,
     collection: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [String(i + 1).padStart(3, "0") + "|normal", 1])),
     book: {
-      islandMap: { unlocked: true, gateVersion: 2, unlockedSites },
+      islandMap: { unlocked: true, gateVersion: 2, unlockedSites: [...unlockedSites, "limeiro_quiz"] },
       adventure: { event: { engine: "journey", id: "dorias_triple_dice", nature: "fortune", node: "roll1" } },
       eventGauge: {
         ...createEmptyEventGauge(), current: 100, ready: true, nextMainStoryId: "story_antokiba_rps",

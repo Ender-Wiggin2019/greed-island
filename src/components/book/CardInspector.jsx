@@ -247,6 +247,7 @@ export default function CardInspector({
                     equipped={isOn}
                     canToggle={canToggle}
                     disabled={busy}
+                    cardId={card.id}
                     cardName={card.name}
                     onToggle={() => onToggleAffix?.(item, sub.id)}
                   />

@@ -4,6 +4,7 @@ import {
   EGG_WIDGET_IDS,
   WIDGET_CARD_IDS,
   WIDGET_MANIFESTS,
+  creditTaxGauntlet,
   evaluateActiveBuffs,
   evaluateSleepClockStatus,
   evaluateWidgetViews,
@@ -135,7 +136,7 @@ test("unified egg hatching (037–045) keeps secrets pre-hatch, reveals diff on 
   );
 });
 
-test("master egg takes 12 base warms (+1 each), enforces warm CD below 12, and cracks immediately when passive timer hits 12/12 during warm CD", () => {
+test("master egg takes 12 manual warms (+1 each, 3-min CD), never auto-hatches passively, and cracks immediately at 12/12", () => {
   const start = 20_000_000;
   const state: WidgetEngineBookState = {
     deck: ["038"],
@@ -145,11 +146,17 @@ test("master egg takes 12 base warms (+1 each), enforces warm CD below 12, and c
     cardExp: { "038": 0 },
   };
 
+  // Even after sitting idle for 2 hours, progress stays strictly 0/12 (pure manual warming)
+  const [idleView] = evaluateWidgetViews(state, { now: start + 120 * 60_000 });
+  assert.equal(idleView.progressLabel, "0/12");
+  assert.equal(idleView.actionLabel, "温养");
+  assert.equal(idleView.ready, true);
+
   // First warm advances by exactly 1 step (0 -> 1) and enters 3-minute warm cooldown
   const first = interactWithWidget(state, { cardId: "038", action: "primary" }, { now: start, random: () => 0.99 });
   assert.equal(state.widgets!["038"].progress, 1);
   assert.ok(first.statusText.includes("+1"));
-  assert.ok((state.widgets!["038"].cooldownUntil || 0) > start);
+  assert.equal(state.widgets!["038"].cooldownUntil, start + 3 * 60_000);
 
   // Warming again while < 12 and in cooldown is still blocked by WIDGET_ON_COOLDOWN
   assert.throws(
@@ -157,45 +164,23 @@ test("master egg takes 12 base warms (+1 each), enforces warm CD below 12, and c
     (err: { code?: string }) => err?.code === "WIDGET_ON_COOLDOWN",
   );
 
-  // Remaining 11 base warms (with passive anchor reset so only manual warms count) reach 12/12 in 12 total warms
+  // Remaining 11 manual warms (every 3 minutes) reach 12/12 with zero passive increments
   let t = start;
   for (let step = 2; step <= 12; step += 1) {
     t += 3 * 60_000;
-    state.widgets!["038"].accrualAt = t;
     interactWithWidget(state, { cardId: "038", action: "primary" }, { now: t, random: () => 0.99 });
     assert.equal(state.widgets!["038"].progress, step);
   }
   assert.equal(state.widgets!["038"].cooldownUntil, 0);
+  const [readyView] = evaluateWidgetViews(state, { now: t + 1_000 });
+  assert.equal(readyView.progressLabel, "12/12");
+  assert.equal(readyView.actionLabel, "破壳");
+  assert.equal(readyView.ready, true);
+
   const crackedAfter12 = interactWithWidget(state, { cardId: "038", action: "primary" }, { now: t + 1_000 });
   assert.equal(crackedAfter12.meta?.unifiedHatchAnimation, true);
+  assert.equal(crackedAfter12.meta?.hatchedKind, "master_egg");
   assert.equal(state.widgets!["038"].hatched, true);
-
-  // Warm 10 -> 11 right before a 20m passive tick, then passive timer pushes it to 12/12 during the 3m warm CD
-  const passiveState: WidgetEngineBookState = {
-    deck: ["039"],
-    widgets: {
-      "039": { cardId: "039", progress: 10, accrualAt: start - 19.5 * 60_000, cooldownUntil: 0, hatched: false, custom: {} },
-    },
-    cardExp: { "039": 0 },
-  };
-  interactWithWidget(passiveState, { cardId: "039", action: "primary" }, { now: start, random: () => 0.99 });
-  assert.equal(passiveState.widgets!["039"].progress, 11);
-  assert.ok((passiveState.widgets!["039"].cooldownUntil || 0) > start + 60_000);
-
-  // 31 seconds later: 20m passive step ticks -> curProgress = 11 + 1 = 12/12 while warm CD still has ~149s left
-  const tReady = start + 31_000;
-  const [view] = evaluateWidgetViews(passiveState, { now: tReady });
-  assert.equal(view.progressLabel, "12/12");
-  assert.equal(view.actionLabel, "破壳");
-  assert.equal(view.ready, true);
-  assert.equal(view.cooldownRemainingMs, 0);
-
-  // Clicking 破壳 right away succeeds instead of throwing WIDGET_ON_COOLDOWN
-  const hatched = interactWithWidget(passiveState, { cardId: "039", action: "primary" }, { now: tReady });
-  assert.equal(hatched.meta?.unifiedHatchAnimation, true);
-  assert.equal(hatched.meta?.hatchedKind, "master_egg");
-  assert.equal(passiveState.widgets!["039"].hatched, true);
-  assert.equal(passiveState.widgets!["039"].cooldownUntil, 0);
 });
 
 test("004 美肌温泉 accumulates alt-art meter and triggers player-chosen 10-min Alt-Art burst window", () => {
@@ -335,7 +320,8 @@ test("078 孤独的蓝宝石 caps empty-page bonus, removes solo speed/double pr
   const severState: WidgetEngineBookState = { deck: ["014"], cardExp: { "014": 3 } };
   assert.equal(evaluateActiveBuffs(severState, { now }).severCap, 6);
 
-  // Pack open hook scales 004 altMeter, 054 powder, 027 stamps, 037 egg, and 089 tax by actual paid spend
+  // Pack open hook scales 004 altMeter, 054 powder, 027 stamps, and 089 tax by actual paid spend;
+  // master eggs (037–045) only advance via manual warming clicks.
   const packState: WidgetEngineBookState = { deck: ["004", "054", "027", "089", "077", "037"] };
   const hook = onPackOpenedWidgetsHook(packState, {
     draws: [{ id: "049", variant: "alt" }],
@@ -349,7 +335,7 @@ test("078 孤独的蓝宝石 caps empty-page bonus, removes solo speed/double pr
   assert.equal(packState.altMeter?.value, 24);
   assert.equal(packState.widgets!["054"].custom?.powder, 4);
   assert.equal(packState.widgets!["027"].custom?.stamps, 4);
-  assert.equal(packState.widgets!["037"].progress, 2);
+  assert.equal(packState.widgets!["037"]?.progress ?? 0, 0);
   assert.equal(hook.bonusFreePacks.rare, 1);
 
   // Free vouchers do not farm 004 / 027 / 054 / egg progress
@@ -473,6 +459,102 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
     /整枚金币/,
   );
   assert.equal(fractionalTax.widgets!["089"].custom?.taxPaid, 1, "a zero-coin tax attempt keeps the ledger");
+});
+
+test("089 displays the effective level cap when presets or temporary level bonuses change", () => {
+  const now = 55_000_000;
+  const book: WidgetEngineBookState = {
+    deck: ["089"], cardExp: { "089": 8 },
+    economy: { availableCents: 48_000, rubySpend: 0, stamps: 0 },
+    widgets: { "089": { cardId: "089", custom: { taxPaid: 2500 } } },
+  };
+  const check = (at: number, level: number, amount: number) => {
+    const ctx = { now: at, basePages: 6, cardIds: ["089"] };
+    const [view] = evaluateWidgetViews(book, ctx);
+    assert.equal(view.level, level);
+    assert.equal(view.previewCoins, amount);
+    assert.equal(view.progressLabel, String(amount));
+    assert.equal(view.progressRatio, 1);
+    assert.match(view.manifest.effectLine, new RegExp(amount + " 金币"));
+    const result = interactWithWidget(structuredClone(book), { cardId: "089", action: "primary" }, ctx);
+    assert.equal(result.coinsDelta, amount);
+  };
+  book.deck = ["000", "089"];
+  check(now, 5, 320);
+  book.deck = ["089"];
+  check(now, 4, 290);
+  book.activeOverlays = [{
+    id: "tall", cardId: "067", kind: "tall_plus_level", targetCardId: "089",
+    label: "", detail: "", accent: "sun", expiresAt: now + 1000,
+  }];
+  check(now, 5, 320);
+  check(now + 1000, 4, 290);
+  book.cardExp!["089"] = 18;
+  check(now, 6, 350);
+  check(now + 1000, 5, 320);
+
+  const legacy: WidgetEngineBookState = { deck: ["000", "089"], cardExp: { "089": 8 } };
+  assert.equal(creditTaxGauntlet(legacy, 400, now), 320);
+  legacy.deck = ["089"];
+  assert.equal(creditTaxGauntlet(legacy, 1, now), 0);
+  assert.equal(legacy.widgets!["089"].custom?.taxCoins, 320);
+  const claim = () => interactWithWidget(legacy, { cardId: "089", action: "primary" }, { now });
+  assert.equal(claim().coinsDelta, 290);
+  assert.equal(claim().coinsDelta, 30);
+  assert.throws(claim, { code: "NO_TAX" });
+});
+
+test("089 amplification raises the rate below the cap and fortune only changes the roll at claim time", () => {
+  const state: WidgetEngineBookState = {
+    deck: ["089"],
+    economy: { availableCents: 48_000, rubySpend: 0, stamps: 0 },
+    widgets: { "089": { cardId: "089", custom: { taxPaid: 100 } } },
+  };
+  const ctx = { now: 55_000_000, random: () => assert.fail("preview must not roll") };
+  assert.equal(evaluateWidgetViews(state, ctx)[0].previewCoins, 16);
+  state.v5Affixes = { "089": { unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] } };
+  const [amplified] = evaluateWidgetViews(state, ctx);
+  assert.equal(amplified.previewCoins, 19);
+  assert.match(amplified.manifest.effectLine, /19.06%/);
+  assert.equal(interactWithWidget(structuredClone(state), { cardId: "089", action: "primary" }, ctx).coinsDelta, 19);
+  state.v5Affixes["089"] = { unlocked: [{ id: "fortune", rank: "SS" }], equipped: ["fortune"] };
+  assert.equal(evaluateWidgetViews(state, ctx)[0].previewCoins, 16);
+  const claim = (roll: number) => interactWithWidget(structuredClone(state),
+    { cardId: "089", action: "primary" }, { ...ctx, random: () => roll });
+  assert.equal(claim(0.25).coinsDelta, 16);
+  const hit = claim(0.249);
+  assert.equal(hit.coinsDelta, 23);
+  assert.match(hit.statusText, /倍率翻倍/);
+  state.deck = ["043", "058", "089"];
+  state.cardExp = { "043": 12, "058": 18 };
+  assert.equal(evaluateWidgetViews(state, ctx).find(v => v.cardId === "089")?.previewCoins, 23);
+  assert.equal(claim(0.999).coinsDelta, 23);
+});
+
+test("guaranteed doubles match 076/089 previews, preserve locked returns and enable 099 at one whole coin", () => {
+  const now = 55_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["099", "089", "076"],
+    activeOverlays: [{ id: "vigor", cardId: "068", kind: "vigor_double_trigger",
+      label: "", detail: "", accent: "coral", expiresAt: now + 1000 }],
+    economy: { availableCents: 48_000, rubySpend: 0, stamps: 0 },
+    widgets: {
+      "089": { cardId: "089", custom: { taxPaid: 100, pendingReturn: 11 } },
+      "076": { cardId: "076", custom: { roamCoins: 30, pendingReturn: 7 } },
+    },
+  };
+  const ctx = { now, basePages: 6, random: () => 0.95 };
+  for (const [cardId, payout] of [["089", 34], ["076", 67]] as const) {
+    const [preview] = evaluateWidgetViews(state, { ...ctx, cardIds: [cardId] });
+    assert.equal(preview.previewCoins, payout);
+    assert.equal(interactWithWidget(structuredClone(state), { cardId, action: "primary" }, ctx).coinsDelta, payout);
+  }
+  state.widgets!["089"].custom = { taxPaid: 5 };
+  const [panda, glove] = evaluateWidgetViews(state, ctx);
+  assert.equal(glove.previewCoins, 1);
+  assert.match(panda.statusLine, /可代领 1 项/);
+  assert.equal(interactWithWidget(state, { cardId: "099", action: "primary" }, ctx).meta?.taxClaim, 1);
+  assert.ok(Math.abs(Number(state.widgets!["089"].custom?.taxRemainder) - 0.15) < 1e-8);
 });
 
 test("025 Risky Dice chip parity (base 5 + capacity sub-affix) and 073 Dark Jade curse deflection", () => {
@@ -896,24 +978,25 @@ test("099 Panda Maid focuses on one-click AFK claiming + egg warming without hid
   assert.equal(fullWineState.widgets!["006"].charges, 0);
 });
 
-test("Master Egg manual warm bakes accrued passive steps so removing speed buffs never rolls progress back", () => {
+test("Master Egg progresses purely via manual warm clicks and removing speed buffs never rolls progress back", () => {
   const start = 60_000_000;
   const after20m = start + 20 * 60_000;
-  // With 047 (+35% speed), 20 real minutes = 27 boosted minutes -> 1 passive step + 7m remainder
+  // Even with 047 (+35% speed) equipped and 20m elapsed, zero passive steps accrue automatically
   const state: WidgetEngineBookState = {
     deck: ["047", "037"],
     widgets: { "037": { cardId: "037", progress: 2, accrualAt: start, cooldownUntil: 0 } },
     cardExp: { "037": 0 },
   };
   interactWithWidget(state, { cardId: "037", action: "primary" }, { now: after20m, basePages: 6, random: () => 0.99 });
-  // 2 base + 1 passive + 1 manual = 4, and 7m remainder saved in pausedElapsedMs
-  assert.equal(state.widgets!["037"].progress, 4);
-  assert.equal(state.widgets!["037"].custom?.pausedElapsedMs, 7 * 60_000);
+  // 2 base + 1 manual warm = 3 (no passive AFK step added), cooldown set by speed-scaled 3m interval
+  assert.equal(state.widgets!["037"].progress, 3);
+  assert.equal(state.widgets!["037"].custom?.pausedElapsedMs, 0);
+  assert.ok((state.widgets!["037"].cooldownUntil || 0) > after20m);
 
   // Removing 047 right after must NOT roll 037's progress backwards!
   state.deck = ["037"];
   const [afterRemove] = evaluateWidgetViews(state, { now: after20m + 1000, basePages: 6, cardIds: ["037"] });
-  assert.equal(afterRemove.progressLabel, "4/12");
+  assert.equal(afterRemove.progressLabel, "3/12");
 });
 
 test("076 Ruby honors shared return pool while 006 Wine Spring pays full WYSIWYG with zero smoothing", () => {
@@ -1098,4 +1181,22 @@ test("051 掌上飞龙 prioritizes cooling 003 涌水之壶 over earlier ready/p
   const v059 = evaluateWidgetViews(schoolState, schoolCtx).find((v) => v.cardId === "059")!;
   assert.equal(v059.ready, true, "059 should reach 5/20 study minutes and become ready after 051 refresh");
   assert.equal(v059.progressLabel, "5/20 分");
+});
+
+test("102 advances the last recorded 017 finish without charging for a lost copy again", () => {
+  const state: WidgetEngineBookState = { deck: ["102"], catalogUnlocked: ["017", "102"] };
+  const ctx = { now: 1_800_000_000_000, ownedCardIds: new Set(["102"]), collection: { "102|normal": 2, "102|alt": 1 } };
+  const exchange = () => interactWithWidget(state, { cardId: "102", action: "primary" }, ctx);
+  for (const stage of ["alt", "stereo"]) {
+    state.deck = ["102"];
+    assert.equal(evaluateWidgetViews(state, ctx)[0].progressLabel, "圣息共鸣");
+    const result = exchange();
+    assert.equal(result.grantedCards[0]?.variant, "alt");
+    assert.equal(result.collectionDelta.filter(c => c.cardId === "102").reduce((sum, c) => sum + c.delta, 0), -3);
+    assert.ok(state.catalogAltUnlocked?.includes("017"));
+    assert.equal(Boolean(state.catalogStereoUnlocked?.includes("017")), stage === "stereo");
+  }
+  state.deck = ["102"];
+  assert.throws(() => interactWithWidget(state, { cardId: "102", action: "primary" },
+    { ...ctx, collection: { "102|normal": 1 } }), { code: "NEED_3_VOUCHERS" });
 });

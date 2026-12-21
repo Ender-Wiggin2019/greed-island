@@ -150,8 +150,8 @@ test('full-art vouchers fill only missing art across concurrent openings, with s
   insert.run(id, 'slot-0', 'alt');
   insert.run(id, 'slot-1', 'normal');
 
-  const open = (key) => client.request('/api/packs/full_art/open', {
-    method: 'POST', headers: { 'Idempotency-Key': key }, body: '{}',
+  const open = (key, fullArtType) => client.request('/api/packs/full_art/open', {
+    method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ fullArtType }),
   });
   const results = await Promise.all([open('art-first'), open('art-second')]);
   assert.ok(results.every((result) => result.response.ok && result.body.freePackUsed));
@@ -161,7 +161,7 @@ test('full-art vouchers fill only missing art across concurrent openings, with s
   assert.equal(replay.body.replayed, true);
   assert.deepEqual(replay.body.cards, results[0].body.cards);
 
-  const exhausted = await open('art-third');
+  const exhausted = await open('art-third', 'slot');
   assert.equal(exhausted.response.status, 409);
   sql.prepare(
     'INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, meta_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -173,6 +173,13 @@ test('full-art vouchers fill only missing art across concurrent openings, with s
   const { body: session } = await client.request('/api/auth/me');
   assert.equal(session.coins, 600);
   assert.equal(session.bookState.freePacks.full_art, 1);
+  const invalid = await open('art-invalid', 'gm');
+  assert.equal(invalid.response.status, 400);
+  const spell = await open('art-spell', 'spell');
+  assert.equal(spell.response.status, 200);
+  assert.equal(spell.body.freePackUsed, true);
+  assert.equal(spell.body.cards[0].type, 'spell');
+  assert.equal(spell.body.cards[0].variant, 'alt');
 });
 
 test('catalog, pack filters, alt-art metadata, and idempotent openings', async (t) => {
@@ -195,7 +202,7 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
     altChance: 1, cardType: 'slot', ranks: ['SS', 'S', 'A'],
   });
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'full_art'), {
-    id: 'full_art', name: '全幅包', cost: 420, cardsPerPack: 1, filter: 'slot',
+    id: 'full_art', name: '全幅包', cost: 420, cardsPerPack: 1, filter: 'all',
     altChance: 1, forceAlt: true, affixTable: 'fullArt',
   });
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'stereo_art'), {

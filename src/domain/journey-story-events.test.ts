@@ -21,7 +21,6 @@ const RARE_MAP_EVENT_IDS = new Set([
   "antokiba_rps_invite",
   "soufrabi_lighthouse_dodgeball",
   "dorias_triple_dice",
-  "ruler_banquet",
   "antokiba_trade_invite",
 ]);
 
@@ -75,8 +74,8 @@ function makeCtx(overrides: Partial<JourneyEventCtx> = {}): JourneyEventCtx {
   };
 }
 
-test("all 26 dynamic journey story events and 12 main story milestones reuse valid existing card artwork", () => {
-  assert.equal(JOURNEY_STORY_EVENT_IDS.length, 26);
+test("all 25 dynamic journey story events and 11 journey main story milestones reuse valid existing card artwork", () => {
+  assert.equal(JOURNEY_STORY_EVENT_IDS.length, 25);
 
   for (const evId of JOURNEY_STORY_EVENT_IDS) {
     const ctx = makeCtx();
@@ -92,7 +91,7 @@ test("all 26 dynamic journey story events and 12 main story milestones reuse val
     assert.ok(view.choices.some((c) => c.enabled), `Event ${evId} must have at least 1 enabled choice`);
   }
 
-  for (const story of MAIN_STORY_EVENTS) {
+  for (const story of MAIN_STORY_EVENTS.filter((s) => !s.autoTriggeredOnMap)) {
     const ctx = makeCtx();
     const state = startJourneyStoryEvent(ctx.bookState, {
       nature: "story",
@@ -326,7 +325,7 @@ test("every event node strictly caps choices at <= 3 under both maxed resonance 
         `${sc.name}/${evId} must keep at least 1 enabled choice`,
       );
     }
-    for (const story of MAIN_STORY_EVENTS) {
+    for (const story of MAIN_STORY_EVENTS.filter((s) => !s.autoTriggeredOnMap)) {
       const ctx = sc.make();
       ctx.bookState.deck = [...ctx.activeDeck];
       const state = startJourneyStoryEvent(ctx.bookState, {
@@ -448,7 +447,7 @@ test("all journey events and main story chapters disable event parallax (usePara
     assert.equal(state.useParallax, false, `${evId} state must not use parallax`);
     assert.equal(view.useParallax, false, `${evId} view must not use parallax`);
   }
-  for (const story of MAIN_STORY_EVENTS) {
+  for (const story of MAIN_STORY_EVENTS.filter((s) => !s.autoTriggeredOnMap)) {
     const ctx = makeCtx();
     const state = startJourneyStoryEvent(ctx.bookState, {
       nature: "story",
@@ -478,12 +477,11 @@ test("antokiba_rps_invite and every rare journey event unlock the Island Map & m
     assert.ok(ctx.bookState.islandMap?.unlockedSites.includes("antokiba_rps"));
   }
 
-  // Every rare event in the entire catalog maps 1:1 to a playable Map minigame site
+  // Every rare journey event maps 1:1 to a playable Map minigame site (Limeiro Quiz is auto-triggered at 99/100 instead!)
   const rareCases: Array<{ eventId: string; choiceId: string; siteId: string }> = [
     { eventId: "antokiba_rps_invite", choiceId: "sign_up_janken", siteId: "antokiba_rps" },
     { eventId: "soufrabi_lighthouse_dodgeball", choiceId: "dodge_ball", siteId: "soufrabi_dodgeball" },
     { eventId: "dorias_triple_dice", choiceId: "walk_away", siteId: "dorias_casino" },
-    { eventId: "ruler_banquet", choiceId: "take_souvenir", siteId: "limeiro_quiz" },
   ];
   for (const rc of rareCases) {
     const ctx = makeCtx();
@@ -498,11 +496,10 @@ test("antokiba_rps_invite and every rare journey event unlock the Island Map & m
     assert.ok(ctx.bookState.islandMap?.unlockedSites.includes(rc.siteId), `${rc.eventId} unlocks ${rc.siteId}`);
   }
 
-  // Interactive main-story chapters for Antokiba RPS, Soufrabi Dodgeball & Limeiro Quiz render their bespoke story & unlock the Map!
+  // Interactive main-story chapters for Antokiba RPS & Soufrabi Dodgeball render their bespoke story & unlock the Map!
   for (const sc of [
     { storyId: "story_antokiba_rps", choiceId: "sign_up_janken", siteId: "antokiba_rps" },
     { storyId: "story_soufrabi_dodgeball", choiceId: "dodge_ball", siteId: "soufrabi_dodgeball" },
-    { storyId: "story_limeiro_quiz", choiceId: "quiz_win", siteId: "limeiro_quiz" },
   ]) {
     const ctx = makeCtx();
     startJourneyStoryEvent(ctx.bookState, { nature: "story", storyId: sc.storyId, ctx });

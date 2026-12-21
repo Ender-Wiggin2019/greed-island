@@ -3,8 +3,9 @@ import { Check, Crown, Shield, Sparkles, X } from "lucide-react";
 import {
   DODGEBALL_ACTIONS,
   DODGEBALL_ROUNDS,
-  LIMEIRO_QUIZ_BANK,
+  LIMEIRO_QUIZ_ROUNDS,
   getMapSiteSpec,
+  resolveLimeiroQuizQuestion,
 } from "../domain/island-map.ts";
 import { displayURL, thumbURL } from "../game";
 import { prefersReducedMotion } from "../utils/coin-fx";
@@ -31,6 +32,25 @@ function anchorPointOf(el) {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
+function QuizCardSpecimen({ cardId, byId }) {
+  const card = byId?.get?.(cardId);
+  const displayNum = card?.number || cardId;
+  const displayName = card?.name || `№ ${displayNum}`;
+  const rank = card?.rank || "";
+  return (
+    <figure className="mg-quiz-card" aria-label={`№ ${displayNum} ${displayName}`}>
+      <div className="mg-quiz-card-top">
+        <span className="mg-quiz-card-num">№ {displayNum}</span>
+        {rank && <span className="mg-quiz-card-rank">{rank}</span>}
+      </div>
+      <div className="mg-quiz-card-art">
+        <img src={thumbURL(cardId, "normal")} alt={displayName} draggable="false" decoding="async" />
+      </div>
+      <figcaption className="mg-quiz-card-name">{displayName}</figcaption>
+    </figure>
+  );
+}
+
 /**
  * Unified Interactive Minigame Modal for the 3 additional Rare-Event Map sites:
  *   - soufrabi_dodgeball      (3-Ball Razor Dodgeball Clash -> 002 SS★ Stereo)
@@ -54,6 +74,7 @@ export default function MapMinigameModal({
   siteId,
   match: initialMatch,
   hasInsightBuff = false,
+  hasRulerInvite = false,
   byId,
   coins = null,
   now,
@@ -102,10 +123,15 @@ export default function MapMinigameModal({
   const site = useMemo(() => getMapSiteSpec(siteId), [siteId]);
   const status = match?.status || "active";
   const round = match?.round || 1;
-  const totalRounds = match?.totalRounds || (siteId === "limeiro_quiz" ? 5 : 3);
+  const totalRounds = match?.totalRounds || (siteId === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3);
   const history = Array.isArray(match?.history) ? match.history : [];
   const lastLog = history.length > 0 ? history[history.length - 1] : null;
   const reward = match?.rewardClaimed || null;
+  const hadQuizShield = siteId === "limeiro_quiz" && (
+    Boolean(match?.shieldAvailable) ||
+    Boolean(hasRulerInvite) ||
+    history.some((h) => h.outcome === "shielded")
+  );
 
   const rewardCardId = site?.rewardCardId || "002";
   const rewardCard = byId?.get?.(rewardCardId) || {
@@ -139,8 +165,7 @@ export default function MapMinigameModal({
         { id: "bold_roll", title: "纯胆识孤注一掷", subtitle: "二十面体 1–19 为大吉，20 为大凶" },
       ];
     }
-    const qid = match?.questionIds?.[round - 1] || LIMEIRO_QUIZ_BANK[round - 1]?.id;
-    const q = LIMEIRO_QUIZ_BANK.find((item) => item.id === qid) || LIMEIRO_QUIZ_BANK[0];
+    const q = resolveLimeiroQuizQuestion(match?.questionIds, round);
     return q.options.map((o) => ({ id: o.id, title: o.text, subtitle: "" }));
   }, [siteId, status, round, match?.shieldAvailable, match?.questionIds]);
 
@@ -239,15 +264,20 @@ export default function MapMinigameModal({
         insight: null,
       };
     }
-    const qid = match?.questionIds?.[round - 1] || LIMEIRO_QUIZ_BANK[round - 1]?.id;
-    const q = LIMEIRO_QUIZ_BANK.find((item) => item.id === qid) || LIMEIRO_QUIZ_BANK[0];
+    const q = resolveLimeiroQuizQuestion(match?.questionIds, round);
     return {
-      eyebrow: `第 ${round} / ${totalRounds} 题 · 支配者考核`,
+      questionId: q.id,
+      cardIds: Array.isArray(q.cardIds) ? q.cardIds : [],
+      eyebrow: `第 ${round} / ${totalRounds} 题`,
       text: q.question,
-      tell: `连续答对 ${totalRounds} 道冒险与贪婪之岛考核题，即可赢得利梅罗城堡的终极礼遇。`,
+      tell: match?.shieldAvailable
+        ? `${totalRounds} 题满分折桂 · 皇家豁免可换题 1 次`
+        : `${totalRounds} 题满分折桂 · 答错即淘汰`,
       insight: null,
     };
   }, [siteId, round, totalRounds, hasInsightBuff, match?.shieldAvailable, match?.questionIds]);
+
+  const quizFeaturedCardIds = siteId === "limeiro_quiz" ? (roundPrompt.cardIds || []) : [];
 
   return (
     <div
@@ -291,13 +321,14 @@ export default function MapMinigameModal({
           </div>
         </header>
 
-        {/* 3-Step Challenge Bracket */}
-        <div className="rps-bracket" aria-label="挑战进度">
+        {/* Challenge Progress Bracket */}
+        <div className={"rps-bracket" + (totalRounds > 5 ? " is-quiz-10" : "")} aria-label="挑战进度">
           {stageLabels.map((lbl, idx) => {
             const stepNum = idx + 1;
             const wonStage = status === "champion" || stepNum < round;
             const lostStage = status === "eliminated" && stepNum === round;
             const isNow = status === "active" && stepNum === round;
+            const compact = totalRounds > 5;
             return (
               <div
                 key={lbl}
@@ -308,7 +339,7 @@ export default function MapMinigameModal({
               >
                 {wonStage ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : null}
                 <span>
-                  {stepNum}/{totalRounds} {lbl}
+                  {compact ? `第${stepNum}题` : `${stepNum}/${totalRounds} ${lbl}`}
                 </span>
               </div>
             );
@@ -322,7 +353,7 @@ export default function MapMinigameModal({
                 <strong>
                   <Crown size={20} style={{ verticalAlign: "-3px", marginRight: 6 }} aria-hidden="true" />
                   {siteId === "limeiro_quiz"
-                    ? `${totalRounds} 题全对折桂 · 支配者盛典通关！`
+                    ? `${totalRounds} 题满分折桂 · 支配者问答大会通关！`
                     : "三轮全胜制霸 · 挑战通关！"}
                 </strong>
                 <span>
@@ -413,10 +444,33 @@ export default function MapMinigameModal({
           ) : (
             <>
               {/* Scene / Prompt Card */}
-              <section className="rps-opponent">
-                <div className="rps-opp-avatar">
-                  <img src={thumbURL(site?.artCardId || "002", "normal")} alt={site?.name || ""} draggable="false" />
-                </div>
+              <section
+                key={roundPrompt.questionId || `${siteId}-${round}`}
+                className={
+                  "rps-opponent" +
+                  (quizFeaturedCardIds.length === 1
+                    ? " is-quiz-card"
+                    : quizFeaturedCardIds.length >= 2
+                      ? " is-quiz-pair"
+                      : "")
+                }
+              >
+                {quizFeaturedCardIds.length > 0 ? (
+                  <div
+                    className={
+                      "mg-quiz-card-stage" +
+                      (quizFeaturedCardIds.length >= 2 ? " is-pair" : " is-single")
+                    }
+                  >
+                    {quizFeaturedCardIds.map((cid) => (
+                      <QuizCardSpecimen key={cid} cardId={cid} byId={byId} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rps-opp-avatar">
+                    <img src={thumbURL(site?.artCardId || "002", "normal")} alt={site?.name || ""} draggable="false" />
+                  </div>
+                )}
                 <div className="rps-opp-copy">
                   <div className="rps-opp-meta">
                     <strong>{roundPrompt.eyebrow}</strong>
@@ -424,6 +478,12 @@ export default function MapMinigameModal({
                       <span className="mg-shield-pill">
                         <Shield size={12} aria-hidden="true" />
                         {match?.shieldAvailable ? "护符就绪 1/1" : "护符已耗"}
+                      </span>
+                    )}
+                    {hadQuizShield && (
+                      <span className={"mg-shield-pill" + (match?.shieldAvailable ? " is-royal" : " is-spent")}>
+                        <Shield size={12} aria-hidden="true" />
+                        {match?.shieldAvailable ? "皇家豁免 1/1" : "皇家豁免已用"}
                       </span>
                     )}
                   </div>
@@ -446,7 +506,11 @@ export default function MapMinigameModal({
                       {lastLog.stageLabel} · {lastLog.choiceLabel}
                     </b>
                     <span className={"rps-verdict is-" + (lastLog.outcome === "lose" ? "lose" : lastLog.outcome === "shielded" ? "draw" : "win")}>
-                      {lastLog.outcome === "win" ? "过关！" : lastLog.outcome === "shielded" ? "护符挡灾 · 重掷" : "挑战失败"}
+                      {lastLog.outcome === "win"
+                        ? "过关！"
+                        : lastLog.outcome === "shielded"
+                          ? (siteId === "limeiro_quiz" ? "皇家豁免 · 换题续考" : "护符挡灾 · 重掷")
+                          : "挑战失败"}
                     </span>
                   </div>
                   <p>{lastLog.detail}</p>
@@ -476,7 +540,7 @@ export default function MapMinigameModal({
                     const isReceded = Boolean(pickedChoiceId && !isPicked);
                     return (
                       <button
-                        key={ch.id}
+                        key={`${roundPrompt.questionId || `${siteId}-${round}`}-${ch.id}`}
                         ref={idx === 0 ? firstBtnRef : undefined}
                         type="button"
                         className={

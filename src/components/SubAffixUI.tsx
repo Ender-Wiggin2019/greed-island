@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, Info, X } from "lucide-react";
 import { AffixGlyphV4 } from "./IslandGlyphs.jsx";
 import {
-  SUB_AFFIX_DEFS,
   SUB_AFFIX_RANKS,
   describeSubAffix,
 } from "../domain/sub-affixes.ts";
@@ -96,6 +95,7 @@ export function SubAffixChip({
 
 export interface SubAffixCodexProps {
   affix: SubAffix | SubAffixDescriptor | null;
+  cardId?: string;
   cardName?: string;
   equipped?: boolean;
   canToggle?: boolean;
@@ -105,6 +105,7 @@ export interface SubAffixCodexProps {
 
 export function SubAffixCodex({
   affix,
+  cardId,
   cardName: cardNameProp,
   equipped = false,
   canToggle = false,
@@ -112,7 +113,7 @@ export function SubAffixCodex({
   onClose,
 }: SubAffixCodexProps) {
   const { t, tx, lang, cardName: translateCard } = useI18n();
-  const desc = toDescriptor(affix);
+  const desc = cardId ? describeSubAffix(affix, cardId) : toDescriptor(affix);
   const ref = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -130,12 +131,10 @@ export function SubAffixCodex({
   }, [desc?.id, desc?.rank]);
 
   if (!desc) return null;
-  const spec = SUB_AFFIX_DEFS[desc.id];
-  const ladder = SUB_AFFIX_RANKS.map((r: SubAffixRank) => ({
-    rank: r,
-    text: spec ? tx(spec.text(spec.values[r] as never)) : "",
-    detail: spec ? tx(spec.detail(spec.values[r] as never)) : "",
-    here: r === desc.rank,
+  const ladder = SUB_AFFIX_RANKS.map((rank) => ({
+    rank,
+    detail: tx(describeSubAffix({ id: desc.id, rank }, cardId)?.detail ?? ""),
+    here: rank === desc.rank,
   }));
   const displayName = tx(desc.name);
   const lore = t(SUB_AFFIX_LORE[desc.id]);
@@ -235,6 +234,7 @@ export interface SubAffixRowProps {
   compact?: boolean;
   status?: "new" | "upgraded" | "duplicate" | null;
   previousRank?: SubAffixRank | null;
+  cardId?: string;
   cardName?: string;
   onSelect?: (desc: SubAffixDescriptor) => void;
   onToggle?: (desc: SubAffixDescriptor) => void;
@@ -251,6 +251,7 @@ export function SubAffixRow({
   compact = false,
   status = null,
   previousRank = null,
+  cardId,
   cardName,
   onSelect,
   onToggle,
@@ -258,7 +259,7 @@ export function SubAffixRow({
 }: SubAffixRowProps) {
   const { t, tx } = useI18n();
   const [codexOpen, setCodexOpen] = useState(false);
-  const desc = toDescriptor(affix);
+  const desc = cardId ? describeSubAffix(affix, cardId) : toDescriptor(affix);
   if (!desc) return null;
   const displayName = tx(desc.name);
   const displayText = tx(desc.text);
@@ -375,6 +376,7 @@ export function SubAffixRow({
       {codexOpen && (
         <SubAffixCodex
           affix={desc}
+          cardId={cardId}
           cardName={cardName}
           equipped={equipped}
           canToggle={mode === "equip" && canToggle && Boolean(onToggle)}

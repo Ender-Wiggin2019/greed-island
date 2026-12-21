@@ -19,7 +19,7 @@ import { useI18n } from "../i18n/react.jsx";
 import "../styles/designated-trials.css";
 
 /**
- * Theatrical Island Pop Modal for the 13 Secret Landmark 3-Stage Trials.
+ * Theatrical Island Pop Modal for the Secret Landmark 3-Stage Trials.
  * Explicit state machine: "intro" | "playing" | "settling" | "victory" | "defeat".
  *
  * Preserves Greed Island mystery:

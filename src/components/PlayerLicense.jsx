@@ -7,7 +7,7 @@ import { AffixPrismGlyph, BrassPadlockGlyph, MilestoneGlyph, TrophyCupGlyph } fr
 import { thumbURL } from "../game";
 import { getRarityTier } from "../utils/rarity";
 import { getParallaxCardAsset, getParallaxRaritySpec } from "../utils/parallax-cards.ts";
-import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
+import { STEREO_SOURCES, stereoSourceProgress } from "../utils/art-sources.js";
 import { ISLAND_MAP_ACHIEVEMENTS } from "../domain/island-map.ts";
 import {
   REGISTERED_STEREO_CARD_IDS,
@@ -349,11 +349,18 @@ function Milestones({ milestones }) {
   );
 }
 
-function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
+function StereoCollectionLedger({ cards, stereoUnlocked, onInspect, discoveredTrials }) {
   const { t, tx } = useI18n();
   const unlocked = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
   const catalogById = useMemo(() => new Map(cards.map((card) => [String(card.id), card])), [cards]);
   const progress = stereoProgress(unlocked);
+  const [source, setSource] = useState("all");
+  const [missingOnly, setMissingOnly] = useState(false);
+  const groups = stereoSourceProgress(unlocked);
+  const labels = { all: t("全部"), pack: t("立体全幅包"), trial: t("秘境宗师"), map: t("地图挑战"), voucher: t("兑换券") };
+  const visibleIds = REGISTERED_STEREO_CARD_IDS.filter((id) =>
+    (source === "all" || STEREO_SOURCES.get(id).kind === source) && (!missingOnly || !unlocked.has(id)));
+  const countType = (type) => REGISTERED_STEREO_CARD_IDS.filter((id) => catalogById.get(id)?.type === type).length;
   return (
     <section className="lp-section stereo-register" aria-labelledby="stereo-register-title">
       <header className="lp-section-head stereo-register-head">
@@ -366,23 +373,35 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
         </span>
       </header>
       <p className="stereo-register-note">
-        {t("来自立体全幅包与地图常驻挑战限定奖励。每张卡都有专属动画，轻点卡面即可触发。每张卡只需收录一次。")}
+        {t("指定卡 {slot} 种、道具卡 {item} 种、咒语卡 {spell} 种。每种只计一次，限定卡不入包。", {
+          slot: countType("slot"), item: countType("item"), spell: countType("spell"),
+        })}
       </p>
+      <div className="stereo-sources" role="group" aria-label={t("获取途径")}>
+        {Object.entries(labels).map(([kind, label]) => {
+          const counts = kind === "all" ? progress : groups[kind];
+          return counts && (
+            <button key={kind} type="button" aria-pressed={source === kind} onClick={() => { playClick(); setSource(kind); }}>
+              {label} {counts.current}/{counts.total}
+            </button>
+          );
+        })}
+        <label><input type="checkbox" checked={missingOnly} onChange={(event) => setMissingOnly(event.target.checked)} /> {t("只看未收录")}</label>
+      </div>
+      {!visibleIds.length && <p className="stereo-register-note">{t("已收齐")}</p>}
       <div className="stereo-register-grid">
-        {REGISTERED_STEREO_CARD_IDS.map((id) => {
+        {visibleIds.map((id) => {
           const card = catalogById.get(id);
           const found = unlocked.has(id) && Boolean(card);
           const asset = getParallaxCardAsset(id);
           const finish = tx(stereoFinishName(id));
           const rankCode = getParallaxRaritySpec(asset?.rarity)?.code || "S★";
-          const isEventOnly = RESERVED_EVENT_CARD_IDS.has(id);
+          const route = STEREO_SOURCES.get(id);
+          const trial = route.kind === "trial" && discoveredTrials?.find((entry) => entry.cardId === id);
+          const hint = trial ? t("{site} · 宗师试炼", { site: tx(trial.landmarkName) }) : tx(route.hint);
           const label = found
             ? t("查看 {name} 的{finish}", { name: card.name, finish })
-            : asset?.mapExclusive
-              ? t("地图限定立体全幅（无法抽包获得）")
-              : isEventOnly
-                ? t("事件限定立体全幅（须先通过奇遇收录原卡）")
-                : t("未收录的立体全幅");
+            : `№ ${card?.number ?? id} · ${hint}`;
           return (
             <button
               key={id}
@@ -411,8 +430,8 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
                   </>
                 ) : (
                   <>
-                    <b>{asset?.mapExclusive ? t("地图限定立体卡位") : isEventOnly ? t("事件限定立体卡位") : t("立体全幅卡位")}</b>
-                    <small>{asset?.mapExclusive ? t("地图小游戏专属") : isEventOnly ? t("奇遇收录原卡后入池") : t("尚未收录")}</small>
+                    <b>№ {card?.number ?? id}</b>
+                    <small>{hint}</small>
                   </>
                 )}
               </span>
@@ -425,7 +444,7 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
   );
 }
 
-export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, seriesRewardsClaimed = [], onInspect = null, stereoUnlocked = null, mapAchievements = [] }) {
+export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, altCardIds, discoveredTrials, seriesRewardsClaimed = [], onInspect = null, stereoUnlocked = null, mapAchievements = [] }) {
   const { t, lang } = useI18n();
   const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const seriesRewardsClaimedSet = useMemo(
@@ -436,16 +455,18 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
   const stereoIds = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
   const stereoStats = useMemo(() => stereoProgress(stereoIds), [stereoIds]);
   const stereoCount = stereoStats.current;
-  const alt = new Set(collection.filter((entry) => entry.variant === "alt").map(({ card }) => String(card.id)));
+  const alt = new Set(altCardIds ?? collection.filter((entry) => entry.variant === "alt").map(({ card }) => String(card.id)));
+  for (const id of stereoIds) alt.add(id);
+  const altCount = collectible.filter((card) => alt.has(String(card.id))).length;
   const normal = new Set(collection.filter((entry) => entry.variant === "normal").map(({ card }) => String(card.id)));
   const ownedVariantById = useMemo(() => {
-    const map = new Map();
+    const map = new Map(Array.from(altCardIds || [], (id) => [id, "alt"]));
     for (const entry of collection) {
       const cid = String(entry.card.id);
       if (entry.variant === "alt" || !map.has(cid)) map.set(cid, entry.variant);
     }
     return map;
-  }, [collection]);
+  }, [altCardIds, collection]);
   const copies = collection.reduce((sum, entry) => sum + entry.copies, 0);
   const spells = collectible.filter((card) => card.type === "spell");
   const slots = collectible.filter((card) => card.type === "slot");
@@ -463,7 +484,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
   }));
   const milestones = [
     { kind: "first", earned: copies > 0, label: t("初次拆封"), detail: t("在玛莎多拉拆开第一包"), value: copies > 0 ? 1 : 0, goal: 1 },
-    { kind: "alt", earned: alt.size > 0, label: t("异画收藏者"), detail: t("收下第一张全幅异画"), value: alt.size > 0 ? 1 : 0, goal: 1 },
+    { kind: "alt", earned: altCount > 0, label: t("异画收藏者"), detail: t("收下第一张全幅异画"), value: altCount > 0 ? 1 : 0, goal: 1 },
     ...mapMilestones,
     { kind: "regular", earned: ownedCardIds.size >= 50, label: t("岛上常客"), detail: t("收录 50 种卡"), value: Math.min(50, ownedCardIds.size), goal: 50 },
     { kind: "spell", earned: spells.length > 0 && spellsOwned === spells.length, label: t("咒语精通"), detail: t("集齐 {n} 种咒语卡", { n: spells.length }), value: spellsOwned, goal: spells.length },
@@ -480,7 +501,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
 
   const trophies = [
     { id: "book", label: t("图鉴收录"), value: ownedCardIds.size, total: collectible.length, tone: "sun" },
-    { id: "alt", label: t("全幅异画"), value: alt.size, total: collectible.length, tone: "pink" },
+    { id: "alt", label: t("全幅异画"), value: altCount, total: collectible.length, tone: "pink" },
     { id: "stereo", label: t("立体全幅"), value: stereoCount, total: stereoStats.total, tone: "stereo" },
     { id: "sets", label: t("系列集齐"), value: completedStoryCollections, total: storyProgress.length, tone: "leaf" },
   ];
@@ -498,7 +519,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
         playerNumber={"GI-" + number}
         rank={stereoCount >= 5 ? t("立体典藏家") : ownedCardIds.size === collectible.length ? t("典藏家") : ownedCardIds.size >= 50 ? t("资深收藏家") : t("岛上探索者")}
         collection={{ current: ownedCardIds.size, total: collectible.length }}
-        alt={{ current: alt.size, total: collectible.length }}
+        alt={{ current: altCount, total: collectible.length }}
         achievements={earnedMilestones}
         badges={{
           current: earnedMilestones.length + completedStoryCollections,
@@ -507,7 +528,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
         stats={{
           cardsDrawn: copies,
           normalCards: { current: normal.size, total: collectible.length },
-          altCards: { current: alt.size, total: collectible.length },
+          altCards: { current: altCount, total: collectible.length },
           stereoCards: stereoStats,
         }}
         fileName={"greed-island-" + number + ".png"}
@@ -536,7 +557,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
 
       <Milestones milestones={milestones} />
 
-      <StereoCollectionLedger cards={cards} stereoUnlocked={stereoIds} onInspect={onInspect} />
+      <StereoCollectionLedger discoveredTrials={discoveredTrials} cards={cards} stereoUnlocked={stereoIds} onInspect={onInspect} />
 
       <StoryCollectionLedger
         storyCollections={storyProgress}

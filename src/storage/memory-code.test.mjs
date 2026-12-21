@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
+import { REGISTERED_STEREO_CARD_IDS } from "../utils/stereo-collection.js";
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import { hmacSha256Hex, sealText, sha256Hex } from "./crypto-seal.js";
 import { CompactCodecError, lzCompress, lzDecompress } from "./compact-lz.js";
@@ -761,4 +762,27 @@ test("GI2 full-progress code at 166/166 maxed stays compact under 3800 chars", (
   assert.equal(decoded.progress.bookState.gmUnlocked.length, 4);
   assert.equal(decoded.progress.bookState.cardExp[COLLECTIBLE_IDS[165]], 15);
   assert.deepEqual(decoded.progress.bookState.v5Affixes[COLLECTIBLE_IDS[165]].equipped, ["expand", "amplify"]);
+});
+
+test("older Book! archives keep all permanent finishes with zero physical copies", async () => {
+  const store = createMemorySnapshotStore();
+  const source = createLocalGameApi({ store, legacyStore: createMemorySnapshotStore() });
+  const { user } = await source("auth/guest", { method: "POST" });
+  const state = await store.get();
+  const profile = state.profiles[user.id];
+  profile.collection = {};
+  profile.bookState = {
+    bookVersion: 1,
+    catalogUnlocked: ["bogus"],
+    catalogAltUnlocked: [...COLLECTIBLE_IDS, "bogus", "022"],
+    catalogStereoUnlocked: [...REGISTERED_STEREO_CARD_IDS, "1001", "bogus"],
+  };
+  const target = createLocalGameApi({ store: createMemorySnapshotStore(), legacyStore: createMemorySnapshotStore() });
+  await target.importMemoryCard(JSON.stringify(createSaveArchiveFromLocalState(state)));
+  const { bookState } = await target("auth/me");
+  assert.deepEqual(new Set(bookState.catalogUnlocked), new Set(COLLECTIBLE_IDS));
+  assert.deepEqual(new Set(bookState.catalogAltUnlocked), new Set(COLLECTIBLE_IDS));
+  assert.deepEqual(new Set(bookState.catalogStereoUnlocked), new Set(REGISTERED_STEREO_CARD_IDS));
+  assert.equal((await target("collection")).cards.length, 0);
+  assert.equal(bookState.betaMigration, null);
 });

@@ -699,6 +699,7 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
                       selected={affixId === line.id}
                       status="upgraded"
                       previousRank={line.rank}
+                      cardId={picked.id}
                       cardName={cardNameById(picked.id, picked.card?.name)}
                       onSelect={() => setAffixId(line.id)}
                       className={`genie-next-${next}`}

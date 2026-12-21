@@ -13,6 +13,7 @@ import {
   settleOpenedPack,
 } from "../adventure-actions.js";
 import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
+import { evaluateWidgetViews } from "../domain/widgets-engine.ts";
 import { STARTER_PACK, findMilestonePack, packConfigs } from "../game-rules.js";
 
 /* ---------- fixtures ---------- */
@@ -917,6 +918,34 @@ test("zero allowance keeps ruby and tax intact, partial awards carry once withou
     bookState.economy.availableCents = 5000;
     assert.equal(claim().coinDelta, gross - 5);
     assert.equal(bookState.widgets[id].custom.pendingReturn, 0);
+  }
+});
+
+test("089 keeps previously earned tax above a lower preset cap, including partial 099 payouts", () => {
+  for (const viaPanda of [false, true]) {
+    const collection = owns("000", "089", "099");
+    const bookState = v4State({ collection, schemaVersion: 6, deck: ["000", "089"],
+      cardExp: { "089": 8 }, economy: { availableCents: 500 },
+      widgets: { "089": { cardId: "089", custom: { taxPaid: 2500 } } },
+    });
+    const ctx = ctxFor(bookState, collection);
+    const claim = (cardId = "089") => applyAdventureAction("widgets/interact", { cardId, action: "primary" }, ctx);
+    const preview = () => evaluateWidgetViews(bookState, { now: NOW, cardIds: ["089"] })[0];
+    assert.equal(preview().rawPreviewCoins, 320);
+    assert.equal(claim().coinDelta, 5);
+    assert.equal(bookState.widgets["089"].custom.pendingReturn, 315);
+    applyDeckSave(bookState, ["089", "099"], ctx);
+    bookState.economy.availableCents = viaPanda ? 27_000 : 48_000;
+    assert.equal(preview().rawPreviewCoins, 290);
+    assert.equal(preview().previewCoins, viaPanda ? 270 : 290);
+    assert.equal(claim(viaPanda ? "099" : "089").coinDelta, viaPanda ? 270 + 12 : 290);
+    const remaining = viaPanda ? 45 : 25;
+    assert.equal(bookState.widgets["089"].custom.pendingReturn, remaining);
+    bookState.economy.availableCents = 48_000;
+    assert.equal(preview().previewCoins, remaining);
+    assert.equal(claim().coinDelta, remaining);
+    assert.equal(preview().ready, false);
+    assert.throws(() => claim(), { code: "NO_TAX" });
   }
 });
 

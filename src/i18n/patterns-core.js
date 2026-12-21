@@ -203,6 +203,10 @@ const patternsJa = [
   [/^本卡成长与孵化效率提升 \+(\d+)%$/, "このカードの成長・孵化効率が +$1% 上昇"],
   [/^旅途进度 \+(\d+)$/, "旅路進行 +$1"],
   [/^每次使用这张卡，岛屿旅途额外前进 (\d+) 步$/, "このカードを使うたび、島の旅路が追加で $1 進む"],
+  [/^(\d+)% 几率退税倍率翻倍$/, "$1% で還付倍率が2倍"],
+  [/^领取时有 (\d+)% 几率使效果倍率翻倍，提高退税率，等级上限不变$/, "受取時に $1% の確率で効果倍率が2倍になり、還付率が上昇。レベルによる上限は変わりません"],
+  [/^退税倍率 \+(\d+)%$/, "還付倍率 +$1%"],
+  [/^效果倍率 \+(\d+)%，提高退税率，等级上限不变$/, "効果倍率 +$1% で還付率が上昇。レベルによる上限は変わりません"],
   [/^(\d+)% 几率双倍$/, "$1% で2倍"],
   [/^使用这张卡时有 (\d+)% 几率得到双倍收获$/, "このカード使用時、$1% の確率で2倍の収穫を得る"],
 
@@ -433,6 +437,10 @@ const patternsEn = [
   [/^本卡成长与孵化效率提升 \+(\d+)%$/, "Boosts this card's growth and hatching speed by +$1%"],
   [/^旅途进度 \+(\d+)$/, "Journey progress +$1"],
   [/^每次使用这张卡，岛屿旅途额外前进 (\d+) 步$/, "Advances Island Journey by +$1 extra each time this card is used"],
+  [/^(\d+)% 几率退税倍率翻倍$/, "$1% chance for 2× rebate multiplier"],
+  [/^领取时有 (\d+)% 几率使效果倍率翻倍，提高退税率，等级上限不变$/, "$1% chance to double the effect multiplier when claiming. This raises the rebate rate and leaves the level cap unchanged."],
+  [/^退税倍率 \+(\d+)%$/, "Rebate multiplier +$1%"],
+  [/^效果倍率 \+(\d+)%，提高退税率，等级上限不变$/, "+$1% to the effect multiplier. This raises the rebate rate and leaves the level cap unchanged."],
   [/^(\d+)% 几率双倍$/, "$1% chance to double"],
   [/^使用这张卡时有 (\d+)% 几率得到双倍收获$/, "$1% chance for double yield when using this card"],
 

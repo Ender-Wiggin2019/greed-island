@@ -121,3 +121,52 @@ test("blocked full-art openings preserve vouchers and one-shot effects", () => {
   );
   assert.equal(severed.freePacks.full_art, 1);
 });
+
+test("all 150 regular Full Arts can be collected by category without duplicates or repeat charges", () => {
+  const seen = new Set();
+  let state = bookState();
+  for (const [type, count] of [["item", 26], ["spell", 40], ["slot", 84]]) {
+    const options = { fullArtType: type, expectedCost: FULL_ART.cost };
+    for (let k = 0; k < count; k++) {
+      const { draws } = open(state, undefined, options);
+      assert.equal(draws.length, 1);
+      const [draw] = draws;
+      assert.equal(CATALOG_BY_ID.get(draw.id).type, type);
+      assert.equal(draw.variant, "alt");
+      assert.ok(!seen.has(draw.id), draw.id);
+      seen.add(draw.id);
+      // Permanent unlocks still count after every physical copy has been used.
+      state = bookState(state);
+      assert.ok(state.catalogAltUnlocked.includes(draw.id));
+    }
+    const before = structuredClone(state);
+    assert.throws(() => open(state, undefined, options), { code: "FULL_ART_EXHAUSTED" });
+    assert.deepEqual(state, before);
+  }
+  assert.deepEqual(seen, new Set(FULL_ART_POOL));
+  assert.throws(() => open(state), { code: "FULL_ART_EXHAUSTED" });
+});
+
+test("the selected category cannot leak through extras, invalid inputs or 014", () => {
+  const state = bookState({
+    freePacks: { full_art: 1 },
+    effects: { nextPack: { extraCards: 2 }, signpost: { cardId: "013", packsLeft: 1 } },
+  });
+  const before = structuredClone(state);
+  for (const fullArtType of ["gm", "all", ["item"], ""]) {
+    assert.throws(() => open(state, undefined, { fullArtType }), { code: "INVALID_FULL_ART_TYPE" });
+    assert.deepEqual(state, before);
+  }
+  const { draws } = open(state, undefined, { fullArtType: "spell", coins: 0 });
+  assert.equal(draws.length, 3);
+  assert.equal(new Set(draws.map((draw) => draw.id)).size, 3);
+  assert.ok(draws.every((draw) => CATALOG_BY_ID.get(draw.id).type === "spell" && draw.variant === "alt"));
+  const slots = eligibleCards(CATALOG, { ...FULL_ART, cardType: "slot" });
+  const collection = { "014|normal": 1 };
+  const blocked = bookState({
+    deck: ["014"], severed: [slots[0].id], catalogAltUnlocked: slots.slice(1).map((card) => card.id),
+    freePacks: { full_art: 1 },
+  }, collection);
+  assert.throws(() => open(blocked, collection, { fullArtType: "slot" }), { code: "FULL_ART_SEVERED" });
+  assert.equal(blocked.freePacks.full_art, 1);
+});

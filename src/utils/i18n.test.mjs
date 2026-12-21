@@ -8,6 +8,7 @@ import {
   resolveInitialLanguage,
 } from "../../shared/i18n/locale.js";
 import "../i18n/init.js";
+import { describeSubAffix } from "../domain/sub-affixes.ts";
 import { getRegisteredDicts, t, tx } from "../i18n/index.js";
 import { applyLocaleMetaToHtml, LOCALE_META } from "../../tools/og-meta.mjs";
 
@@ -111,6 +112,9 @@ test("core UI and dynamic engine phrases translate cleanly in ja and en without 
     "诞下 金粉少女",
     "稀有包 券",
     "★ SS · 全幅 · 大天使的气息",
+    "实付退税 19.06% · Lv.5 上限 320 金币",
+    "税务长的护手发放退税 +23 金币（效果倍率翻倍）！",
+    "收下流浪红宝石旅途巨款 +60 金币（双倍触发！）！",
     "返奖额度可领 38/353 金币，余款购包后补领",
     "已攒 353 金币，付费买包补回返奖额度后可领",
     "陈酿满阶 · 可领 +218 金币",
@@ -127,6 +131,23 @@ test("core UI and dynamic engine phrases translate cleanly in ja and en without 
     assert.ok(jaOut && !/（[^）]+）（[^）]+）/.test(jaOut), `JA doubled ruby for "${s}" -> "${jaOut}"`);
   }
   assert.equal(t("请填写 1 至 {max} 个字的玩家名。", { max: 12 }, "en"), "Please enter a name between 1 and 12 characters.");
+});
+
+test("089 affix rows and rank details distinguish the rate multiplier from a doubled payout", () => {
+  for (const [rank, chance, power] of [["A", 5, 10], ["S", 10, 18], ["SS", 25, 28]]) {
+    const fortune = describeSubAffix({ id: "fortune", rank }, "089");
+    const amp = describeSubAffix({ id: "amplify", rank }, "089");
+    assert.equal(fortune.text, `${chance}% 几率退税倍率翻倍`);
+    assert.equal(amp.text, `退税倍率 +${power}%`);
+    for (const desc of [fortune, amp]) {
+      assert.match(desc.detail, /等级上限不变/);
+      for (const line of [desc.text, desc.detail]) {
+        assert.doesNotMatch(tx(line, "en"), CJK_RE);
+        assert.notEqual(tx(line, "ja"), line);
+      }
+    }
+    assert.equal(describeSubAffix({ id: "fortune", rank }, "022").text, `${chance}% 几率双倍`);
+  }
 });
 
 test("OG static HTML generator injects locale-specific Open Graph and Twitter Card tags", () => {

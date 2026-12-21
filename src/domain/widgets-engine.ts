@@ -61,6 +61,7 @@ import {
   evaluateBookPipeline,
   resolveChameleonMimicTarget,
   type BookPipelineResult,
+  type BookPipelineSlotResult,
 } from "./book-pipeline.ts";
 import {
   CONSUMABLE_SPECS,
@@ -214,7 +215,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "069": manifest({ cardId: "069", title: "长老的生发药", shortTitle: "长老生发", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "jar", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "放得越久产金越多，撤下就清零" }),
   "076": manifest({ cardId: "076", title: "流浪的红宝石", shortTitle: "流浪红宝石", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "pouch", isTimedOutput: false, cooldownMs: 0, actionLabel: "领取", effectLine: "挪位跑旅途攒赏金，买包后按返奖额度领取；满印记换指定包券，领取不推进旅途" }),
   "078": manifest({ cardId: "078", title: "孤独的蓝宝石", shortTitle: "孤独蓝宝石", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sky", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "Book! 每张空页增产 16%，最多计五页；独自出战储量上限提高" }),
-  "089": manifest({ cardId: "089", title: "税务长的护手", shortTitle: "税务护手", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "tax", isTimedOutput: false, cooldownMs: 0, actionLabel: "领退税", effectLine: "付费买包按 16% 起、随有效倍率提高的退税率结算，随时领" }),
+  "089": manifest({ cardId: "089", title: "税务长的护手", shortTitle: "税务护手", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "tax", isTimedOutput: false, cooldownMs: 0, actionLabel: "领退税", effectLine: "买包按实付金额的 16% 起退税。增幅提高退税率，吉兆触发时效果倍率翻倍，等级决定上限。" }),
   "093": manifest({ cardId: "093", title: "人生图鉴", shortTitle: "人生图鉴", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "dictionary", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "领稿酬", effectLine: "按图鉴收录数量，定期为你发放稿酬" }),
 
   /* ---------- 12 Finite-Charge Consumable Cards ---------- */
@@ -286,7 +287,7 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "094": "对决偷牌优先锁定最稀有卡（Lv.3 起单次偷 2 张）",
   "095": "对决开局展开暗幕，旅途中可隐身绕开不想打的拦截。节奏对决每段第 5 招前额外回 1 格念气，每段限一次",
   "101": "岛屿旅途进度条满格门槛降低 20%",
-  "110": "商店永久额外 88 折，解锁利梅罗城堡问答奇遇",
+  "110": "商店永久额外 88 折，支配者问答大会享 1 次皇家豁免",
   "263": `感恩村民：每次岛屿奇遇赠送 ${VILLAGER_JOURNEY_COINS} 金币`,
   "266": "玛莎多拉商路通行证，常驻全店买包 94 折",
   "598": "按出战其他【生物】数，开局控住对手并震落金币（≥2 只翻开暗牌）",
@@ -1110,7 +1111,7 @@ export function evaluateActiveBuffs(
       case "110":
         shopDiscountPct += 12;
         hasRulerInvite = true;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "支配者邀请 · 88 折", detail: "全店额外 88 折并解锁利梅罗城堡问答奇遇", accent: "sun", icon: "ticket" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: "支配者邀请 · 88 折", detail: "全店额外 88 折，利梅罗支配者问答大会享 1 次答错豁免换题", accent: "sun", icon: "ticket" });
         break;
       case "263":
         villagerCount += 1;
@@ -1296,6 +1297,45 @@ export function evaluateActiveBuffs(
   };
 }
 
+function widgetDoubleChance(
+  buffs: EvaluatedBuffModifiers,
+  slot: BookPipelineSlotResult | undefined,
+  fortune = slot?.subMods.fortuneChance ?? 0,
+): number {
+  const local = fortune + (slot?.extraDoubleChance ?? 0) + (slot?.retriggerChance ?? 0);
+  return Math.min(1, local * buffs.probEffectMult + buffs.doubleTriggerChance);
+}
+
+function taxCap(level: number): number {
+  return 200 + (level - 1) * 30;
+}
+
+// 089 scales the rebate rate, not the level cap. Preview, housekeeper and
+// collection must use the same effective level and the same rounding.
+function taxGauntletQuote(entry: WidgetStateEntry, level: number, effectiveMult: number) {
+  const legacy = Math.max(0, Math.floor(Number(entry.custom?.taxCoins) || 0));
+  const paid = Math.max(0, Number(entry.custom?.taxPaid) || 0);
+  const carry = Math.max(0, Number(entry.custom?.taxRemainder) || 0);
+  const pending = pendingReturn(entry);
+  const multiplier = Math.max(1, effectiveMult);
+  const ratePct = ECONOMY.taxBasePct + ECONOMY.taxBonusPct * (1 - 1 / multiplier);
+  const refund = paid * (ratePct / 100) + carry;
+  const whole = Math.floor(refund + 1e-8);
+  const cap = taxCap(level);
+  // Cap the new accrual first. Already earned credit cannot be amplified or
+  // erased when switching to a lower-level preset before collecting it.
+  const legacyOverflow = Math.max(0, legacy - cap);
+  const accrued = Math.min(cap, Math.round(Math.min(legacy, cap) * multiplier) + whole);
+  const raw = Math.min(cap, pending + accrued);
+  return {
+    cap, ratePct, raw,
+    deferred: Math.min(ECONOMY.maxReturn, pending + accrued - raw + legacyOverflow),
+    remainder: Math.max(0, refund - whole),
+    hasSource: legacy > 0 || paid > 0 || pending > 0,
+    hasNewTax: legacy > 0 || paid > 0,
+  };
+}
+
 function formatProducerCoinNote(
   previewCoins: number | undefined,
   vigorActive: boolean,
@@ -1342,12 +1382,7 @@ function isMasterEggWarmable(
   const entry = bookState.widgets?.[cardId];
   if (entry?.hatched || lvInfo.maxed) return false;
   if ((Number(entry?.cooldownUntil) || 0) > now) return false;
-  const subMods = slot.subMods ?? evaluateCardSubAffixMods(bookState.v5Affixes?.[cardId] as never, altSet.has(cardId));
-  const effectiveSpeed = buffEval.widgetSpeedMult * (slot.localSpeedMult ?? subMods.hasteMult);
-  const passiveSteps = entry
-    ? Math.floor(elapsedForSanctuary(entry, now, effectiveSpeed * buffEval.eggAutoSpeedMult) / (20 * MIN_MS))
-    : 0;
-  const curProg = Math.floor(Number(entry?.progress) || 0) + passiveSteps;
+  const curProg = Math.floor(Number(entry?.progress) || 0);
   return curProg < 12;
 }
 
@@ -1369,13 +1404,8 @@ function countPandaReadyTargets(
     if (cid === "089") {
       const entry = bookState.widgets?.["089"];
       if (!entry) continue;
-      const taxMarker = Math.max(0, Math.floor(Number(entry.custom?.taxCoins) || 0));
-      const taxPaid = Math.max(0, Number(entry.custom?.taxPaid) || 0);
-      const carry = Math.max(0, Number(entry.custom?.taxRemainder) || 0);
-      const mult = Math.max(1, Number(slot.effectiveMult) || 1);
-      const rate = (ECONOMY.taxBasePct + ECONOMY.taxBonusPct * (1 - 1 / mult)) / 100;
-      const cap = 200 + (cardLevelOf(bookState, "089").level - 1) * 30;
-      const raw = Math.min(cap, pendingReturn(entry) + Math.round(taxMarker * mult) + Math.floor(taxPaid * rate + carry + 1e-8));
+      const proc = widgetDoubleChance(buffEval, slot) >= 1 ? 2 : 1;
+      const { raw } = taxGauntletQuote(entry, slot.effectiveLevel, slot.effectiveMult * proc);
       if (raw > 0 && previewWidgetCoins(bookState, "089", raw) > 0) {
         claimable += 1;
       }
@@ -1405,6 +1435,13 @@ function countPandaReadyTargets(
   return { claimable, warmable };
 }
 
+/** Three vouchers advance the permanent 017 register, even if its last copy was spent. */
+function angelVoucherUpgrade(bookState: WidgetEngineBookState, ctx: WidgetEngineContext, hasCopy: boolean) {
+  if (bookState.catalogStereoUnlocked?.includes("017")) return null;
+  if (bookState.catalogAltUnlocked?.includes("017") || toSet(ctx.altCardIds).has("017")) return "stereo";
+  return hasCopy || bookState.catalogUnlocked?.includes("017") ? "alt" : null;
+}
+
 /** Evaluates live visual views for every widget card in `cardIds` (defaults to `bookState.deck`). */
 export function evaluateWidgetViews(
   bookState: WidgetEngineBookState,
@@ -1418,7 +1455,7 @@ export function evaluateWidgetViews(
   const views: WidgetRuntimeView[] = [];
 
   for (const cardId of targetIds) {
-    const manifestItem = getWidgetManifest(cardId);
+    let manifestItem = getWidgetManifest(cardId);
     if (!manifestItem) continue;
 
     const slot = buffEval.pipeline.byCardId.get(cardId);
@@ -1439,7 +1476,8 @@ export function evaluateWidgetViews(
     const viewEffMult = slot?.effectiveMult ?? (hasAlt ? 1 + buffEval.altPrimaryBoost : 1) * subMods.amplifyMult;
     const viewEffectiveLevel = slot?.effectiveLevel ?? lvInfo.level;
     const vigorActive = buffEval.doubleTriggerChance >= 1;
-    const previewProcMult = vigorActive ? 2 : 1;
+    // A guaranteed combo is predictable even without 068. Never roll partial chances in a preview.
+    const previewProcMult = widgetDoubleChance(buffEval, slot, subMods.fortuneChance) >= 1 ? 2 : 1;
     const ownedSetView = toSet(ctx.ownedCardIds);
     const rawCdMs = Math.max(0, (Number(entry.cooldownUntil) || 0) - now);
     let cooldownRemainingMs = Math.round(rawCdMs);
@@ -1533,12 +1571,10 @@ export function evaluateWidgetViews(
       statusLine = ready ? "孕育完成，可诞下稀有卡" : "秘石正在孕育";
       actionLabel = ready ? "诞下" : "孕育中";
     } else if (EGG_SET.has(cardId)) {
-      // Unified Master Eggs (037–045): secret hazy omens before hatching!
+      // Unified Master Eggs (037–045): pure active manual warming (12 steps, 3-minute CD; zero passive auto-hatching!)
       const omens = EGG_HAZY_OMENS[cardId] || ["壳内微微发热", "蛋身轻轻颤动", "裂纹浮现星芒"];
       const eggTarget = 12;
-      // Passive time progression (boosted by 099 佣人熊猫 auto-care!) + manual warming progress
-      const passiveSteps = Math.floor(elapsedForSanctuary(entry, now, effectiveSpeed * buffEval.eggAutoSpeedMult) / (20 * MIN_MS));
-      const curProgress = Math.min(eggTarget, Math.floor(Number(entry.progress) || 0) + passiveSteps);
+      const curProgress = Math.min(eggTarget, Math.floor(Number(entry.progress) || 0));
       progressRatio = curProgress / eggTarget;
       progressLabel = `${curProgress}/${eggTarget}`;
       if (hatched) {
@@ -1791,7 +1827,7 @@ export function evaluateWidgetViews(
     } else if (cardId === "076") {
       const readyCoins = Math.floor(Number(entry.custom?.roamCoins) || 0);
       const stale = Math.floor(Number(entry.custom?.staleEvents) || 0);
-      const rawPreview = pendingReturn(entry) + Math.round(readyCoins * Math.max(0, viewEffMult * buffEval.treasuryCoinMult));
+      const rawPreview = pendingReturn(entry) + Math.round(readyCoins * Math.max(0, viewEffMult * buffEval.treasuryCoinMult * previewProcMult));
       const settledPreview = rawPreview > 0 ? previewWidgetCoins(bookState, "076", rawPreview) : 0;
       if (rawPreview > 0) {
         rawPreviewCoins = rawPreview;
@@ -1821,12 +1857,8 @@ export function evaluateWidgetViews(
     } else if (cardId === "102") {
       const ownedSet = toSet(ctx.ownedCardIds);
       const hasAngel = ownedSet.has("017");
-      const hasAngelAlt =
-        Boolean(ctx.altCardIds && toSet(ctx.altCardIds).has("017")) ||
-        Boolean(bookState.catalogAltUnlocked?.includes("017"));
-      const hasAngelStereo = Boolean(bookState.catalogStereoUnlocked?.includes("017"));
       const copies = Math.floor(Number(ctx.collection?.["102|normal"]) || 0) + Math.floor(Number(ctx.collection?.["102|alt"]) || 0);
-      const canResonateUpgrade = hasAngel && copies >= 3 && (!hasAngelAlt || !hasAngelStereo);
+      const canResonateUpgrade = copies >= 3 && Boolean(angelVoucherUpgrade(bookState, ctx, hasAngel));
       ready = hasAngel || copies >= 3;
       progressRatio = canResonateUpgrade || hasAngel ? 1 : Math.min(1, copies / 3);
       progressLabel = canResonateUpgrade ? "圣息共鸣" : hasAngel ? "可加速" : `${copies}/3 张`;
@@ -1870,17 +1902,12 @@ export function evaluateWidgetViews(
       status = ready ? "ready" : "running";
       statusLine = ready ? "集满 16 章，可撕 6 折券" : "买包会按卡包阶梯盖章";
     } else if (cardId === "089") {
-      const taxMarker = Math.max(0, Math.floor(Number(entry.custom?.taxCoins) || 0));
-      const taxPaid = Math.max(0, Number(entry.custom?.taxPaid) || 0);
-      const carry = Math.max(0, Number(entry.custom?.taxRemainder) || 0);
-      const multiplier = Math.max(
-        1,
-        Number(viewEffMult) || 1,
-      );
-      const rate = (ECONOMY.taxBasePct + ECONOMY.taxBonusPct * (1 - 1 / multiplier)) / 100;
-      const cap = 200 + (lvInfo.level - 1) * 30;
-      const legacyGain = Math.round(taxMarker * multiplier);
-      const rawPreview = Math.min(cap, pendingReturn(entry) + legacyGain + Math.floor(taxPaid * rate + carry + 1e-8));
+      const quote = taxGauntletQuote(entry, viewEffectiveLevel, viewEffMult * previewProcMult);
+      const { raw: rawPreview, cap, ratePct } = quote;
+      manifestItem = {
+        ...manifestItem,
+        effectLine: `实付退税 ${Number(ratePct.toFixed(2))}% · Lv.${viewEffectiveLevel} 上限 ${cap} 金币`,
+      };
       const settledPreview = rawPreview > 0 ? previewWidgetCoins(bookState, "089", rawPreview) : 0;
       if (rawPreview > 0) {
         rawPreviewCoins = rawPreview;
@@ -1897,7 +1924,7 @@ export function evaluateWidgetViews(
             ? `返奖额度可领 ${settledPreview}/${rawPreview} 金币，余款购包后补领`
             : `有退税可以领 ${settledPreview} 金币`
           : `已攒 ${rawPreview} 退税，付费买包补回返奖额度后可领`
-        : taxMarker > 0 || taxPaid > 0 || carry > 0
+        : quote.hasSource || quote.remainder > 0
           ? "退税小数已保留，攒够一枚再领"
           : "买包会攒退税";
     } else if (cardId === "035" || cardId === "014") {
@@ -2252,11 +2279,7 @@ export function interactWithWidget(
 
   // Double-proc roll: sub-affix `fortune` + 7018 `extraDoubleChance` + 058 `retriggerChance` + 068 vigor burst
   const vigorActive = buffEval.doubleTriggerChance >= 1;
-  const doubleProb = Math.min(
-    1,
-    (subMods.fortuneChance + (slot?.extraDoubleChance ?? 0) + (slot?.retriggerChance ?? 0)) * buffEval.probEffectMult +
-      buffEval.doubleTriggerChance,
-  );
+  const doubleProb = widgetDoubleChance(buffEval, slot, subMods.fortuneChance);
   const doubleProc = doubleProb > 0 && random() < doubleProb;
   const procMult = doubleProc ? 2 : 1;
 
@@ -2325,10 +2348,7 @@ export function interactWithWidget(
       result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
       return result;
     }
-    const eggElapsed = elapsedForSanctuary(entry, now, effectiveSpeed * buffEval.eggAutoSpeedMult);
-    const passiveSteps = Math.floor(eggElapsed / (20 * MIN_MS));
-    const remainderMs = eggElapsed % (20 * MIN_MS);
-    const curProg = Math.floor(Number(entry.progress) || 0) + passiveSteps;
+    const curProg = Math.floor(Number(entry.progress) || 0);
     if (curProg >= eggTarget) {
       entry.hatched = true;
       entry.progress = eggTarget;
@@ -2353,13 +2373,11 @@ export function interactWithWidget(
         const remainSec = Math.ceil(((entry.cooldownUntil || 0) - now) / 1000);
         throw Object.assign(new Error(`卡片冷却中，剩余 ${remainSec} 秒。`), { code: "WIDGET_ON_COOLDOWN", status: 409 });
       }
-      // Bake any earned passive steps into entry.progress so changing speed buffs later never rolls progress back.
-      const bakedBase = Math.min(eggTarget, Math.floor(Number(entry.progress) || 0) + passiveSteps);
       const gain = Math.max(1, Math.round(1 * subMods.growthMult * buffEval.growthExpMult * procMult));
-      const nextProg = Math.min(eggTarget, bakedBase + gain);
+      const nextProg = Math.min(eggTarget, curProg + gain);
       entry.progress = nextProg;
       entry.accrualAt = now;
-      entry.custom = { ...(entry.custom || {}), pausedElapsedMs: remainderMs };
+      entry.custom = { ...(entry.custom || {}), pausedElapsedMs: 0 };
       entry.cooldownUntil = nextProg >= eggTarget ? 0 : nextCooldown(manifestItem.cooldownMs);
       result.soundCue = "egg";
       const omens = EGG_HAZY_OMENS[cardId] || ["壳内温热"];
@@ -2970,12 +2988,10 @@ export function interactWithWidget(
       if (useAlt > 0) result.collectionDelta.push({ cardId: "102", variant: "alt", delta: -useAlt });
       if (copies - need <= 0) purgeCardFromAllPresets(bookState, "102");
     };
-    const hasAngelAlt =
-      Boolean(ctx.altCardIds && toSet(ctx.altCardIds).has("017")) ||
-      Boolean(bookState.catalogAltUnlocked?.includes("017"));
-    const hasAngelStereo = Boolean(bookState.catalogStereoUnlocked?.includes("017"));
+    const hasCopy = ownedSet.has("017");
+    const upgrade = copies >= 3 ? angelVoucherUpgrade(bookState, ctx, hasCopy) : null;
 
-    if (!ownedSet.has("017")) {
+    if (!hasCopy && !upgrade) {
       if (copies < 3) {
         throw Object.assign(
           new Error(`单张兑换券的微光尚显微弱，多积攒几张再试或许能引来天使的气息…（当前 ${copies} 张）`),
@@ -2990,7 +3006,7 @@ export function interactWithWidget(
       result.soundCue = "egg";
       result.statusText = "数张兑换券在掌心共鸣化光，竟引来了传说中的「017 大天使的气息」！";
       result.rewards.push({ kind: "pack", amount: 1, label: "引来大天使的气息!", cardId: "017" });
-    } else if (copies >= 3 && !hasAngelAlt) {
+    } else if (upgrade === "alt") {
       spendCopies(3);
       if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
       if (!bookState.catalogUnlocked.includes("017")) bookState.catalogUnlocked.push("017");
@@ -3001,7 +3017,7 @@ export function interactWithWidget(
       result.soundCue = "egg";
       result.statusText = "翡翠微光交汇升腾，数张兑换券竟将「017 大天使的气息」蜕变为全幅异画！";
       result.rewards.push({ kind: "pack", amount: 1, label: "大天使 · 全幅异画!", cardId: "017" });
-    } else if (copies >= 3 && !hasAngelStereo) {
+    } else if (upgrade === "stereo") {
       spendCopies(3);
       if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
       if (!bookState.catalogUnlocked.includes("017")) bookState.catalogUnlocked.push("017");
@@ -3492,36 +3508,18 @@ export function interactWithWidget(
   }
 
   if (cardId === "089") {
-    const taxMarker = Math.max(0, Math.floor(Number(entry.custom?.taxCoins) || 0));
-    const taxPaid = Math.max(0, Number(entry.custom?.taxPaid) || 0);
-    const carry = Math.max(0, Number(entry.custom?.taxRemainder) || 0);
-    if (taxMarker <= 0 && taxPaid <= 0 && !pendingReturn(entry)) {
+    const { raw: gain, remainder, deferred, hasSource, hasNewTax } = taxGauntletQuote(entry, effectiveLevel, effMult * procMult);
+    if (!hasSource) {
       throw Object.assign(new Error("护手暂无可领退税，买包会自动沉淀。"), { code: "NO_TAX", status: 409 });
     }
-    const cap = 200 + (effectiveLevel - 1) * 30;
-    let gain = 0;
-    let remainder = carry;
-    if (taxPaid > 0) {
-      const multiplier = Math.max(1, effMult * procMult);
-      const rate = (ECONOMY.taxBasePct + ECONOMY.taxBonusPct * (1 - 1 / multiplier)) / 100;
-      const rawRefund = taxPaid * rate + carry;
-      const floored = Math.floor(rawRefund + 1e-8);
-      const legacyGain = taxMarker > 0 ? Math.round(taxMarker * multiplier) : 0;
-      gain = Math.min(cap, legacyGain + floored);
-      remainder = Math.max(0, rawRefund - floored);
-    } else {
-      // Preserve imported v5 tax balances until they are claimed once.
-      gain = Math.min(cap, Math.round(taxMarker * effMult * procMult));
-    }
-    gain = Math.min(cap, gain + pendingReturn(entry));
     if (gain <= 0) {
       throw Object.assign(new Error("护手退税尚未积到整枚金币，请稍后再领。"), { code: "NO_TAX", status: 409 });
     }
-    entry.custom = { ...(entry.custom || {}), taxCoins: 0, taxPaid: 0, taxRemainder: remainder, pendingReturn: 0 };
+    entry.custom = { ...(entry.custom || {}), taxCoins: 0, taxPaid: 0, taxRemainder: remainder, pendingReturn: deferred };
     result.eventProgressDelta = 0;
     result.coinsDelta = gain;
     result.soundCue = "coin";
-    result.statusText = `税务长的护手发放退税 +${gain} 金币！`;
+    result.statusText = `税务长的护手发放退税 +${gain} 金币${doubleProc && hasNewTax ? "（效果倍率翻倍）" : ""}！`;
     result.rewards.push({ kind: "coins", amount: gain, label: `+${gain} 金币` });
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
@@ -3580,13 +3578,15 @@ export function creditTaxGauntlet(
   bookState: WidgetEngineBookState,
   amount: number,
   now = Date.now(),
+  ctx: WidgetEngineContext = {},
 ): number {
-  const deck = Array.isArray(bookState.deck) ? bookState.deck.map(String) : [];
-  if (!deck.includes("089") || amount <= 0) return 0;
+  if (amount <= 0) return 0;
+  const slot = evaluateActiveBuffs(bookState, { ...ctx, now }).pipeline.byCardId.get("089");
+  if (!slot?.active) return 0;
   const entry = ensureWidgetEntry(bookState, "089", now);
-  const lv = cardLevelOf(bookState, "089").level;
-  const cap = 200 + (lv - 1) * 30;
+  const cap = taxCap(slot.effectiveLevel);
   const prev = Math.floor(Number(entry.custom?.taxCoins) || 0);
+  if (prev >= cap) return 0;
   const next = Math.min(cap, prev + Math.max(1, Math.floor(amount)));
   entry.custom = { ...(entry.custom || {}), taxCoins: next };
   return Math.max(0, next - prev);
@@ -3742,16 +3742,6 @@ export function onPackOpenedWidgetsHook(
         );
       } else if (!hasPaladin) {
         bonusLuck -= 5;
-      }
-    }
-    if (EGG_SET.has(cardId) && cardId !== "007" && !entry.hatched && isPaid) {
-      const prevPts = Math.floor(Number(entry.custom?.eggPackPts) || 0);
-      const totalPts = prevPts + packWeight;
-      const stepGain = Math.floor(totalPts / 2);
-      entry.custom = { ...(entry.custom || {}), eggPackPts: totalPts % 2 };
-      if (stepGain > 0) {
-        entry.progress = Math.min(12, Math.floor(Number(entry.progress) || 0) + stepGain);
-        if (entry.progress >= 12) entry.cooldownUntil = 0;
       }
     }
   }

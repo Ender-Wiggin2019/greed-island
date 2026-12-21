@@ -363,7 +363,6 @@ const STORY_CHAPTER_VISUALS: Readonly<Record<string, { cardId: string; useParall
 const STORY_DELEGATE_EVENT_ID: Readonly<Record<string, string>> = Object.freeze({
   story_antokiba_rps: "antokiba_rps_invite",
   story_soufrabi_dodgeball: "soufrabi_lighthouse_dodgeball",
-  story_limeiro_quiz: "ruler_banquet",
 });
 
 const TIER_LABELS: Readonly<Record<JourneyEventTier, string>> = Object.freeze({
@@ -2532,108 +2531,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
     },
   },
 
-  /* 12. 利梅罗城堡 · 支配者问答盛典 */
-  {
-    id: "ruler_banquet",
-    title: "利梅罗城堡 · 支配者问答盛典",
-    subtitle: "云海白城 · 皇家邀约",
-    tier: "rare",
-    nature: "fortune",
-    mood: "gold",
-    cardId: "110",
-    useParallax: false,
-    steps: 1,
-    // First unlock is driven strictly by true-endgame Main Story Chapter `story_limeiro_quiz` (never early-game).
-    // This encounter is the one-time unlock for the permanent map quiz.
-    weight: () => 0,
-    renderNode(_state, ctx) {
-      const markBest = hasActiveCard(ctx, "011");
-      const hasParse = spellCopiesLeft(ctx, "1031") > 0;
-      const deckCands = buildCandidates(ctx, "deckable_card");
-      const upgCands = buildCandidates(ctx, "upgradable_affix");
-
-      const choices: JourneyChoiceView[] = [];
-      if (hasParse && deckCands.length > 0) {
-        choices.push({
-          id: "parse_ace",
-          label: "暗中发动「解析」，从容挑战终极附加题",
-          costs: [{ kind: "spell", spellId: "1031" }],
-          rewards: [],
-          chance: null,
-          continues: false,
-          enabled: true,
-          reason: null,
-          recommended: markBest,
-          targetMode: upgCands.length > 0 ? "upgradable_affix" : "deckable_card",
-          targetPrompt: "若拿下满堂彩，你想让哪张卡接受皇家嘉奖？",
-          targetCandidates: upgCands.length > 0 ? upgCands : deckCands,
-        });
-      }
-      choices.push(
-        {
-          id: "quiz_win",
-          label: "整理衣襟登台，参加支配者问答竞赛",
-          costs: [],
-          rewards: [],
-          chance: null,
-          continues: false,
-          enabled: true,
-          reason: null,
-          recommended: markBest && !hasParse,
-        },
-        {
-          id: "royal_feast",
-          label: "跳过竞赛，径直步入白城晚宴举杯畅饮",
-          costs: [],
-          rewards: [],
-          chance: null,
-          continues: false,
-          enabled: true,
-          reason: null,
-          recommended: false,
-        },
-      );
-      return {
-        narration: "云海上的利梅罗白城灯火通明，礼宾官手持火漆邀函向你致意：「欢迎光临支配者盛典，今晚你想如何度过？」",
-        choices,
-      };
-    },
-    resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
-      const rareUnlocked = (ctx.bookState.unlockedPacks || []).includes("rare");
-      const rewardPack = rareUnlocked ? "rare" : (ctx.bookState.unlockedPacks || []).includes("pure_slot") ? "pure_slot" : "relic";
-      if (choiceId === "parse_ace") {
-        consumeSpellCopy(ctx, "1031");
-        const upgCands = buildCandidates(ctx, "upgradable_affix");
-        const tid = resolveTargetCard(ctx, upgCands.length > 0 ? "upgradable_affix" : "deckable_card", targetCardId);
-        const res = tid ? applyUpgradeAffix(ctx, delta, tid, 1) : null;
-        delta.text = res
-          ? `「解析」将所有冷门考题一眼洞穿，全场起立鼓掌！「${res.cardName}」获颁皇家嘉奖，词条永久晋升至【${res.affix.short}】！`
-          : "「解析」助你一举拿下盛典满分！";
-        return { won: true, stamp: "皇家满分", nextNode: null };
-      }
-      if (choiceId === "quiz_win") {
-        delta.freePacks[rewardPack] = (delta.freePacks[rewardPack] || 0) + 1;
-        delta.packs.push(rewardPack);
-        delta.text = `你从容答完岛屿秘闻，赢得皇家颁发的${findLadderPack(rewardPack)?.name || "卡包"}券 ×1！`;
-        return { won: true, stamp: "盛典夺魁", nextNode: null };
-      }
-      applyPushOverlay(ctx, {
-        id: "royal-feast-ss",
-        cardId: "110",
-        kind: "cookie_max_affix",
-        label: "皇家晚宴 · 全书词条 SS",
-        detail: "20 分钟内 Book! 所有出战卡副词条暂升至 SS 满阶",
-        accent: "sun",
-        targetCardId: null,
-        expiresAt: ctx.now + 20 * MIN_MS,
-      });
-      delta.highlights.push({ kind: "buff", cardId: "110", label: "全书 20 分钟副词条暂升 SS", accent: "sun" });
-      delta.text = "皇家晚宴美酒飘香，杯盏交错间，全书出战卡 20 分钟内副词条暂升 SS 满阶！";
-      return { won: true, stamp: "晚宴荣光", nextNode: null };
-    },
-  },
-
-  /* 13. 比司吉的魔鬼特训营（含 081 蓝色行星原作宝石猎人彩蛋！） */
+  /* 12. 比司吉的魔鬼特训营（含 081 蓝色行星原作宝石猎人彩蛋！） */
   {
     id: "bisky_master_camp",
     title: "比司吉的魔鬼特训营",
@@ -4256,6 +4154,7 @@ function resolveMainStoryChoice(
 
 /** Map unlocks are one-time introductions; replay is available at the permanent site. */
 function isMapUnlockEventConsumed(bookState: JourneyBookStateLike, eventId: string): boolean {
+  if (eventId === "ruler_banquet") return true;
   const siteId = RARE_EVENT_TO_MAP_SITE[eventId];
   return Boolean(siteId && bookState.islandMap?.unlockedSites?.includes(siteId));
 }
@@ -4267,6 +4166,7 @@ function isMapUnlockEventConsumed(bookState: JourneyBookStateLike, eventId: stri
  */
 export function isConsumedMapJourneyEvent(state: unknown, bookState: JourneyBookStateLike): boolean {
   if (!isJourneyEventState(state)) return false;
+  if (state.id === "ruler_banquet" || state.storyId === "story_limeiro_quiz") return true;
   if (isMapUnlockEventConsumed(bookState, state.id)) return true;
   const delegateId = state.nature === "story" && state.storyId
     ? STORY_DELEGATE_EVENT_ID[state.storyId] || null

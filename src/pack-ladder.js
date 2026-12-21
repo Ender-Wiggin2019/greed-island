@@ -1,5 +1,5 @@
 /* v4 pack ladder (docs/gameplay-v4.md §3): the 8 booster packs, their pools,
- * pack progress coefficients, the 15 event-reserved cards, unlock conditions
+ * pack progress coefficients, the 16 reserved cards, unlock conditions
  * + live progress, and the one-time "unlock gift" free pack.
  *
  * Pure data + pure functions. This module imports NO other rule module:
@@ -17,6 +17,9 @@ export const RESERVED_EVENT_CARD_IDS = new Set([
   "000", "002", "017", "005", "008", "015", "031", "035",
   "046", "053", "054", "077", "079", "083", "092", "099",
 ]);
+
+/** Selectable subsets of the ordinary Full Art register, in shop order. */
+export const FULL_ART_TYPES = Object.freeze(["slot", "item", "spell"]);
 
 /** Themed pack tables (moved verbatim from book-engine; reserved cards are
  *  removed at pool time, not here, so the tables stay the canon lists). */
@@ -104,7 +107,7 @@ const LADDER_SOURCE = [
   {
     id: "full_art", name: "全幅包", en: "FULL ART PACK", cost: ECONOMY.fullArtCost, cardsPerPack: 1,
     packWeight: 24, eventGaugeGain: 100, altMeterGain: 100, altChance: 1, luckScale: 1, dupExpMult: 2,
-    filter: "slot",
+    filter: "all",
     forceAlt: true, affixTable: "fullArt", affixFloor: "A",
     matchAll: true,
     unlock: [cond("collected", 54, "收录 54 种非咒语卡"), cond("widgetCoins", FULL_ART_PACK_WIDGET_COINS, `秘宝产出 ${FULL_ART_PACK_WIDGET_COINS} 金币`)],
@@ -314,7 +317,7 @@ export function cardInPackPool(card, pack, { severed = [], recordedCardIds = [] 
       typeOk = type === (pack.cardType ?? "slot");
       break;
     case "all":
-      typeOk = true;
+      typeOk = pack.id !== "full_art" || (FULL_ART_TYPES.includes(type) && (!pack.cardType || type === pack.cardType));
       break;
     default:
       typeOk = type === pack.filter;
@@ -358,13 +361,15 @@ function countOwnedSlots(owned, catalogById) {
 }
 
 /** Counts collectible non-spell, non-gm cards (slot + item); disposable spells never pad unlock counts. */
-function countCollectibleCards(owned, catalogById) {
+export function countCollectibleCards(owned, catalogById, catalogUnlocked) {
   let total = 0;
-  for (const id of owned) {
+  const recorded = toIdSet(catalogUnlocked);
+  for (const id of recorded.size ? new Set([...owned, ...recorded]) : owned) {
     const card = catalogGet(catalogById, id);
     if (card) {
       if (card.type === "slot" || card.type === "item") total += 1;
-    } else if (!/^10\d\d$/.test(id) && !id.startsWith("-")) {
+    } else if (owned.has(id) && !/^10\d\d$/.test(id) && !id.startsWith("-")) {
+      // Legacy callers may lack a catalog. Never count unknown archive-only ids.
       total += 1;
     }
   }
@@ -377,14 +382,14 @@ const NORMALIZED = Symbol("normalizedPackFacts");
  * facts = { ownedCardIds: Set|array, slotOwnedCount?, paidPacksCount,
  *           widgetActions?, widgetCoinsTotal?, eventsDone?,
  *           harvests?, harvestCoinsTotal?, bestHarvest?, catalogById? }
- * `collected` counts collectible non-spell cards (slot + item); `slotOwnedCount`
+ * `collected` includes permanent catalogUnlocked entries (slot + item); `slotOwnedCount`
  * is derived from ownedCardIds (+ catalogById, else the 000–099 id range).
  */
 function normalizeFacts(facts = {}) {
   if (facts && facts[NORMALIZED]) return facts;
   const source = facts && typeof facts === "object" ? facts : {};
   const owned = toIdSet(source.ownedCardIds);
-  const collected = countCollectibleCards(owned, source.catalogById);
+  const collected = countCollectibleCards(owned, source.catalogById, source.catalogUnlocked);
   const slotOwned = Number.isFinite(Number(source.slotOwnedCount)) && source.slotOwnedCount !== null
     ? count(source.slotOwnedCount)
     : countOwnedSlots(owned, source.catalogById);
@@ -507,6 +512,7 @@ function factsWithBook(bookState, facts) {
   const stats = bookState && typeof bookState.stats === "object" && bookState.stats ? bookState.stats : {};
   return normalizeFacts({
     ...source,
+    catalogUnlocked: source.catalogUnlocked ?? bookState?.catalogUnlocked,
     packCoinsSpent: source.packCoinsSpent ?? stats.packCoinsSpent,
     widgetActions: source.widgetActions ?? stats.widgetActions,
     widgetCoinsTotal: source.widgetCoinsTotal ?? stats.widgetCoinsTotal,

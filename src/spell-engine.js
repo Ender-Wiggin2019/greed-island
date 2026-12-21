@@ -2328,26 +2328,7 @@ export const DEFAULT_EVENT_MODS = Object.freeze({ rareEventMult: 1, immuneNegati
  *            randomSpell, relic, clue, extraCards, flag, penalty, next }
  */
 const EVENT_LIST = [
-  /* ---------- 15 reserved-card canon stories ---------- */
-  {
-    id: "ruler_quiz", title: "支配者问答大会", kind: "reserved", cardId: "000",
-    nodes: [
-      { id: "entry", text: "城堡广场上正在报名问答大会。冠军将得到一座城堡和一座万人城镇。", choices: [
-        { id: "join", label: "交 30 金币报名参赛", cost: { coins: 30 }, next: "q1", best: true, gain: { text: "你领到了参赛号码牌。" } },
-        { id: "watch", label: "在台下旁听", gain: { luck: 3, text: "你记下了几道题，心里有了底。" } },
-      ] },
-      { id: "q1", text: "第一题：哪张咒语能把「赝品」「复制」「拟态」变出的卡全部还原？", choices: [
-        { id: "kanpo", label: "看破", next: "q2", best: true, gain: { text: "答对了，台下一片掌声。" } },
-        { id: "jinghua", label: "净化", gain: { coins: 10, text: "答错了。你领了 10 金币纪念奖下台。" } },
-        { id: "zaisheng", label: "再生", gain: { coins: 10, text: "答错了。你领了 10 金币纪念奖下台。" } },
-      ] },
-      { id: "q2", text: "决赛题：「大天使的气息」能做到什么？", choices: [
-        { id: "heal", label: "治愈一人的致命伤或不治之症", best: true, gain: { reserved: true, text: "全场起立。城堡钥匙与「支配者的祝福」交到了你手上。" } },
-        { id: "revive", label: "让死者复活", gain: { coins: 40, text: "差了一步。你拿到亚军奖金 40 金币。" } },
-        { id: "check", label: "施放「解析」查证后作答", cost: { spell: "1031" }, gain: { reserved: true, text: "答案分毫不差。「支配者的祝福」归你了。" } },
-      ] },
-    ],
-  },
+  /* ---------- 14 reserved-card canon stories (000 is exclusively earned via 99/100 Limeiro Castle Quiz; 083 via Antokiba RPS) ---------- */
   {
     id: "razor_dodgeball", title: "磊札躲避球", kind: "reserved", cardId: "002",
     nodes: [
@@ -3029,7 +3010,7 @@ function resolveTravelTarget(bookState, spellId, travelTarget, consume, delta, e
 }
 const RESERVED_EVENT_IDS = EVENT_IDS.filter((id) => EVENTS[id].kind === "reserved");
 /** The 16 event/map-only cards (mirrors pack-ladder RESERVED_EVENT_CARD_IDS without importing it). */
-export const RESERVED_CARD_IDS = new Set([...RESERVED_EVENT_IDS.map((id) => EVENTS[id].cardId), "083"]);
+export const RESERVED_CARD_IDS = new Set([...RESERVED_EVENT_IDS.map((id) => EVENTS[id].cardId), "000", "083"]);
 
 const CONSOLATION = Object.freeze({ SS: 150, S: 100, A: 70 });
 

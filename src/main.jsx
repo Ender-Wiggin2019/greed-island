@@ -13,7 +13,7 @@ import { getCommunityItems } from "./i18n/community-links.js";
 import { previewPack, settleTornPack } from "../shared/storage/pack-checkout.js";
 import { recoverOpening } from "../shared/storage/opening-recovery.js";
 import { createRoot } from "react-dom/client";
-import { isRetiredPack } from "./pack-ladder.js";
+import { FULL_ART_TYPES, isRetiredPack } from "./pack-ladder.js";
 import {
   BarChart3,
   Crown,
@@ -78,6 +78,7 @@ import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
 import DesignatedTrialModal from "./components/DesignatedTrialModal";
 import IslandMap from "./components/IslandMap";
+import RulerSummonModal from "./components/RulerSummonModal";
 import { ARENA_SITE, BISKY_STORY } from "./domain/arena-encounters.js";
 import TradeShop from "./components/TradeShop";
 import PackUnlockBanner from "./components/PackUnlockBanner";
@@ -506,18 +507,6 @@ function Game({ fromTitle }) {
     }
     return s;
   }, [byId, collection, session?.book?.catalogUnlocked, session?.bookState?.catalogUnlocked]);
-  const altCardIds = useMemo(() => {
-    const s = new Set(collection.filter(({ variant }) => variant === "alt").map(({ card }) => card.id));
-    for (const id of session?.bookState?.catalogAltUnlocked || session?.book?.catalogAltUnlocked || []) {
-      s.add(String(id));
-    }
-    return s;
-  }, [collection, session?.book?.catalogAltUnlocked, session?.bookState?.catalogAltUnlocked]);
-  const fullArtRemaining = useMemo(() => {
-    const pack = packsById.get("full_art");
-    if (!pack || !session?.user?.id || cards.length === 0) return null;
-    return eligibleCards(cards, pack).filter((card) => !altCardIds.has(String(card.id))).length;
-  }, [altCardIds, cards, packsById, session?.user?.id]);
   const stereoUnlocked = useMemo(() => {
     const ids = new Set(session?.bookState?.catalogStereoUnlocked || session?.book?.catalogStereoUnlocked || []);
     // The receipt arrives before the collection refresh. Hide a sold-out
@@ -527,6 +516,33 @@ function Game({ fromTitle }) {
     }
     return ids;
   }, [opening, session?.book?.catalogStereoUnlocked, session?.bookState?.catalogStereoUnlocked]);
+  const altCardIds = useMemo(() => {
+    const s = new Set(stereoUnlocked);
+    for (const entry of collection) if (entry.variant === "alt") s.add(String(entry.card.id));
+    for (const id of session?.bookState?.catalogAltUnlocked || session?.book?.catalogAltUnlocked || []) s.add(String(id));
+    if (opening && !opening.preview) {
+      for (const draw of opening.cards || []) if (draw.variant === "alt") s.add(String(draw.id));
+    }
+    return s;
+  }, [collection, opening, stereoUnlocked, session?.book?.catalogAltUnlocked, session?.bookState?.catalogAltUnlocked]);
+  const [preferredFullArtType, setPreferredFullArtType] = useState("slot");
+  const fullArtCounts = useMemo(() => {
+    const pack = packsById.get("full_art");
+    if (!pack || !session?.user?.id || !cards.length) return null;
+    const counts = Object.fromEntries(FULL_ART_TYPES.map((type) => [type, 0]));
+    for (const card of eligibleCards(cards, pack)) {
+      if (!altCardIds.has(String(card.id))) counts[card.type] += 1;
+    }
+    return counts;
+  }, [altCardIds, cards, packsById, session?.user?.id]);
+  const fullArtType = fullArtCounts?.[preferredFullArtType] ? preferredFullArtType
+    : FULL_ART_TYPES.find((type) => fullArtCounts?.[type]) ?? preferredFullArtType;
+  const fullArtRemaining = fullArtCounts ? Object.values(fullArtCounts).reduce((sum, n) => sum + n, 0) : null;
+  // Use the confirmed card on replay or reload, even if the shop has already
+  // moved to the next category. "Again" must not silently buy a different type.
+  const receiptFullArtType = opening?.pack?.id === "full_art"
+    ? opening.cards?.[0]?.type ?? byId.get(String(opening.cards?.[0]?.id))?.type ?? opening.pack.cardType
+    : null;
   const stereoEligibleIds = useMemo(() => new Set(
     eligibleCards(cards, packsById.get("stereo_art"), { recordedCardIds: ownedCardIds }).map(card => String(card.id)),
   ), [cards, ownedCardIds, packsById]);
@@ -963,6 +979,9 @@ function Game({ fromTitle }) {
 
   const [adventureStage, setAdventureStage] = useState(null);
   const [mapFocusSiteId, setMapFocusSiteId] = useState(null);
+  const [mapAutoLaunchSiteId, setMapAutoLaunchSiteId] = useState(null);
+  const [rulerSummonAcking, setRulerSummonAcking] = useState(false);
+  const [dismissedRulerSummonUsers, setDismissedRulerSummonUsers] = useState({});
   const [duelBriefing, setDuelBriefing] = useState(null);
   const [switchingPreset, setSwitchingPreset] = useState(false);
   const [journeyNotice, setJourneyNotice] = useState(null);
@@ -1228,6 +1247,27 @@ function Game({ fromTitle }) {
     if (typeof siteId === "string" && siteId) setMapFocusSiteId(siteId);
     window.location.hash = "#map";
   }, []);
+  const handleRulerSummonAction = useCallback(async (enterImmediately) => {
+    const userId = sessionRef.current?.user?.id;
+    if (rulerSummonAcking) return;
+    setRulerSummonAcking(true);
+    if (userId) {
+      setDismissedRulerSummonUsers((prev) => ({ ...prev, [userId]: true }));
+    }
+    try {
+      await adventureCall("adventure/ack", { kind: "ruler-summon", ...(userId ? { expectedUserId: userId } : {}) }, null, { quiet: true });
+    } catch {
+      /* best effort; local dismissal prevents trapping the player */
+    } finally {
+      setRulerSummonAcking(false);
+    }
+    if (enterImmediately) {
+      setAdventureStage(null);
+      setMapFocusSiteId("limeiro_quiz");
+      setMapAutoLaunchSiteId("limeiro_quiz");
+      window.location.hash = "#map";
+    }
+  }, [adventureCall, rulerSummonAcking]);
   const launchDesignatedTrial = useCallback(async (trialId, stage = null, retry = null) => {
     if (!trialId) return null;
     const payload = { trialId };
@@ -1957,10 +1997,26 @@ function Game({ fromTitle }) {
     heldCardIds,
     dismissedAdjustments,
   ]);
+  const showRulerSummon =
+    init === "ready" &&
+    Boolean(session?.starterClaimed) &&
+    Boolean(session?.adventure?.rulerSummon?.pending) &&
+    !dismissedRulerSummonUsers[session?.user?.id] &&
+    !opening &&
+    !pendingSeriesRewards &&
+    !pendingDuelRewards &&
+    !adventureStage &&
+    !detail &&
+    !modal &&
+    !diceStageOpen &&
+    !duelBriefing &&
+    !tvPreview &&
+    !journeyNotice;
   const canShowNotice =
     init === "ready" &&
     Boolean(session?.starterClaimed) &&
     noticeTutorialStep === "done" &&
+    !showRulerSummon &&
     !opening &&
     !detail &&
     !modal &&
@@ -2442,6 +2498,9 @@ function Game({ fromTitle }) {
                     unlockedPacks={tenDrawUnlocked ? [...(session?.book?.unlockedPacks || []), TEN_DRAW_PACK.id] : session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
                     fullArtRemaining={fullArtRemaining}
+                    fullArtCounts={fullArtCounts}
+                    fullArtType={fullArtType}
+                    onFullArtTypeChange={setPreferredFullArtType}
                     stereoArtRemaining={stereoArtRemaining}
                     stereoUnlocked={stereoUnlocked}
                     stereoEligibleIds={stereoEligibleIds}
@@ -2565,6 +2624,8 @@ function Game({ fromTitle }) {
               byId={byId}
               coins={displayedCoins}
               initialSiteId={mapFocusSiteId}
+              autoLaunchSiteId={mapAutoLaunchSiteId}
+              onAutoLaunchConsumed={() => setMapAutoLaunchSiteId(null)}
               onStartRps={startRpsMatch}
               onPlayRps={playRpsRound}
               onStartMinigame={startMapMinigame}
@@ -2578,6 +2639,8 @@ function Game({ fromTitle }) {
 
           {init === "ready" && page === "license" && (
           <PlayerLicense
+            discoveredTrials={adventure?.discoveredTrials}
+            altCardIds={altCardIds}
             stereoUnlocked={stereoUnlocked}
             user={session.user}
             pass={session.bookState?.islandPass}
@@ -2691,8 +2754,10 @@ function Game({ fromTitle }) {
             inspecting={Boolean(detail)}
             opening={opening}
             heavenEquipped={Boolean(tradeShop?.heavenEquipped)}
-            packConfig={packsById.get(opening.pack.id)}
-            fullArtRemaining={fullArtRemaining}
+            packConfig={receiptFullArtType
+              ? { ...packsById.get(opening.pack.id), cardType: receiptFullArtType }
+              : packsById.get(opening.pack.id)}
+            fullArtRemaining={fullArtCounts?.[receiptFullArtType] ?? fullArtRemaining}
             stereoArtRemaining={stereoArtRemaining}
             coins={displayedCoins}
             busy={Boolean(busy)}
@@ -2818,8 +2883,21 @@ function Game({ fromTitle }) {
           />
         )}
 
+        {/* 99/100 Designated Pocket Auto-Triggered Limeiro Castle Summons Ceremony */}
+        {showRulerSummon && (
+          <RulerSummonModal
+            slotsCollected={adventure.rulerSummon.slotsCollected}
+            target={adventure.rulerSummon.target}
+            hasRulerInvite={Boolean(adventure.rulerSummon.hasRulerInvite)}
+            ownsRulerInvite={Boolean(adventure.rulerSummon.ownsRulerInvite)}
+            busy={rulerSummonAcking}
+            onEnterQuiz={() => void handleRulerSummonAction(true)}
+            onDefer={() => void handleRulerSummonAction(false)}
+          />
+        )}
+
         {/* Pack ladder: a lock just broke → ceremony + the gifted free pack */}
-        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !opening && !pendingSeriesRewards && !pendingDuelRewards && !adventureStage && !diceStageOpen && (
+        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !showRulerSummon && !opening && !pendingSeriesRewards && !pendingDuelRewards && !adventureStage && !diceStageOpen && (
           <PackUnlockBanner entries={unlockEntries} onOpenNow={openUnlockedPack} onLater={dismissUnlock} />
         )}
 
@@ -2846,6 +2924,7 @@ function Game({ fromTitle }) {
               key={detail.card.id + "-" + detail.variant}
               card={byId.get(detail.card.id) || detail.card}
               initialVariant={detail.variant}
+              altCardIds={altCardIds}
               stereoUnlocked={stereoUnlocked}
               storyProgress={storyProgress}
               owned={owned}
@@ -3176,10 +3255,8 @@ function Game({ fromTitle }) {
             spells={adventure?.spells}
             onTriggerEasterEgg={triggerEasterEgg}
             severed={adventure?.sever?.active ? adventure.sever.cards : []}
-            fullArtRemaining={fullArtRemaining}
-            stereoArtRemaining={stereoArtRemaining}
+            altCardIds={altCardIds}
             stereoUnlocked={stereoUnlocked}
-            stereoEligibleIds={stereoEligibleIds}
             onClose={close}
           />
         ) : !opening && modal?.type === "wallet" && session ? (
