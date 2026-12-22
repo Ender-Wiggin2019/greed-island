@@ -1263,3 +1263,12 @@ test("scaled storage, journey threshold and pond speed match the active formatio
   assert.equal(evaluateActiveBuffs({ deck: ["048", "101"] }, ctx).eventGaugeThresholdMult, 0.74);
   assert.equal(evaluateActiveBuffs({ deck: ["048", "7018"] }, ctx).kitonCount, 1.3);
 });
+
+test("022 shows its resolved bank capacity without leaking another deck's storage bonus", () => {
+  for (const [deck, cap] of [[["022", "099"], 5], [["022"], 3]] as const) {
+    const view = evaluateWidgetViews({ deck: [...deck] }, { now: 2_000_000, basePages: 6 }).find(v => v.cardId === "022");
+    assert.equal(view?.maxCharges, cap);
+    assert.equal(view?.manifest.effectLine, `四次元口袋定时攒金币，当前最多存 ${cap} 份`);
+    assert.match(WIDGET_MANIFESTS["022"].effectLine, /基础容量 3 份/);
+  }
+});

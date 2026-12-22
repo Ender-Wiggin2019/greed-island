@@ -339,9 +339,9 @@ registerDict({
   },
   "脱拉A梦": { ja: "トラエモン", en: "Toraemon" },
   "领取": { ja: "受け取る", en: "Claim" },
-  "四次元口袋定时攒金币，最多存 3 份": {
-    ja: "腹袋にコインが定期的に貯まる（最大 3 回分まで保管）",
-    en: "Periodically stores Coins in its pocket (holds up to 3 batches)",
+  "四次元口袋定时攒金币，基础容量 3 份": {
+    ja: "腹袋にコインが定期的に貯まる（基本容量 3 回分）",
+    en: "Periodically stores Coins in its pocket (base capacity: 3 batches)",
   },
   "金粉少女": { ja: "金粉少女", en: "Gold Dust Girl" },
   "擦金星": { ja: "金粉を拭う", en: "Brush Dust" },
