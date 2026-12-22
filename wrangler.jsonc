@@ -26,6 +26,11 @@
       "database_id": "11e2cfa1-19d5-49f5-bab3-cfd90a2fa423"
     }
   ],
+  "vars": {
+    "TELEMETRY_EVENT_TTL_DAYS": "14",
+    "TELEMETRY_MAX_SNAPSHOTS": "3",
+    "TELEMETRY_DAILY_ROW_LIMIT": "45000"
+  },
   "triggers": {
     "crons": [
       "17 3 * * *"

@@ -369,6 +369,17 @@ export default function App() {
                 <span className="kpi-value num">{fmtNum(kpis?.storageAlerts7d)}</span>
                 <span className="kpi-sub">易失 / 回退 / 封印异常设备</span>
               </div>
+              {overview?.quota && (
+                <div className={`kpi-card${overview.quota.mode === "halted" ? " danger" : overview.quota.mode === "degraded" ? " warn" : " ok"}`}>
+                  <span className="kpi-label">今日 D1 写入配额护盾 <Shield size={14} /></span>
+                  <span className="kpi-value num">
+                    {((overview.quota.estRowsWritten / Math.max(1, overview.quota.dailyRowLimit)) * 100).toFixed(1)}%
+                  </span>
+                  <span className="kpi-sub num">
+                    {fmtNum(overview.quota.estRowsWritten)} / {fmtNum(overview.quota.dailyRowLimit)} 行 · {overview.quota.mode === "halted" ? "已熔断保监控" : overview.quota.mode === "degraded" ? "降级保云档" : "正常"}
+                  </span>
+                </div>
+              )}
             </section>
 
             <section className="grid-2">
