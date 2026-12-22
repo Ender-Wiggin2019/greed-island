@@ -1,3 +1,4 @@
+import { CardKeywords } from "./CardKeywords";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Eye, Layers, Sparkles } from "lucide-react";
@@ -467,10 +468,10 @@ export default function DuelLootRevealStage({
                 <p className="dlr-plate-effect">
                   <b>{tx(focusedPrimary.name)}</b>
                   {" · "}
-                  <CoinText text={tx(focusedPrimary.effectLine)} />
+                  <CoinText keywords text={tx(focusedPrimary.effectLine)} />
                 </p>
               ) : focused.card.description ? (
-                <p className="dlr-plate-effect">{tx(focused.card.description)}</p>
+                <p className="dlr-plate-effect"><CardKeywords text={tx(focused.card.description)} flavorCardId={focused.card.id} /></p>
               ) : null}
 
               {focused.subDesc && (

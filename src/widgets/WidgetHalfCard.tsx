@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import type { WidgetVisualStatus, ActiveBuffAccent, WidgetRuntimeView, WidgetManifest } from "../domain/types.ts";
-import { getCardTagDescriptors } from "../domain/card-tags.ts";
+import { cardAttributes } from "../domain/card-attributes.ts";
 import CardImage from "../components/CardImage.jsx";
 import { HourglassGlyph } from "../components/IslandGlyphs.jsx";
 import WidgetInstrument from "./WidgetInstrument.tsx";
@@ -132,7 +132,7 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
   const rawTitle = view.manifest.title || props.title;
   const title = cardNameById(cardId, cardName(rawTitle));
   const accent = view.manifest.accent || props.accent || "sun";
-  const tags = getCardTagDescriptors(cardId);
+  const tags = cardAttributes(cardId);
   const primaryTag = tags[0] ?? null;
   const isCooling = view.status === "cooldown" && view.cooldownRemainingMs > 0 && !p.attention;
   const isImpact = view.status === "impact";
@@ -205,7 +205,7 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
               className="gi-dev-art"
             />
           </span>
-          {primaryTag && !p.attention && <span className={`gi-dev-tag is-${primaryTag.accent}`}>{tx(primaryTag.label)}</span>}
+          {primaryTag && !p.attention && <span data-kind={primaryTag.id} className="gi-dev-tag">{tx(primaryTag.label)}</span>}
           {p.attention && (
             <span className="gi-dev-ribbon">
               <i className="gi-sparkle" aria-hidden="true" />
@@ -230,7 +230,7 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
           </p>
 
           <div className="gi-dev-foot">
-            {effect && <p className="gi-dev-effect"><CoinText text={effect} /></p>}
+            {effect && <p className="gi-dev-effect"><CoinText keywords text={effect} /></p>}
             {!p.dormant && (
               <button
                 type="button"

@@ -10,6 +10,13 @@ registerDict({
   // BookStage, Binder Model, BookCover, BookDeckDock, BookDraftControls,
   // BookCascade, BinderPager, SlotBadges, CardInspector, CardPickerGrid
   // =========================================================================
+  "左侧至少放 1 张出战卡，才能产生增幅": { ja: "効果を強化するには左側にカードを 1 枚以上置いてください", en: "Put at least one active card to the left to generate a boost." },
+  "右侧紧邻的格子需要一张生效中的卡": { ja: "右隣に有効なカードを置いてください", en: "Place an active card immediately to the right." },
+  "这张票减价 {pct}%": { ja: "この券の割引率 {pct}%", en: "This ticket saves {pct}%" },
+  "这张票减价 {base}% → {pct}%": { ja: "この券の割引率 {base}% → {pct}%", en: "Ticket discount {base}% → {pct}%" },
+  "买包基础减价 6%，增幅会提高减价比例，四舍五入到整数百分比": { ja: "パック購入時に基本 6% 引き。効果の強化後に割引率を整数に四捨五入", en: "Save 6% on packs. Boosts increase the discount, rounded to the nearest percent." },
+  "计时秘宝": { ja: "タイマー系アイテム", en: "Timed Relic" },
+  "短周期秘宝": { ja: "短周期アイテム", en: "Short-cycle Relic" },
   "未读新卡": { ja: "未確認の新しいカード", en: "Unread new card" },
   "Book! 有未查看的新卡": { ja: "Book! に未確認の新しいカードがあります", en: "Book! has unread cards" },
   "Book! 有空余出战格": { ja: "Book! に空きスロットがあります", en: "Book! has open slots" },
@@ -357,9 +364,9 @@ registerDict({
     ja: "コネクッション · どの【生物】カードの下に敷く？",
     en: "Favor Cushion · Place under which Creature?",
   },
-  "先在出战页放入至少 1 张【生物】卡，即可垫入增强 +25%～+45%。": {
-    ja: "先にバトルページへ【生物】カードを1枚以上配置すると、+25%〜+45% 強化できます。",
-    en: "Place at least 1 Creature card on the Battle Page to boost it by +25% to +45%.",
+  "先在出战页放入至少 1 张【生物】卡，即可垫入增强 +20%～+30%。": {
+    ja: "先にバトルページへ【生物】カードを1枚以上配置すると、+20%〜+30% 強化できます。",
+    en: "Place at least 1 Creature card on the Battle Page to boost it by +20% to +30%.",
   },
   " · 已垫入": { ja: " · 敷き込み中", en: " · Bound" },
   "点右侧按钮装上或卸下 · 最多 {max} 条": {
@@ -1728,6 +1735,8 @@ registerDict({
 registerPatterns(
   // Japanese dynamic patterns
   [
+    [/^通行票 · 减价 (\d+)%$/, "通行券 · $1% 引き"],
+    [/^通行票：全店卡包减价 (\d+)%$/, "通行券：全パック $1% 引き"],
     [/^配置\s*(\d+)$/, "デッキ $1"],
     [/^(\d+)\s*天\s*(\d+)\s*时$/, "$1日 $2時間"],
     [/^(\d+)\s*时\s*(\d+)\s*分$/, "$1時間 $2分"],
@@ -1739,6 +1748,8 @@ registerPatterns(
   ],
   // English dynamic patterns
   [
+    [/^通行票 · 减价 (\d+)%$/, "Transport Ticket · $1% off"],
+    [/^通行票：全店卡包减价 (\d+)%$/, "Transport Ticket: Save $1% on all packs"],
     [/^配置\s*(\d+)$/, "Preset $1"],
     [/^(\d+)\s*天\s*(\d+)\s*时$/, "$1d $2h"],
     [/^(\d+)\s*时\s*(\d+)\s*分$/, "$1h $2m"],

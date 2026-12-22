@@ -289,7 +289,7 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "101": "岛屿旅途进度条满格门槛降低 20%",
   "110": "商店永久额外 88 折，支配者问答大会享 1 次皇家豁免",
   "263": `感恩村民：每次岛屿奇遇赠送 ${VILLAGER_JOURNEY_COINS} 金币`,
-  "266": "玛莎多拉商路通行证，常驻全店买包 94 折",
+  "266": "买包基础减价 6%，增幅会提高减价比例，四舍五入到整数百分比",
   "598": "按出战其他【生物】数，开局控住对手并震落金币（≥2 只翻开暗牌）",
   "673": "不占页（0 页）的免费【生物】伙伴，还会持续微产金币",
   "7018": "池塘繁殖速度 +50%，并使右侧所有【生物】双倍概率 +10%",
@@ -773,6 +773,15 @@ export interface EvaluatedBuffModifiers {
   kitonCount: number;
 }
 
+export function ticketDiscount(slot: Pick<BookPipelineSlotResult, "cardId" | "mimicCardId" | "effectiveMult" | "effectiveLevel" | "active">) {
+  const id = slot.mimicCardId ?? slot.cardId;
+  if (!slot.active || (id !== "266" && id !== "027")) return null;
+  // Amplify the amount saved, not the remaining price. Round once, as for 027.
+  const basePct = id === "266" ? 6 : [5, 7, 10, 12, 15][Math.min(4, Math.max(0, slot.effectiveLevel - 1))];
+  const pct = Math.min(id === "266" ? 50 : 25, Math.round(basePct * slot.effectiveMult));
+  return { basePct, pct };
+}
+
 /**
  * Evaluates all live Buff badges & gameplay modifiers from the Left->Right pipeline
  * plus active timed overlays (004 Hot Spring burst, 033/066/067/068/070/071/14170 consumables, 059 school timer).
@@ -970,8 +979,7 @@ export function evaluateActiveBuffs(
         badges.push({ id: `buff-${cardId}`, cardId, label: "小矮人 · 离线 +50%", detail: "七个工作小矮人：离线挂机提速 +50%，在线 +15%", accent: "leaf", icon: "bell" });
         break;
       case "027": {
-        const steps = [5, 7, 10, 12, 15];
-        const pct = Math.min(25, Math.round(steps[Math.min(4, Math.max(0, lv - 1))] * mult));
+        const { pct } = ticketDiscount(slot)!;
         shopDiscountPct += pct;
         badges.push({ id: `buff-${cardId}`, cardId, label: `通行券 · 全店 ${100 - pct} 折`, detail: `万用通行回数券：全店常驻降价 ${pct}%`, accent: "leaf", icon: "ticket" });
         break;
@@ -1116,9 +1124,12 @@ export function evaluateActiveBuffs(
       case "263":
         villagerCount += 1;
         break;
-      case "266":
-        shopDiscountPct += 6;
+      case "266": {
+        const { pct } = ticketDiscount(slot)!;
+        shopDiscountPct += pct;
+        badges.push({ id: `buff-${cardId}`, cardId, label: `通行票 · 减价 ${pct}%`, detail: `通行票：全店卡包减价 ${pct}%`, accent: "leaf", icon: "ticket" });
         break;
+      }
       case "598":
         startWolfWeaken = Math.min(3, startWolfWeaken + Math.max(0, creatureCount - 1));
         break;

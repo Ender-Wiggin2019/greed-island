@@ -44,6 +44,7 @@ import {
 import { BOOK_MAX_PAGES } from "../domain/book-limits.ts";
 import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
 import { evaluateBookPipeline } from "../domain/book-pipeline.ts";
+import { evaluateActiveBuffs, ticketDiscount } from "../domain/widgets-engine.ts";
 import { hasCardTag } from "../domain/card-tags.ts";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { STARTER_CARD_ID } from "../game-rules";
@@ -667,9 +668,13 @@ export default function BookStage({
       }),
     [altCardIds, book?.v5Affixes, bookState?.activeOverlays, bookState?.cardExp, bookState?.cushionTargetId, bookState?.widgets, evalDeck, now],
   );
-  const pipeline = useMemo(
-    () => evalPipeline(previewDeck, deckEval.baseSlots),
-    [deckEval.baseSlots, evalPipeline, previewDeck],
+  // Match the live store, including position-dependent boosts, while previewing a draft.
+  const { pipeline, shopDiscountPct } = useMemo(
+    () => evaluateActiveBuffs(
+      { ...bookState, deck: previewDeck, v5Affixes: book?.v5Affixes ?? bookState?.v5Affixes },
+      { basePages: deckEval.baseSlots, now, altCardIds, ownedCardIds, walletCoins: coins },
+    ),
+    [altCardIds, book?.v5Affixes, bookState, coins, deckEval.baseSlots, now, ownedCardIds, previewDeck],
   );
   const deckCreatures = useMemo(
     () =>
@@ -1542,6 +1547,7 @@ export default function BookStage({
         if (!ps) return slot;
         return {
           ...slot,
+          ticket: ticketDiscount(ps),
           overflow: ps.active === false,
           pageCost: ps.pageCost,
           free: ps.pageCost === 0,
@@ -1737,7 +1743,8 @@ export default function BookStage({
 
   /* ---------- 生效中: what the placed cards give, in player words ---------- */
   const passives = [];
-  if (deckEval.discountPct > 0) passives.push({ id: "discount", tone: "leaf", text: t("卡包降价 {pct}%", { pct: deckEval.discountPct }) });
+  const discountPct = Math.max(deckEval.discountPct, shopDiscountPct);
+  if (discountPct > 0) passives.push({ id: "discount", tone: "leaf", text: t("卡包降价 {pct}%", { pct: discountPct }) });
   if (deckEval.vaultSpeed > 1) passives.push({ id: "speed", tone: "sun", text: t("金库加速 ×{n}", { n: fmtNum(deckEval.vaultSpeed) }) });
   if (deckEval.altMult > 1) passives.push({ id: "alt", tone: "pink", text: t("异画率 ×{n}", { n: fmtNum(deckEval.altMult) }) });
   if (deckEval.extraDrawChance > 0) passives.push({ id: "extra", tone: "sea", text: t("{pct}% 多开一张", { pct: Math.round(deckEval.extraDrawChance * 100) }) });
@@ -2435,6 +2442,7 @@ export default function BookStage({
           <CardInspector
             item={selectedItem}
             slot={selectedSlot}
+            pipeline={pipeline}
             deckIndex={deck.indexOf(selectedItem.id)}
             deckLength={deck.length}
             maxCards={MAX_BOOK_CARDS}

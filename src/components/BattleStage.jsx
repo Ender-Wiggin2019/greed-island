@@ -884,7 +884,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
             {primary?.effectLine && (
               <div className="ds-zoom-effect">
                 <small>{t("Book! 出战效果")}</small>
-                <p><CoinText text={tx(primary.effectLine)} /></p>
+                <p><CoinText keywords text={tx(primary.effectLine)} /></p>
               </div>
             )}
             {zoomSubAffix && (

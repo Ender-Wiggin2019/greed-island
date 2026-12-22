@@ -2451,5 +2451,5 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   gap: 3px;
   margin: 8px 0;
   font: 500 13px/1.45 var(--font-body);
-  color: var(--ink-soft);
+  color: var(--on-night-2);
 }

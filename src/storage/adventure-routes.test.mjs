@@ -1205,3 +1205,21 @@ test("battle/preset decouples duel page from active Book! page and preserves idl
   assert.equal(nextDuel.cast.battle.duelPresetId, "preset_2");
   assert.equal(nextDuel.cast.battle.hasCloak, true);
 });
+
+test("Aquamarine amplifies the adjoining Transport Ticket and the paid price agrees with Book!", async () => {
+  for (const [deck, pct, expectedCost] of [
+    [["074", "266", "022"], 6, 85],
+    [["022", "074", "266"], 7, 84],
+    [["074", "022", "266"], 6, 85],
+  ]) {
+    const { api } = hunter({
+      coins: 500, collection: { "074|normal": 1, "266|normal": 1 },
+      book: { deck, schemaVersion: 6, unlockedPacks: ["relic", "rare"] },
+    });
+    const initial = await api("session");
+    assert.equal(initial.book.discountPct, pct);
+    assert.equal(initial.book.discountRate, pct / 100);
+    const paid = await api("packs/rare/open", post({ expectedCost }));
+    assert.equal(paid.pack.cost, expectedCost);
+  }
+});

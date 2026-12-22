@@ -42,6 +42,7 @@ import {
 import {
   SUB_AFFIX_DEFS,
   describeSubAffix,
+  SUB_AFFIX_IDS,
   mergeRolledSubAffixV5,
   normalizeCardAffixStateV5,
   rollSubAffixV5,
@@ -250,6 +251,8 @@ export interface JourneyEventView {
   mode: string;
   resonances: Array<{ cardId: string; name: string; note: string }>;
   choices: JourneyChoiceView[];
+  /** The resolved chapter reward, including compensation for an already unlocked pack. */
+  storyRewardText?: string;
 }
 
 export interface JourneyBookStateLike {
@@ -4056,13 +4059,17 @@ function renderMainStoryNode(state: JourneyEventState, ctx: JourneyEventCtx): {
     narration: BISKY_INTRO.narration,
     choices: BISKY_INTRO.choices.map(([id, label]) => storyOption(id, label)),
   };
-  const deckCands = buildCandidates(ctx, "deckable_card");
+  // Every affix at SS leaves nothing to unlock or upgrade. Do not offer a wasted pick.
+  const deckCands = buildCandidates(ctx, "deckable_card").filter((card) =>
+    card.affixes.length < SUB_AFFIX_IDS.length || card.affixes.some((a) => a.rank !== "SS"),
+  );
   const markBest = hasActiveCard(ctx, "011");
 
   const choices: JourneyChoiceView[] = [
     {
       id: "story_bonus_affix",
-      label: "收下主线礼遇，并将这段旅途感悟铭刻在心仪卡牌上",
+      label: "挑一张卡，觉醒随机副词条",
+      sublabel: "随机获得 A、S 或 SS 级副词条。抽到已有的会升阶。",
       costs: [],
       rewards: [],
       chance: null,
@@ -4071,12 +4078,13 @@ function renderMainStoryNode(state: JourneyEventState, ctx: JourneyEventCtx): {
       reason: deckCands.length > 0 ? null : "暂无可用卡牌",
       recommended: markBest,
       targetMode: "deckable_card",
-      targetPrompt: "你要将这段旅途感悟铭刻在哪张卡牌上？",
+      targetPrompt: "想让哪张卡获得副词条？",
       targetCandidates: deckCands,
     },
     {
       id: "story_bonus_coins",
-      label: "清点里程碑赏金，顺手多备一袋启程盘缠",
+      label: "多领一袋盘缠 +15 金币",
+      sublabel: "直接放进钱包，可以买卡包或留作旅途开销。",
       costs: [],
       rewards: [],
       chance: null,
@@ -4087,7 +4095,8 @@ function renderMainStoryNode(state: JourneyEventState, ctx: JourneyEventCtx): {
     },
     {
       id: "story_bonus_spell",
-      label: "向岛屿引路人讨要几张防身咒语再启程",
+      label: "带走「透视」和「防壁」各 1 张",
+      sublabel: "用「透视」查看对手的口袋卡，用「防壁」挡下下一次反抢或攻击。",
       costs: [],
       rewards: [],
       chance: null,
@@ -4133,20 +4142,22 @@ function resolveMainStoryChoice(
     }
   }
 
+  const chapterReward = core?.rewardText ? core.rewardText + "。" : "";
   if (choiceId === "story_bonus_affix") {
-    const tid = resolveTargetCard(ctx, "deckable_card", targetCardId);
-    const res = tid ? applyGrantAffix(ctx, delta, tid) : null;
-    delta.text = `主线里程碑达成！${core?.rewardText || ""}${res ? `，另为「${res.cardName}」觉醒了【${res.affix.short}】！` : ""}`;
+    const res = targetCardId ? applyGrantAffix(ctx, delta, targetCardId) : null;
+    delta.text = chapterReward + (res
+      ? `「${res.cardName}」${res.action === "upgraded" ? "升级了" : "觉醒了"}【${res.affix.short}】！`
+      : "没有可觉醒的副词条。");
     return { won: true, stamp: "篇章达成", nextNode: null };
   }
   if (choiceId === "story_bonus_spell") {
     applyGrantCard(ctx, delta, "1002", "normal");
     applyGrantCard(ctx, delta, "1003", "normal");
-    delta.text = `主线里程碑达成！${core?.rewardText || ""}，另获赠「透视」与「防壁」咒语卡！`;
+    delta.text = chapterReward + "「透视」和「防壁」各 1 张已放进口袋。";
     return { won: true, stamp: "篇章达成", nextNode: null };
   }
   delta.coins += 15;
-  delta.text = `主线里程碑达成！${core?.rewardText || ""}，另获启程盘缠 +15 金币！`;
+  delta.text = chapterReward + "额外盘缠 +15 金币已到账。";
   return { won: true, stamp: "篇章达成", nextNode: null };
 }
 
@@ -4366,6 +4377,9 @@ export function buildJourneyEventView(
       mode: "journey",
       resonances: collectResonances(ctx, state),
       choices: rendered.choices.slice(0, MAX_JOURNEY_CHOICES),
+      ...(!delegateMeta && state.storyId !== BISKY_STORY && state.storyCoreReward?.rewardText
+        ? { storyRewardText: state.storyCoreReward.rewardText }
+        : {}),
     };
   }
 
@@ -4450,9 +4464,16 @@ export function resolveJourneyEventChoice(
     const delegateMeta = delegateId && !isMapUnlockEventConsumed(bookState, delegateId)
       ? DYNAMIC_BY_ID.get(delegateId) || null
       : null;
+    let target = input.targetCardId ?? null;
+    if (!delegateMeta && choice.id === "story_bonus_affix") {
+      target ??= choice.targetCandidates?.[0]?.cardId ?? null;
+      if (!choice.targetCandidates?.some((card) => card.cardId === target)) {
+        throw Object.assign(new Error("请重新选择可以觉醒副词条的卡牌"), { code: "INVALID_TARGET", status: 400 });
+      }
+    }
     res = delegateMeta
-      ? delegateMeta.resolveChoice(raw, choice.id, input.targetCardId ?? null, ctx, delta)
-      : resolveMainStoryChoice(raw, choice.id, input.targetCardId ?? null, ctx, delta);
+      ? delegateMeta.resolveChoice(raw, choice.id, target, ctx, delta)
+      : resolveMainStoryChoice(raw, choice.id, target, ctx, delta);
   } else {
     const meta = DYNAMIC_BY_ID.get(raw.id)!;
     res = meta.resolveChoice(raw, choice.id, input.targetCardId ?? null, ctx, delta);

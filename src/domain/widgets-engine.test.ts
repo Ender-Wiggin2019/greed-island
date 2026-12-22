@@ -6,6 +6,7 @@ import {
   WIDGET_MANIFESTS,
   creditTaxGauntlet,
   evaluateActiveBuffs,
+  ticketDiscount,
   evaluateSleepClockStatus,
   evaluateWidgetViews,
   interactWithWidget,
@@ -1199,4 +1200,28 @@ test("102 advances the last recorded 017 finish without charging for a lost copy
   state.deck = ["102"];
   assert.throws(() => interactWithWidget(state, { cardId: "102", action: "primary" },
     { ...ctx, collection: { "102|normal": 1 } }), { code: "NEED_3_VOUCHERS" });
+});
+
+test("Transport Ticket uses the actual position multiplier, including 081 → 074, with no discount from overflow", () => {
+  const check = (deck: string[], expected: number, basePages = 8) => {
+    const buffs = evaluateActiveBuffs({ deck }, { basePages });
+    assert.equal(buffs.shopDiscountPct, expected);
+    const slot = buffs.pipeline.byCardId.get("266")!;
+    assert.equal(ticketDiscount(slot)?.pct ?? 0, expected);
+    const badge = buffs.badges.find(b => b.cardId === "266");
+    if (expected) assert.ok(badge?.detail.includes(expected + "%"));
+    else assert.equal(badge, undefined);
+  };
+  check(["266"], 6);
+  check(["074", "266"], 6);
+  check(["022", "074", "266"], 7);
+  check(["022", "074", "049", "266"], 6);
+  check(["081", "022", "074", "266"], 8);
+  check(["013", "022", "074", "266"], 0, 3);
+  const fullArt = evaluateActiveBuffs({ deck: ["266"] }, { altCardIds: new Set(["266"]) });
+  assert.equal(fullArt.shopDiscountPct, Math.round(6 * fullArt.pipeline.slots[0].effectiveMult));
+  assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "027"] }).shopDiscountPct, 6);
+  assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "266"], activeTempBuffs: [
+    { kind: "half_price_pack", id: "strong", value: 50, cardId: "098", chargesLeft: 1, label: "5 折", detail: "下 1 包 5 折", accent: "sun" },
+  ] }).shopDiscountPct, 50);
 });

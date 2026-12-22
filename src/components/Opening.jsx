@@ -1,3 +1,4 @@
+import { CardKeywords } from "./CardKeywords";
 /* ============================================================================
  * OPENING STAGE (Book! edition · v4)
  *
@@ -3110,7 +3111,7 @@ export default function Opening({
             {castPrimary ? (
               <div style={{ display: "grid", gap: 6 }}>
                 <p className="cast-quiet" style={{ margin: 0 }}>
-                  <b>{tx(castPrimary.name)}</b>{lang === "en" ? ": " : "："}<CoinText text={castPrimary.effectLine} />
+                  <b>{tx(castPrimary.name)}</b>{lang === "en" ? ": " : "："}<CoinText keywords text={castPrimary.effectLine} />
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                   {Number(castItem.entry?.dupExpGain) > 0 && (
@@ -3141,10 +3142,10 @@ export default function Opening({
                   </span>
                   <strong>{tx(castEffect.title)}</strong>
                 </div>
-                <p><CoinText text={castEffect.unlockNotice || castEffect.summary} /></p>
+                <p><CoinText keywords text={castEffect.unlockNotice || castEffect.summary} /></p>
               </div>
             ) : (
-              <p className="cast-quiet">{castItem.card.description}</p>
+              <p className="cast-quiet"><CardKeywords text={castItem.card.description} flavorCardId={castItem.card.id} /></p>
             )}
           </div>
         )
@@ -3254,7 +3255,7 @@ export default function Opening({
                   {h.primary ? (
                     <span className="ob-haul-affix">
                       <i>{h.primary.name && h.primary.name !== item.card.name ? tx(h.primary.name) : t("效果")}</i>
-                      <span><CoinText text={h.primary.effectLine} /></span>
+                      <span><CoinText keywords text={h.primary.effectLine} /></span>
                     </span>
                   ) : h.effect ? (
                     <span className="ob-haul-affix is-effect">

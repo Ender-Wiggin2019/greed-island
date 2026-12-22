@@ -1,0 +1,54 @@
+/* Use the same ink and paper swatch for the rule and its target attribute. */
+:is(.gi-keyword, .gi-card-attribute, .gi-dev-tag)[data-kind="creature"] { --kw: #90efb6; }
+:is(.gi-keyword, .gi-card-attribute, .gi-dev-tag)[data-kind="relic"] { --kw: #ffcf8d; }
+:is(.gi-keyword, .gi-card-attribute, .gi-dev-tag)[data-kind="gem"] { --kw: #84e3ff; }
+:is(.gi-keyword, .gi-card-attribute, .gi-dev-tag)[data-kind="egg"] { --kw: #f9ee80; }
+:is(.gi-keyword, .gi-card-attribute, .gi-dev-tag)[data-kind="armory"] { --kw: #d2baff; }
+:is(.gi-keyword, .gi-card-attribute, .gi-dev-tag)[data-kind="consumable"] { --kw: #ffacbb; }
+:is(.gi-keyword, .gi-card-attribute, .gi-dev-tag)[data-kind="spell"] { --kw: #efbafa; }
+
+mark.gi-keyword {
+  background: var(--kw);
+  color: var(--ink-900, #211436);
+  border-radius: .24em;
+  font: inherit;
+  font-weight: 700;
+  padding-inline: .12em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  text-shadow: none;
+  white-space: normal;
+}
+.gi-effect-desc mark.gi-keyword {
+  padding: 0;
+  font-weight: inherit;
+}
+.gi-card-attribute,
+.card-notes .pills span.gi-card-attribute {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  padding: 2px 7px;
+  background: var(--kw);
+  color: var(--ink-900);
+  font-weight: 700;
+  line-height: 1.25;
+  font-size: 11px;
+  text-shadow: none;
+}
+.gi-dev-tag[data-kind] {
+  background: var(--kw);
+  max-width: 100%;
+  padding-inline: 4px;
+  font-size: 11px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gb-aura-hint,
+.gb-ticket-discount {
+  color: var(--leaf-hi);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
