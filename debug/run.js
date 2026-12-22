@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import { getOpeningArtSize, prefersLightRendering } from "../src/utils/opening-render.js";
 import { preloadOpeningAssets, releaseOpeningAssetRefs } from "../src/utils/opening-assets.js";
+import { renderQuality } from "../src/utils/render-quality.js";
 import { flushCardPrint, warmCardType } from "../src/utils/card-print.js";
 import { inspectCardPrint } from "../src/utils/mobile-render-check.js";
 import { environment, fontProbe, frameStats, webGLAvailable } from "./diagnostics.js";
@@ -15,11 +16,13 @@ const photoSelector = "img.gi-normal-art, img.gi-full-art";
 
 export function createRun(cards, frame, language, round) {
   const device = environment();
-  const lightDevice = prefersLightRendering();
+  // The same tier, and the same three switches, as src/components/Opening.jsx.
+  const quality = renderQuality.status();
+  const flatFan = quality.level === "low";
   const opening = { openingId: "debug-" + round, pack: {id: "rare"}, cards };
   return {
     opening, frame, language, round, device, art: getOpeningArtSize(opening),
-    lightDevice, lightFan: lightDevice || device.width <= 760,
+    quality, flatFan, lightFan: quality.level !== "high", lightDevice: prefersLightRendering() || flatFan,
     packs: [], prints: [], failed: [], photos: [], probe: fontProbe(),
   };
 }

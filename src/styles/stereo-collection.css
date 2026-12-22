@@ -316,6 +316,7 @@
   padding-inline: 2%;
 }
 .stereo-comparison-grid section {
+  flex: 0 1 clamp(120px, calc((100vh - 305px) * .694), 345px);
   flex: 0 1 clamp(120px, calc((100dvh - 305px) * .694), 345px);
   min-width: 0;
 }
@@ -341,6 +342,7 @@
   }
   .stereo-comparison-grid section {
     flex: none;
+    width: min(100%, clamp(138px, calc((100vh - 317px) * .347), 235px));
     width: min(100%, clamp(138px, calc((100dvh - 317px) * .347), 235px));
   }
   .stereo-comparison-grid h3 { margin-bottom: 10px; }

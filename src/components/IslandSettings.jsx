@@ -13,6 +13,14 @@ import LanguagePill from "./LanguagePill";
 import MemoryCardPanel from "./MemoryCardPanel";
 import { configureGame, getConfig, quickValidate } from "../storage/game-api";
 import { OPENING_SPEEDS, setOpeningSpeed, useOpeningSpeed } from "../utils/opening-speed";
+import {
+  RENDER_QUALITIES,
+  renderQuality,
+  renderQualityLabel,
+  setRenderPreference,
+  useRenderPreference,
+  useRenderQuality,
+} from "../utils/render-quality";
 
 
 export default function IslandSettings({
@@ -34,6 +42,9 @@ export default function IslandSettings({
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const openingSpeed = useOpeningSpeed();
+  const quality = useRenderQuality();
+  const qualityPreference = useRenderPreference();
+  const qualityLowered = Boolean(renderQuality.status().lowered);
   const isLocalActive = initial.mode === "local";
   const showStorageModeSwitch = initial.defaultMode !== "local" || initial.mode !== "local";
   const playerName = String(
@@ -193,6 +204,30 @@ export default function IslandSettings({
               </label>
             ))}
           </fieldset>
+          <fieldset className="settings-mode-box settings-speed-box settings-quality-box">
+            <legend>{t("画质")}</legend>
+            {RENDER_QUALITIES.map((q) => (
+              <label key={q.id}>
+                <input
+                  type="radio"
+                  name="render-quality"
+                  value={q.id}
+                  checked={qualityPreference === q.id}
+                  onChange={() => setRenderPreference(q.id)}
+                  aria-describedby="render-quality-note"
+                />
+                <span>{t(q.label)}</span>
+              </label>
+            ))}
+          </fieldset>
+          {(qualityPreference === "auto" || quality !== "low") && (
+            <p className="settings-mode-note" id="render-quality-note">
+              {qualityPreference === "auto" && (qualityLowered
+                ? t("画面卡顿，已自动降为「{quality}」。", { quality: t(renderQualityLabel(quality)) })
+                : t("当前使用「{quality}」。", { quality: t(renderQualityLabel(quality)) }))}
+              {quality !== "low" && t("开包卡顿或卡面显示不完整时，请选「流畅」。")}
+            </p>
+          )}
 
           {error && (
             <p role="alert" className="error">

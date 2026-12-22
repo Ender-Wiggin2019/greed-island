@@ -41,6 +41,7 @@ export function AmbientField({ paused = false }) {
     };
     resize();
     window.addEventListener("resize", resize);
+    canvas.addEventListener("contextrestored", resize);
 
     const count = Math.min(34, Math.max(16, Math.floor((width * height) / 48000)));
     const motes = Array.from({ length: count }, () => ({
@@ -117,6 +118,7 @@ export function AmbientField({ paused = false }) {
       syncPlayRef.current = null;
       document.removeEventListener("visibilitychange", syncPlay);
       window.removeEventListener("resize", resize);
+      canvas.removeEventListener("contextrestored", resize);
     };
   }, []);
 
@@ -126,7 +128,7 @@ export function AmbientField({ paused = false }) {
 /* Interactive burst particle, shockwave ring & implosion vortex canvas for pack tearing & dramatic reveals.
  * Sleeps completely (0 RAF loops!) whenever particles & rings arrays are empty.
  */
-export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "", lightweight = false }, ref) {
+export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "", lightweight = false, off = false }, ref) {
   const particleLimit = lightweight ? 120 : 480;
   const canvasRef = useRef(null);
   const particlesRef = useRef([]);
@@ -139,6 +141,11 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (off) {
+      // 流畅: no particles, and no full-screen bitmap behind the cards.
+      canvas.width = canvas.height = 0;
+      return;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -158,6 +165,13 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
     };
     resize();
     window.addEventListener("resize", resize);
+    // The browser may drop this bitmap under memory pressure. It returns
+    // blank and unscaled, so size it again before the next particle.
+    const restore = () => {
+      canvas.width = 0;
+      resize();
+    };
+    canvas.addEventListener("contextrestored", restore);
     let ro = null;
     if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
       ro = new ResizeObserver(resize);
@@ -305,10 +319,14 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
+      startLoopRef.current = null;
+      particlesRef.current = [];
+      ringsRef.current = [];
       ro?.disconnect();
       window.removeEventListener("resize", resize);
+      canvas.removeEventListener("contextrestored", restore);
     };
-  }, [lightweight]);
+  }, [lightweight, off]);
 
   useImperativeHandle(ref, () => ({
     emit(x, y, {
@@ -324,7 +342,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       glow = false,
       shapes = ["spark", "star", "foil", "streak"],
     } = {}) {
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      if (off || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       const list = particlesRef.current;
       if (lightweight) count = Math.ceil(count / 2);
       for (let i = 0; i < count; i++) {
@@ -363,7 +381,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       color = "#ffe896",
       glow = true,
     } = {}) {
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      if (off || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       const rings = ringsRef.current;
       rings.push({ x, y, startRadius, endRadius, life, maxLife: life, lineWidth, alpha, color, glow });
       if (rings.length > 18) rings.splice(0, rings.length - 18);
@@ -378,7 +396,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       life = 0.44,
       pull = 1850,
     } = {}) {
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      if (off || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       const list = particlesRef.current;
       if (lightweight) count = Math.ceil(count / 2);
       for (let i = 0; i < count; i++) {
@@ -418,7 +436,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       rising = false,
       glow = true,
     } = {}) {
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      if (off || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const w = sizeRef.current.width || canvas.clientWidth || 800;
@@ -463,5 +481,5 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
     },
   }));
 
-  return <canvas ref={canvasRef} className={"burst-canvas " + className} aria-hidden="true" />;
+  return <canvas ref={canvasRef} className={"burst-canvas " + className} hidden={off} aria-hidden="true" />;
 });

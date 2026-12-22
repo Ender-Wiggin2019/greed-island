@@ -23,22 +23,27 @@
 /* Strictly monotonic sizing across every card count: sealed >= cast >= haul.
    Never use a bare .balatro-fan catch-all that could hijack fan-count-1 or -2. */
 .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-1 {
+  width: min(252px, 42vw, max(156px, calc((100vh - 500px) * 0.64)));
   width: min(252px, 42vw, max(156px, calc((100dvh - 500px) * 0.64)));
 }
 
 .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 {
+  width: min(500px, 74vw, max(310px, calc((100vh - 500px) * 1.34)));
   width: min(500px, 74vw, max(310px, calc((100dvh - 500px) * 1.34)));
 }
 
 .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
+  width: min(740px, 88vw, max(450px, calc((100vh - 500px) * 2.02)));
   width: min(740px, 88vw, max(450px, calc((100dvh - 500px) * 2.02)));
 }
 
 .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-4 {
+  width: min(880px, 92vw, max(520px, calc((100vh - 500px) * 2.62)));
   width: min(880px, 92vw, max(520px, calc((100dvh - 500px) * 2.62)));
 }
 
 .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-5 {
+  width: min(980px, 93vw, max(600px, calc((100vh - 500px) * 3.20)));
   width: min(980px, 93vw, max(600px, calc((100dvh - 500px) * 3.20)));
 }
 
@@ -48,12 +53,15 @@
 
 @media (max-width: 900px) {
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-1 {
+    width: min(226px, 44vw, max(150px, calc((100vh - 460px) * 0.62)));
     width: min(226px, 44vw, max(150px, calc((100dvh - 460px) * 0.62)));
   }
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 {
+    width: min(420px, 80vw, max(280px, calc((100vh - 460px) * 1.32)));
     width: min(420px, 80vw, max(280px, calc((100dvh - 460px) * 1.32)));
   }
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
+    width: min(660px, 92vw, max(390px, calc((100vh - 460px) * 1.98)));
     width: min(660px, 92vw, max(390px, calc((100dvh - 460px) * 1.98)));
   }
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-4 {
@@ -67,12 +75,15 @@
 
 @media (max-width: 760px) {
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-1 {
+    width: min(190px, 50vw, max(132px, calc((100vh - 450px) * 0.62)));
     width: min(190px, 50vw, max(132px, calc((100dvh - 450px) * 0.62)));
   }
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 {
+    width: min(336px, 88vw, max(230px, calc((100vh - 450px) * 1.30)));
     width: min(336px, 88vw, max(230px, calc((100dvh - 450px) * 1.30)));
   }
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
+    width: min(430px, 93vw, max(284px, calc((100vh - 450px) * 1.98)));
     width: min(430px, 93vw, max(284px, calc((100dvh - 450px) * 1.98)));
   }
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-4 {
@@ -100,8 +111,8 @@
     gap: 20px;
   }
   .reveal-arena:has(.ob-cast) .balatro-fan { max-width: 100%; }
-  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-1 { width: min(170px, 35dvh); }
-  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 { width: min(340px, 68dvh); }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-1 { width: min(170px, 35vh); width: min(170px, 35dvh); }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 { width: min(340px, 68vh); width: min(340px, 68dvh); }
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 { width: min(440px, 100%); }
 }
 
@@ -954,22 +965,27 @@
 }
 
 .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-1 {
+  width: min(190px, 38vw, max(120px, calc((100vh - 560px) * 0.62)));
   width: min(190px, 38vw, max(120px, calc((100dvh - 560px) * 0.62)));
 }
 
 .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-2 {
+  width: min(380px, 68vw, max(230px, calc((100vh - 560px) * 1.30)));
   width: min(380px, 68vw, max(230px, calc((100dvh - 560px) * 1.30)));
 }
 
 .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-3 {
+  width: min(560px, 84vw, max(320px, calc((100vh - 560px) * 1.96)));
   width: min(560px, 84vw, max(320px, calc((100dvh - 560px) * 1.96)));
 }
 
 .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-4 {
+  width: min(680px, 88vw, max(380px, calc((100vh - 560px) * 2.52)));
   width: min(680px, 88vw, max(380px, calc((100dvh - 560px) * 2.52)));
 }
 
 .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-5 {
+  width: min(780px, 90vw, max(460px, calc((100vh - 560px) * 3.05)));
   width: min(780px, 90vw, max(460px, calc((100dvh - 560px) * 3.05)));
 }
 
@@ -979,12 +995,15 @@
 
 @media (max-width: 760px) {
   .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-1 {
+    width: min(172px, 44vw, max(118px, calc((100vh - 520px) * 0.58)));
     width: min(172px, 44vw, max(118px, calc((100dvh - 520px) * 0.58)));
   }
   .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-2 {
+    width: min(310px, 82vw, max(210px, calc((100vh - 520px) * 1.24)));
     width: min(310px, 82vw, max(210px, calc((100dvh - 520px) * 1.24)));
   }
   .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-3 {
+    width: min(400px, 90vw, max(268px, calc((100vh - 520px) * 1.90)));
     width: min(400px, 90vw, max(268px, calc((100dvh - 520px) * 1.90)));
   }
   .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-4 {

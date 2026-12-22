@@ -164,6 +164,7 @@
 }
 
 .dlr-cards.is-single .dlr-card-slot {
+  width: min(238px, 62vw, calc(39vh * 2048 / 2947));
   width: min(238px, 62vw, calc(39dvh * 2048 / 2947));
 }
 

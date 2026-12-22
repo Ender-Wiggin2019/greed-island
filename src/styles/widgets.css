@@ -9,6 +9,7 @@
   position: fixed;
   inset: 0;
   width: 100vw;
+  height: 100vh;
   height: 100dvh;
   max-width: none;
   max-height: none;
@@ -494,6 +495,7 @@
   position: fixed;
   inset: 0;
   width: 100vw;
+  height: 100vh;
   height: 100dvh;
   max-width: none;
   max-height: none;
@@ -1590,6 +1592,7 @@
   inset: auto 0 0 0;
   width: 100%;
   max-width: 100%;
+  max-height: min(88vh, 88vh);
   max-height: min(88dvh, 88vh);
   margin: 0;
   padding: 0;
@@ -2139,6 +2142,7 @@ button.gi-subchip:hover { transform: translateY(-1px); }
   position: fixed;
   inset: 0;
   width: 100vw;
+  height: 100vh;
   height: 100dvh;
   max-width: none;
   max-height: none;
@@ -2160,6 +2164,7 @@ button.gi-subchip:hover { transform: translateY(-1px); }
   --sub-acc: var(--rar-a);
   position: relative;
   width: min(392px, 100%);
+  max-height: min(86vh, 680px);
   max-height: min(86dvh, 680px);
   overflow-y: auto;
   padding: 18px 18px 16px;

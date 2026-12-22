@@ -171,8 +171,9 @@
   inset: -45% -65%;
   width: 62%;
   opacity: 0;
-  transform: translate3d(-155%, 0, 0) skewX(-24deg);
-  will-change: transform, opacity;
+  /* No will-change: it held one oversized GPU layer per card on screen. The
+     sweep is promoted by its own animation while it runs. */
+  transform: translateX(-155%) skewX(-24deg);
 }
 
 /* Base hover glint for D-H & B/C */

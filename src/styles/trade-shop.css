@@ -1,5 +1,6 @@
 .dialog.wide.trade-window {
   width: min(1140px, calc(100% - 20px));
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   background: var(--night-800);
 }
@@ -70,6 +71,7 @@
   flex-direction: column;
   justify-content: center;
   align-items: flex-start;
+  min-height: clamp(185px, 29vh, 272px);
   min-height: clamp(185px, 29dvh, 272px);
   padding: 36px 3.25% 24px;
   background: linear-gradient(90deg, var(--night-800), transparent 43%);
@@ -197,7 +199,7 @@
 .trade-error { flex-basis: 100%; font-size: 13px; }
 .trade-wallet { margin-right: auto; font-size: 13px; color: var(--on-night-2); }
 .trade-inspect { text-align: center; }
-.trade-inspect-card { width: min(250px, 54vw, 38dvh); margin-inline: auto; }
+.trade-inspect-card { width: min(250px, 54vw, 38vh); width: min(250px, 54vw, 38dvh); margin-inline: auto; }
 .trade-inspect h3 { margin: 14px 0 6px; font: 400 22px/1.15 var(--font-display); color: var(--sun); }
 .trade-inspect p { margin: 4px auto; max-width: 340px; line-height: 1.55; }
 @media (hover:hover) {

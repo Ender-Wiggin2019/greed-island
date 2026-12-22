@@ -1,8 +1,9 @@
 // The tilt spring can sleep while the illustration continues at 30 fps.
 // Do not import the drawing code, decode extra parts or allocate canvases
 // when motion is disabled. A failed optional effect keeps the original print.
-/** @param {HTMLElement} [reference] Optional second surface in the comparison view. */
-export function playStereoMotion(root, id, interactive, load = () => import("./paint.js"), onReady, reference) {
+/** @param {HTMLElement} [reference] Optional second surface in the comparison view.
+ *  @param {{onFrames?: (gaps: number[]) => void, onContextLost?: () => void}} [health] */
+export function playStereoMotion(root, id, interactive, load = () => import("./paint.js"), onReady, reference, health) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const events = new AbortController();
   const { signal } = events;
@@ -10,6 +11,8 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
   let frame = 0,
     previous = 0,
     pending = false,
+    lastFrame = 0,
+    gaps = [],
     paint;
   const state = { t: 0, burst: 99, x: 0, y: 0, over: false, u: 125, v: 180 };
   let tx = 0,
@@ -20,7 +23,8 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
   const playing = () => visible && !document.hidden && !reduced.matches && !signal.aborted;
   function stop() {
     cancelAnimationFrame(frame);
-    previous = frame = 0;
+    previous = frame = lastFrame = 0;
+    gaps = [];
     if (root.dataset.liveArt) onReady?.(false);
     delete root.dataset.liveArt;
     paint?.release?.();
@@ -36,6 +40,15 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
   function step(now) {
     if (!playing()) return stop();
     frame = requestAnimationFrame(step);
+    if (lastFrame) gaps.push(now - lastFrame);
+    lastFrame = now;
+    // About every 1.5 s: a device that cannot keep the art moving hears it.
+    if (gaps.length >= 90 || (gaps.length >= 12 && gaps.reduce((sum, gap) => sum + gap, 0) >= 1500)) {
+      const sample = gaps;
+      gaps = [];
+      health?.onFrames?.(sample);
+      if (signal.aborted) return;
+    }
     const compactIdle = root.clientWidth > 0 && root.clientWidth <= 290 && !state.over && state.burst >= 3.5;
     const minInterval = compactIdle ? 1000 / 24 - 1 : 1000 / 30 - 1;
     if (previous && now - previous < minInterval) return;
@@ -67,6 +80,14 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
         const module = await load();
         if (signal.aborted) return;
         paint = await module.createPainter(root, id, signal);
+        // A dropped 2D context comes back blank, with its scale reset, over
+        // planes whose <img> is hidden. Return to the still print instead.
+        for (const canvas of root.querySelectorAll(".gip-art-motion")) {
+          canvas.addEventListener("contextlost", () => {
+            dispose();
+            health?.onContextLost?.();
+          }, { signal });
+        }
       } catch {
         if (!signal.aborted) dispose();
         return;

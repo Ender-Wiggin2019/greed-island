@@ -120,6 +120,7 @@ summary:focus-visible {
   padding: 0;
   max-width: none;
   width: min(480px, calc(100% - 28px));
+  max-height: calc(100vh - 36px);
   max-height: calc(100dvh - 36px);
   overflow: hidden;
   border: var(--line) solid var(--ink-900);

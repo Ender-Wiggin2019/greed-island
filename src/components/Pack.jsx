@@ -17,6 +17,7 @@ import {
   preloadPackArt,
 } from "../utils/opening-assets";
 import { prefersLightRendering } from "../utils/opening-render";
+import { useRenderQuality } from "../utils/render-quality";
 import StereoPackWindow from "./StereoPackWindow";
 import useSpringTilt from "../utils/useSpringTilt";
 import { playClick, playHoverTick, playLockedTap } from "../utils/sound";
@@ -117,7 +118,7 @@ export function PackArt({
   const { t, tx } = useI18n();
   const artId = packArtId(id);
   const packUrl = getPackImageUrl(artId);
-  const [lightRendering] = useState(() => prefersLightRendering());
+  const lightRendering = useRenderQuality() !== "high";
   const controlledTear = tearProgress != null;
   const tension = controlledTear ? Math.max(0, Math.min(1, tearProgress)) : 0;
   const activeTear = controlledTear ? tension > 0.02 : Boolean(tearing);

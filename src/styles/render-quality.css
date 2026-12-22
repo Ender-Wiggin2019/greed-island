@@ -1,0 +1,158 @@
+/* ==========================================================================
+   画质 · 均衡 / 流畅 on the opening stage (src/utils/render-quality.js)
+
+   A phone that runs out of GPU memory drops tiles without telling the page:
+   the card then shows with parts missing. What fills that memory is not the
+   art but the full-screen layers around it, so the lighter tiers keep the
+   choreography and remove what makes a layer expensive:
+     - an endless animation (keeps a layer alive for the whole stage)
+     - a mask or a blend mode on a moving element (doubles its layer)
+     - a blur or drop-shadow that is redrawn every frame
+   .is-light-fan = 均衡 and 流畅;  .is-flat-fan = 流畅 only.
+   ========================================================================== */
+
+/* ---------- 均衡 ---------- */
+
+/* The sunburst alone was a 2700 px square, rotating, with a mask. Standing
+   still it is painted once into the stage ground. */
+.opening-overlay.is-light-fan .opening-bg-swirl::after {
+  animation: none;
+}
+
+.opening-overlay.is-light-fan .hs-backglow {
+  mix-blend-mode: normal;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* The mask only softened the rim; a round clip costs nothing. */
+.opening-overlay.is-light-fan .hs-burst {
+  -webkit-mask-image: none;
+  mask-image: none;
+  border-radius: 50%;
+}
+
+.opening-overlay.is-light-fan .hs-shockwave { box-shadow: none; }
+.opening-overlay.is-light-fan .hs-shockwave-3 { display: none; }
+
+/* A filter on every waiting card redraws all of them; dimming does not. */
+.opening-overlay.is-light-fan.has-spotlight .fan-slot:not(.is-spotlighted) {
+  filter: none;
+  opacity: 0.62;
+}
+
+.opening-overlay.is-light-fan .fan-slot.is-stereo-card.is-on-air .gip-card-root {
+  filter: none;
+}
+
+/* Breakthrough splash: beam, one flare, seal, two rings and the rank stay. */
+.opening-overlay.is-light-fan :is(.gi-splash-pillar, .gi-splash-flare, .gi-splash-seal, .gi-splash-rays) {
+  mix-blend-mode: normal;
+}
+.opening-overlay.is-light-fan .gi-splash-pillar {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.opening-overlay.is-light-fan .gi-splash-rays {
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  opacity: 0.4;
+  -webkit-mask-image: none;
+  mask-image: none;
+  animation: none;
+}
+.opening-overlay.is-light-fan .gi-splash-flare { box-shadow: none; }
+.opening-overlay.is-light-fan .gi-splash-ring { box-shadow: none; }
+.opening-overlay.is-light-fan :is(.gi-splash-pillar-core, .gi-splash-flare-cross, .gi-splash-ring-3) {
+  display: none;
+}
+.opening-overlay.is-light-fan .gi-rarity-splash::before,
+.opening-overlay.is-light-fan .gi-rarity-splash::after {
+  content: none;
+}
+.opening-overlay.is-light-fan .gi-splash-seal {
+  filter: none;
+  animation: giSealBloom 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* These glows reached 90 px past the card and the banner on every side. */
+.opening-overlay.is-light-fan .hs-rim-crack { box-shadow: 0 0 12px var(--cream), inset 0 0 0 3px var(--cream); }
+.opening-overlay.is-light-fan .hs-implosion-ring { box-shadow: none; }
+.opening-overlay.is-light-fan .opening-callout {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--pop-2);
+}
+.opening-overlay.is-light-fan .opening-stereo-highlight { box-shadow: var(--pop-1); }
+
+/* Four stacked blurs behind a moving gradient were redrawn on every frame. */
+.opening-overlay.is-light-fan .gi-rarity-splash .gi-splash-code {
+  animation: none;
+  filter: drop-shadow(0 3px 0 rgba(6, 4, 14, 0.9));
+}
+
+/* ---------- 流畅 ---------- */
+
+/* A 2D turn. No 3D scene, so no hidden face for a phone GPU to mix up and
+   only one layer while the card moves. finishFlip() listens for giFlip*. */
+.opening-overlay.is-flat-fan .hs-flip-stage { perspective: none; }
+.opening-overlay.is-flat-fan .hs-flipper {
+  transform-style: flat;
+  will-change: auto;
+}
+.opening-overlay.is-flat-fan .hs-face {
+  transform: none;
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
+}
+.opening-overlay.is-flat-fan .hs-flipper:not(.is-flipping):not(.is-settled) .hs-face-front { opacity: 0; }
+.opening-overlay.is-flat-fan.is-light-device .hs-flipper.is-flipping:is(.flip-matte, .flip-satin, .flip-holo, .flip-cosmos, .flip-gm, .flip-mythic, .flip-alt) {
+  animation: giFlipFlat 0.52s linear forwards;
+}
+.opening-overlay.is-flat-fan .hs-flipper.is-flipping .hs-face-front {
+  animation: giFlatFaceIn 0.52s step-end forwards;
+}
+.opening-overlay.is-flat-fan .hs-flipper.is-flipping .hs-face-back {
+  animation: giFlatFaceOut 0.52s step-end forwards;
+}
+@keyframes giFlipFlat {
+  0% { transform: translateY(-16px) scale(1.08, 1.08); animation-timing-function: ease-in; }
+  45% { transform: translateY(-20px) scale(0.02, 1.12); animation-timing-function: ease-out; }
+  82% { transform: translateY(-2px) scale(1.04, 1.03); }
+  100% { transform: none; }
+}
+@keyframes giFlatFaceIn { 0% { opacity: 0; } 45%, 100% { opacity: 1; } }
+@keyframes giFlatFaceOut { 0% { opacity: 1; } 45%, 100% { opacity: 0; } }
+
+.opening-overlay.is-flat-fan :is(
+  .hs-backglow, .hs-twinkles, .hs-shockwave, .hs-implosion-ring,
+  .gi-splash-pillar, .gi-splash-flare, .gi-splash-ring, .gi-splash-rays
+) {
+  display: none;
+}
+.opening-overlay.is-flat-fan .hs-rim-crack { box-shadow: inset 0 0 0 4px var(--sun-hi); }
+.opening-overlay.is-flat-fan .opening-flash-layer,
+.opening-overlay.is-flat-fan .opening-particles { display: none; }
+.opening-overlay.is-flat-fan :is(.opening-spotlight-scrim, .opening-eclipse-scrim) { transition: none; }
+.opening-overlay.is-flat-fan .gi-splash-seal { animation: none; }
+.opening-overlay.is-flat-fan .gi-splash-emblem { animation: giSplashCodeSlam 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.opening-overlay.is-flat-fan.stage-shake .opening-center { animation: none; }
+
+/* ---------- Everywhere, 流畅 ---------- */
+
+[data-render-quality="low"] .gi-auto-sheen::before { content: none; }
+[data-render-quality="low"] :is(.topbar, .topbar nav, .opening-overlay *) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---------- The shop behind an open stage ---------- */
+
+/* The stage is opaque and covers the window, but the page below it kept its
+   layers and pictures in GPU memory. Hide it once the stage has faded in;
+   visibility keeps the scroll position and the layout for closing. */
+.shell.is-stage-covered > :is(.ambient-field, .topbar, main, .site-footer),
+.shell.is-stage-covered > :is(.topbar, main) :is(.stereo-window[data-ready], .pack-lock-pop.is-placed) {
+  visibility: hidden;
+  transition: visibility 0s linear 0.45s;
+}

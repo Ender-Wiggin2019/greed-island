@@ -141,3 +141,6 @@ p, h1, h2 { margin: 0; }
 @keyframes dx-fade { from { opacity: 0; } to { opacity: 1; } }
 .dx-compare { display: block; margin: 15px auto 0; color: var(--sun-hi); font-weight: 650; border: none; background: transparent; padding: 6px; }
 .dx-previous, .dx-outcome p { color: var(--on-night-2); font-size: 12px; margin-bottom: 5px; }
+.dx-real { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--on-night-line); }
+.dx-real p { flex: 1 0 100%; font-size: 13px; color: var(--on-night-2); }
+.dx-real .gi-btn { flex: 1; text-decoration: none; }

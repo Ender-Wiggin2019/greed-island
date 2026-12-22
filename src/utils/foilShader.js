@@ -9,6 +9,8 @@
  *  full=1   (ALT): 3-wave hyper-prismatic rainbow aurora + cross-ribbons + etched ridges + dense stars
  *                  + flowing rainbow rim (with sovereign liquid-gold harmonics on S/SS/GM Full-Art!)
  */
+import { reportContextLost } from "./render-quality.js";
+
 
 const TEX_W = 240;
 const TEX_H = 345;
@@ -332,6 +334,7 @@ function getEngine() {
       contextLossCount += 1;
       sharedEngine = null;
       if (contextLossCount <= MAX_CONTEXT_RESTORES) event.preventDefault();
+      reportContextLost("webgl");
     });
     canvas.addEventListener("webglcontextrestored", () => {
       if (contextLossCount > MAX_CONTEXT_RESTORES) return;

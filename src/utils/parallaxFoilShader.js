@@ -11,6 +11,8 @@
  * - Crisp angular caustic interference + circular micro-guilloche relief + twin-depth star glints
  * - Anamorphic crystal glass specular sweep tied to real-time 3D card tilt
  */
+import { reportContextLost } from "./render-quality.js";
+
 
 const TEX_W = 224;
 const TEX_H = 322;
@@ -300,6 +302,7 @@ function getEngine() {
     canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
       sharedEngine = null; // Continue painting the 2D foil while the GPU resets.
+      reportContextLost("webgl");
     });
     canvas.addEventListener("webglcontextrestored", () => {
       try {

@@ -1917,7 +1917,9 @@
     flex: 1;
   }
   .dorias-stage {
+    height: 100vh;
     height: 100dvh;
+    max-height: 100vh;
     max-height: 100dvh;
     grid-template-rows: auto minmax(260px, 1fr) auto;
     padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(16px + env(safe-area-inset-bottom, 0px));

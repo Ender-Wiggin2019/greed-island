@@ -479,6 +479,7 @@
 /* ---------- Progressive Foil Rip Geometry (Large Opening Pack) ---------- */
 
 .pack-stage.large {
+  height: min(440px, 54vh);
   height: min(440px, 54dvh);
   width: min(360px, 84vw);
   background: transparent;
@@ -1522,27 +1523,32 @@
 }
 
 .balatro-fan.fan-count-1 {
+  width: min(280px, 46vw, max(175px, calc((100vh - 420px) * 0.65)));
   width: min(280px, 46vw, max(175px, calc((100dvh - 420px) * 0.65)));
   grid-template-columns: minmax(0, 1fr);
 }
 
 .balatro-fan.fan-count-2 {
+  width: min(560px, 78vw, max(340px, calc((100vh - 420px) * 1.38)));
   width: min(560px, 78vw, max(340px, calc((100dvh - 420px) * 1.38)));
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .balatro-fan.fan-count-3 {
+  width: min(820px, 92vw, max(480px, calc((100vh - 420px) * 2.08)));
   width: min(820px, 92vw, max(480px, calc((100dvh - 420px) * 2.08)));
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .balatro-fan.fan-count-4 {
+  width: min(980px, 94vw, max(560px, calc((100vh - 420px) * 2.72)));
   width: min(980px, 94vw, max(560px, calc((100dvh - 420px) * 2.72)));
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(12px, 2vw, 24px);
 }
 
 .balatro-fan.fan-count-5 {
+  width: min(1080px, 95vw, max(640px, calc((100vh - 420px) * 3.35)));
   width: min(1080px, 95vw, max(640px, calc((100dvh - 420px) * 3.35)));
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: clamp(10px, 1.5vw, 18px);
@@ -3162,15 +3168,18 @@
 
 @media (max-width: 900px) {
   .balatro-fan.fan-count-1 {
+    width: min(260px, 48vw, max(168px, calc((100vh - 410px) * 0.65)));
     width: min(260px, 48vw, max(168px, calc((100dvh - 410px) * 0.65)));
     grid-template-columns: minmax(0, 1fr);
   }
   .balatro-fan.fan-count-2 {
+    width: min(460px, 84vw, max(300px, calc((100vh - 410px) * 1.38)));
     width: min(460px, 84vw, max(300px, calc((100dvh - 410px) * 1.38)));
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
   }
   .balatro-fan.fan-count-3 {
+    width: min(720px, 94vw, max(420px, calc((100vh - 410px) * 2.05)));
     width: min(720px, 94vw, max(420px, calc((100dvh - 410px) * 2.05)));
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
@@ -3201,15 +3210,18 @@
 
 @media (max-width: 760px) {
   .balatro-fan.fan-count-1 {
+    width: min(230px, 60vw, max(150px, calc((100vh - 410px) * 0.65)));
     width: min(230px, 60vw, max(150px, calc((100dvh - 410px) * 0.65)));
     grid-template-columns: minmax(0, 1fr);
   }
   .balatro-fan.fan-count-2 {
+    width: min(360px, 92vw, max(250px, calc((100vh - 400px) * 1.36)));
     width: min(360px, 92vw, max(250px, calc((100dvh - 400px) * 1.36)));
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
   .balatro-fan.fan-count-3 {
+    width: min(460px, 95vw, max(300px, calc((100vh - 400px) * 2.05)));
     width: min(460px, 95vw, max(300px, calc((100dvh - 400px) * 2.05)));
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
@@ -3275,17 +3287,20 @@
 
   /* Keep 2-3 cards cleanly side-by-side in ONE horizontal row on phones; 4 cards use 2x2 so none become tiny. */
   .balatro-fan.fan-count-1 {
+    width: min(230px, 60vw, max(150px, calc((100vh - 410px) * 0.65)));
     width: min(230px, 60vw, max(150px, calc((100dvh - 410px) * 0.65)));
     grid-template-columns: minmax(0, 1fr);
   }
 
   .balatro-fan.fan-count-2 {
+    width: min(360px, 92vw, max(250px, calc((100vh - 400px) * 1.36)));
     width: min(360px, 92vw, max(250px, calc((100dvh - 400px) * 1.36)));
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
 
   .balatro-fan.fan-count-3 {
+    width: min(460px, 95vw, max(300px, calc((100vh - 400px) * 2.05)));
     width: min(460px, 95vw, max(300px, calc((100dvh - 400px) * 2.05)));
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
@@ -3370,6 +3385,7 @@
   }
 
   .balatro-fan.fan-count-1 {
+    width: min(210px, max(160px, calc((100vh - 120px) * 0.68)));
     width: min(210px, max(160px, calc((100dvh - 120px) * 0.68)));
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3440,6 +3456,7 @@
 /* Ten-card packs occupy two rows on wide screens, three on phones. Extra
    cards from Book! keep flowing into the existing scrollable stage. */
 .reveal-arena .balatro-fan.fan-count-many.is-ten-draw {
+  width: min(880px, 94vw, 93vh);
   width: min(880px, 94vw, 93dvh);
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: clamp(8px, 1.2vw, 16px);
@@ -3447,6 +3464,7 @@
 
 @media (max-width: 600px) {
   .reveal-arena .balatro-fan.fan-count-many.is-ten-draw {
+    width: min(94vw, 55vh);
     width: min(94vw, 55dvh);
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;

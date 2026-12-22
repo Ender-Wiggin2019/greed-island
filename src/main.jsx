@@ -75,6 +75,7 @@ import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
 import { CardDetail } from "./components/Collection";
 import { preloadBookArt } from "./components/BookCover";
 import { AmbientField } from "./components/AmbientField";
+import { useRenderQuality } from "./utils/render-quality";
 import IslandSettings from "./components/IslandSettings";
 import PlayerLicense from "./components/PlayerLicense";
 import FirstArrival from "./components/FirstArrival";
@@ -305,6 +306,7 @@ function Game({ fromTitle }) {
   const [pendingNotices, setPendingNotices] = useState(() => unreadAnnouncements(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY));
   const [dismissedAdjustments, setDismissedAdjustments] = useState({});
   const [updateDismissed, setUpdateDismissed] = useState(false);
+  const flatRendering = useRenderQuality() === "low";
   const updateReady = useSyncExternalStore(subscribeUpdateReady, isUpdateReady);
 
   const offset = useRef(0);
@@ -2014,8 +2016,8 @@ function Game({ fromTitle }) {
 
   return (
     <CardLanguageContext.Provider value={{ language, selectLanguage }}>
-      <div className={"shell" + (stageOverlayOpen ? " is-stage-open" : "")}>
-        <AmbientField paused={ambientPaused} />
+      <div className={"shell" + (stageOverlayOpen ? " is-stage-open" : "") + (opening && !detail ? " is-stage-covered" : "")}>
+        {!flatRendering && <AmbientField paused={ambientPaused} />}
 
         <header className="topbar">
           <div className="topbar-in">
