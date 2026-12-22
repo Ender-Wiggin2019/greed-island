@@ -6,8 +6,10 @@ import { GrowthRules } from "../GrowthReport";
 import { CoinText } from "../CoinText";
 import { SubAffixRow } from "../SubAffixUI.tsx";
 import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
-import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
-import { getCardTagDescriptors, hasCardTag } from "../../domain/card-tags.ts";
+import { getPrimaryAffixView, supportsPrimaryBoost } from "../../domain/widgets-engine.ts";
+import { hasCardTag } from "../../domain/card-tags.ts";
+import { cardAttributes } from "../../domain/card-attributes.ts";
+import { CardAttribute, CardKeywords } from "../CardKeywords";
 import { getSpecialCardEffect } from "../../game-rules.js";
 import { SPELLS } from "../../spell-engine.js";
 import { BOOK_MAX_CARDS } from "../../domain/book-limits.ts";
@@ -38,6 +40,7 @@ const GAP = 12;
 export default function CardInspector({
   item,
   slot = null,
+  pipeline = null,
   deckIndex = -1,
   deckLength = 0,
   maxCards = BOOK_MAX_CARDS,
@@ -91,9 +94,21 @@ export default function CardInspector({
   const specialEffect = !item.deckCard ? getSpecialCardEffect(card.id) : null;
   const v5Unlocked = item.v5Unlocked || [];
   const v5EquippedIds = item.v5Entry?.equipped || [];
-  const tags = Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : getCardTagDescriptors(card.id);
+  const tags = cardAttributes(String(card.id));
   const stock = item.consumableStock || null;
   const isCushion = String(card.id) === "030";
+  const link = inDeck && !slot?.overflow && pipeline?.auraLinks?.find(
+    (edge) => edge.fromCardId === card.id && edge.toCardId === pipeline.slots[deckIndex + 1]?.cardId,
+  );
+  const aquamarineHint = inDeck && card.id === "074" && !slot?.overflow && pipeline
+    ? link
+      ? supportsPrimaryBoost(pipeline.slots[deckIndex + 1]?.mimicCardId ?? link.toCardId)
+        ? `${tx(link.label)} → ${cardNameById(link.toCardId, link.toCardId)}`
+        : t("右侧卡牌的效果固定，不受数值增幅影响")
+      : !pipeline.slots.slice(0, deckIndex).some((entry) => entry.active)
+        ? t("左侧至少放 1 张出战卡，才能产生增幅")
+        : t("右侧紧邻的格子需要一张生效中的卡")
+    : null;
   const showCushionPicker = isCushion && inDeck && typeof onBindCushion === "function";
 
   return (
@@ -111,7 +126,7 @@ export default function CardInspector({
         <div className="gb-insp-name">
           <strong>{card.name}</strong>
           <small>
-            № {card.number} · {tx(typeName[card.type] || "")}
+            № {card.number} · <CardKeywords text={tx(typeName[card.type] || "")} />
             {item.hasAlt ? t(" · 异画") : ""}
             {stock
               ? stock.remaining === 0
@@ -126,9 +141,7 @@ export default function CardInspector({
           {tags.length > 0 && (
             <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
               {tags.map((tag) => (
-                <span key={tag.id} className="gi-tag-pill" style={{ fontSize: 10 }}>
-                  {tx(tag.label)}
-                </span>
+                <CardAttribute key={tag.id} tag={tag} label={tx(tag.label)} />
               ))}
             </span>
           )}
@@ -159,8 +172,16 @@ export default function CardInspector({
               </small>
             </div>
             <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
-              <CoinText text={tx(primary.effectLine)} />
+              <CoinText keywords text={tx(primary.effectLine)} />
             </p>
+            {aquamarineHint && <strong className="gb-aura-hint">{aquamarineHint}</strong>}
+            {inDeck && slot?.ticket && (
+              <strong className="gb-ticket-discount">
+                {slot.ticket.basePct === slot.ticket.pct
+                  ? t("这张票减价 {pct}%", { pct: slot.ticket.pct })
+                  : t("这张票减价 {base}% → {pct}%", { base: slot.ticket.basePct, pct: slot.ticket.pct })}
+              </strong>
+            )}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <div className="gi-wtile-track" aria-hidden="true" style={{ flex: 1 }}>
                 <div className="gi-wtile-fill" style={{ width: `${Math.round(primary.progress * 100)}%` }} />
@@ -202,10 +223,10 @@ export default function CardInspector({
 
           {showCushionPicker && (
             <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 6 }}>
-              <span className="gi-eyebrow">{t("愿望软垫 · 垫于哪张【生物】卡下？")}</span>
+              <span className="gi-eyebrow"><CardKeywords text={t("愿望软垫 · 垫于哪张【生物】卡下？")} /></span>
               {deckCreatures.length === 0 ? (
                 <small style={{ color: "var(--on-night-2)" }}>
-                  {t("先在出战页放入至少 1 张【生物】卡，即可垫入增强 +25%～+45%。")}
+                  <CardKeywords text={t("先在出战页放入至少 1 张【生物】卡，即可垫入增强 +20%～+30%。")} />
                 </small>
               ) : (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -270,12 +291,12 @@ export default function CardInspector({
             <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 4 }}>
               <strong style={{ fontSize: 12.5, color: "var(--sun-hi)" }}>{tx(specialEffect.title)}</strong>
               <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
-                <CoinText text={tx(specialEffect.summary)} />
+                <CoinText keywords text={tx(specialEffect.summary)} />
               </p>
             </div>
           )}
           <p className="gb-insp-desc">
-            {item.isGM
+            <CardKeywords text={item.isGM
               ? t("GM 暗域的隐藏彩蛋卡。")
               : item.depleted
                 ? t("次数用完了。图鉴记录还在，再开到就能补满。")
@@ -287,7 +308,7 @@ export default function CardInspector({
                         ? `${effectPrefix}${t("对决专用咒语：不用放进出战页，进入猎人对决后在手牌栏施放。")}`
                         : `${effectPrefix}${t("咒语卡不用放进出战页，在商店的咒语袋里施放。")}`;
                     })()
-                  : card.description}
+                  : card.description} flavorCardId={card.type === "spell" ? undefined : card.id} />
           </p>
         </div>
       )}

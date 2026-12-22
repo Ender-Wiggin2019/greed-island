@@ -45,7 +45,8 @@ import {
   toggleEquippedSubAffixV5,
 } from "../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
-import { getCardTagDescriptors } from "../domain/card-tags.ts";
+import { cardAttributes } from "../domain/card-attributes.ts";
+import { CardAttribute, CardKeywords } from "./CardKeywords";
 import { isConsumableCard } from "../domain/consumables.ts";
 import {
   ANGEL_BREATH_CARD_ID,
@@ -151,7 +152,7 @@ export function CardDetail({
   const catalogUnlocked = ownedCardIds?.has(String(card.id)) || (Array.isArray(book?.catalogUnlocked) && book.catalogUnlocked.includes(String(card.id)));
   const catalogAltUnlocked = Array.isArray(book?.catalogAltUnlocked) && book.catalogAltUnlocked.includes(String(card.id));
   const consumableStock = isConsumableCard(String(card.id)) ? book?.consumables?.[card.id] || null : null;
-  const cardTags = getCardTagDescriptors(String(card.id));
+  const cardTags = cardAttributes(String(card.id));
   const stereoIds = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
   const stereoAsset = getParallaxCardAsset(String(card.id));
   const stereoSpec = stereoAsset ? getParallaxRaritySpec(stereoAsset.rarity) : null;
@@ -206,6 +207,7 @@ export function CardDetail({
   const primarySummary = getPrimaryAffixView(card, {
     exp: book?.cardExp?.[card.id] || 0,
     hasAltArt: hasAltAppearance,
+    altBoost: book?.altPrimaryBoost,
   });
   const displayDesc = resolveCardDisplayDescription(card);
   const isSpell = card.type === "spell";
@@ -391,9 +393,9 @@ export function CardDetail({
             <i className="finish-swatch" aria-hidden="true" />
             {finishLabel}
           </span>
-          <span>{tx(typeName[card.type])}</span>
+          {isSpell ? <CardAttribute tag={{ id: "spell" }} label={tx(typeName[card.type])} /> : <span>{tx(typeName[card.type])}</span>}
           {cardTags.map((tag) => (
-            <span key={tag.id}>{tx(tag.label)}</span>
+            <CardAttribute key={tag.id} tag={tag} label={tx(tag.label)} />
           ))}
           {consumableStock && (
             <span>
@@ -413,7 +415,7 @@ export function CardDetail({
         {variant === "stereo" && !flipped && stereoAction(card.id) && (
           <p className="stereo-action-hint">{t("轻点卡面{action}，拖动查看景深。", { action: tx(stereoAction(card.id)) })}</p>
         )}
-        <p className="detail-desc">{displayDesc}</p>
+        <p className="detail-desc"><CardKeywords text={displayDesc} flavorCardId={card.id} /></p>
 
         {/* What this card does in Book!: primary affix, growth, sub-affixes, deck toggle */}
         {isDeckEligible && primarySummary && (
@@ -431,7 +433,7 @@ export function CardDetail({
                 <strong>{tx(primarySummary.name)}</strong>
                 {ownsCard && <b className="dap-level">Lv.{primarySummary.level}</b>}
               </div>
-              <p className="dap-effect"><CoinText text={tx(primarySummary.effectLine)} /></p>
+              <p className="dap-effect"><CoinText keywords text={tx(primarySummary.effectLine)} /></p>
               {ownsCard && (
                 <div className="dap-growth">
                   <div className="dap-track" aria-hidden="true">
@@ -508,7 +510,7 @@ export function CardDetail({
               </div>
               <span className="cap-status">{ownsCard ? t("已解锁") : tx(specialEffect.modeLabel)}</span>
             </div>
-            <p className="cap-desc"><CoinText text={tx(specialEffect.summary)} /></p>
+            <p className="cap-desc"><CoinText keywords text={tx(specialEffect.summary)} /></p>
           </section>
         )}
 
@@ -535,7 +537,7 @@ export function CardDetail({
               </div>
               {spellSpec?.text && (
                 <p className="spell-future-note" style={{ fontWeight: 600, marginBottom: 4 }}>
-                  <CoinText text={tx(spellSpec.text)} />
+                  <CoinText keywords text={tx(spellSpec.text)} />
                 </p>
               )}
               <p className="spell-future-note">

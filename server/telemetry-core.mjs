@@ -13,13 +13,32 @@
  *   - Never stores raw IP addresses or password hashes.
  * ============================================================================ */
 
-const MAX_BEACON_BYTES = 32_768;
+const MAX_BEACON_BYTES = 65_536;
 const MAX_OPS_BODY_BYTES = 8_192;
 const MAX_EVENTS_PER_BEACON = 30;
 const MAX_EVENT_PAYLOAD_BYTES = 2_048;
-const MAX_SAVE_CODE_BYTES = 8_192;
+const MAX_SAVE_CODE_BYTES = 48_000;
+const SNAPSHOT_MIN_GAP_MS = 6 * 60 * 60 * 1000; // Cold history snapshots: at most once every 6 hours (except pre_import / anomaly)
+const DEFAULT_DAILY_ROW_LIMIT = 45_000;          // Hard stop at 45% of D1 Free Tier (100k/day) to protect cf-server-monitor
+const QUOTA_SYNC_INTERVAL_MS = 60_000;
 const OPS_COOKIE_NAME = 'gi_ops_session';
 const OPS_SESSION_TTL_SEC = 12 * 60 * 60;
+
+const KEPT_ADVENTURE_ACTIONS = new Set(['intro/register', 'trials/resolve', 'genie/wish']);
+const KEPT_BOOK_ACTIONS = new Set(['vaults/claim', 'harvest_batch']);
+const URGENT_SNAPSHOT_REASONS = new Set(['pre_import', 'anomaly']);
+
+const MAX_BATCH_COUNT = 100_000;
+const MAX_BATCH_COINS = 100_000_000;
+const OTHER_PACKS_KEY = '_other';                // Pack kinds that do not fit into one payload are summed here
+const OTHER_PACKS_RESERVE = 128;
+
+// Packs or harvests behind one event row: batch rows carry a count, older single-event rows do not.
+// json_extract throws on invalid JSON and SUM throws on integer overflow, so one bad row must not
+// reach either of them and take the ops console or the nightly rollup down.
+const ROW_COUNT_SQL = `CASE WHEN json_valid(payload_json)
+          THEN MAX(0, MIN(${MAX_BATCH_COUNT}, COALESCE(CAST(json_extract(payload_json, '$.count') AS INTEGER), 1)))
+          ELSE 1 END`;
 
 const VALID_EDITIONS = new Set(['v1', 'v2']);
 const VALID_SAVE_FORMATS = new Set(['gi2', 'gi1']);
@@ -27,7 +46,7 @@ const VALID_STORAGE_HEALTH = new Set(['ok', 'ls_only', 'volatile', 'tampered', '
 const VALID_EVENT_TYPES = new Set(['session', 'pack', 'book', 'adventure', 'save', 'storage', 'error', 'page']);
 const VALID_SNAPSHOT_REASONS = new Set(['initial', 'milestone', 'periodic', 'pre_import', 'anomaly']);
 const SAFE_ID_RE = /^[A-Za-z0-9._:-]{3,96}$/;
-const SAVE_CODE_RE = /^(?:GI2|GI1)-[A-Za-z0-9+/=-]{10,8192}$/;
+const SAVE_CODE_RE = /^(?:GI2|GI1)-[A-Za-z0-9+/=-]{10,48000}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/i;
 
 const textEncoder = new TextEncoder();
@@ -403,14 +422,120 @@ function sanitizeSave(raw) {
   };
 }
 
-function sanitizeEvents(rawEvents, serverTs) {
-  if (!Array.isArray(rawEvents)) return [];
+const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+function createPackAgg(ts) {
+  // byPack is a Map because pack ids come from a public endpoint ("__proto__" is just another id here).
+  return { ts, count: 0, freeCount: 0, coinsSpent: 0, altHits: 0, stereoHits: 0, byPack: new Map() };
+}
+
+function addPackKind(byPack, packId, raw) {
+  const entry = byPack.get(packId) || { total: 0, free: 0, coins: 0, altHits: 0, stereoHits: 0 };
+  for (const key of Object.keys(entry)) {
+    const max = key === 'coins' ? MAX_BATCH_COINS : MAX_BATCH_COUNT;
+    entry[key] = Math.min(max, entry[key] + clampInt(raw?.[key], 0, max, 0));
+  }
+  byPack.set(packId, entry);
+}
+
+function addPackBatch(agg, batch) {
+  for (const key of ['count', 'freeCount', 'coinsSpent', 'altHits', 'stereoHits']) {
+    const max = key === 'coinsSpent' ? MAX_BATCH_COINS : MAX_BATCH_COUNT;
+    agg[key] = Math.min(max, agg[key] + clampInt(batch[key], 0, max, 0));
+  }
+  if (!isRecord(batch.byPack)) return;
+  for (const [packId, raw] of Object.entries(batch.byPack)) {
+    if (isRecord(raw)) addPackKind(agg.byPack, packId.slice(0, 32) || 'unknown', raw);
+  }
+}
+
+/** Serializes within the payload limit: totals are always exact, only rare pack kinds lose their own entry. */
+function serializePackAgg({ ts, byPack, ...totals }) {
+  const withoutZeros = (entry) => Object.fromEntries(Object.entries(entry).filter(([, n]) => n > 0));
+  const kept = [];
+  const other = new Map();
+  let size = JSON.stringify({ ...totals, byPack: {} }).length + OTHER_PACKS_RESERVE;
+  for (const [packId, entry] of [...byPack].sort((a, b) => b[1].total - a[1].total)) {
+    const compact = withoutZeros(entry);
+    const entrySize = JSON.stringify({ [packId]: compact }).length;
+    if (packId !== OTHER_PACKS_KEY && size + entrySize <= MAX_EVENT_PAYLOAD_BYTES) {
+      size += entrySize;
+      kept.push([packId, compact]);
+    } else {
+      addPackKind(other, OTHER_PACKS_KEY, entry);
+    }
+  }
+  for (const [packId, entry] of other) kept.push([packId, withoutZeros(entry)]);
+  return JSON.stringify({ ...totals, byPack: Object.fromEntries(kept) });
+}
+
+function sanitizeAndCompactEvents(rawEvents, serverTs) {
+  if (!Array.isArray(rawEvents)) return { events: [], hadSessionStart: false };
   const out = [];
+  let hadSessionStart = false;
+  let packAgg = null;
+  let harvestAgg = null;
+
+  const normalizeTs = (rawTs) => {
+    const num = Number(rawTs);
+    return Number.isFinite(num) && Math.abs(num - serverTs) < 365 * 86400 * 1000
+      ? Math.floor(num)
+      : serverTs;
+  };
+
   for (const item of rawEvents.slice(0, MAX_EVENTS_PER_BEACON)) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const type = typeof item.type === 'string' && VALID_EVENT_TYPES.has(item.type) ? item.type : null;
     const action = cleanStr(item.action, 80);
     if (!type || !action) continue;
+
+    // Session start updates players.session_count without spending an event row
+    if (type === 'session') {
+      if (action === 'session_start') hadSessionStart = true;
+      continue;
+    }
+    // Page views are already tracked by Umami — drop from D1 to preserve free write quota
+    if (type === 'page') continue;
+    // Keep only high-value milestones for adventure & book events
+    if (type === 'adventure' && !KEPT_ADVENTURE_ACTIONS.has(action)) continue;
+    if (type === 'book' && !KEPT_BOOK_ACTIONS.has(action)) continue;
+
+    const clientTs = normalizeTs(item.ts);
+    const data = item.data && typeof item.data === 'object' && !Array.isArray(item.data) ? item.data : null;
+
+    // Fold every pack event of this beacon (batches, and single opens from older cached tabs) into 1 row
+    if (type === 'pack') {
+      const isBatch = action === 'pack_batch';
+      if (isBatch && !clampInt(data?.count, 0, MAX_BATCH_COUNT, 0)) continue;
+      if (!packAgg) packAgg = createPackAgg(clientTs);
+      if (isBatch) {
+        addPackBatch(packAgg, data);
+      } else {
+        const packId = String(data?.packId || action.replace(/^packs\/|\/open$/g, '') || 'unknown').slice(0, 32);
+        const free = data?.freeUsed ? 1 : 0;
+        const coins = clampInt(data?.cost, 0, 100_000, 0);
+        const altHits = clampInt(data?.altCount, 0, 50, 0);
+        const stereoHits = clampInt(data?.stereoCount, 0, 50, 0);
+        addPackBatch(packAgg, { count: 1, freeCount: free, coinsSpent: coins, altHits, stereoHits });
+        addPackKind(packAgg.byPack, packId, { total: 1, free, coins, altHits, stereoHits });
+      }
+      continue;
+    }
+
+    // Same for harvests
+    if (type === 'book') {
+      const isBatch = action === 'harvest_batch';
+      const count = isBatch ? clampInt(data?.count, 0, MAX_BATCH_COUNT, 0) : 1;
+      if (!count) continue;
+      const total = clampInt(isBatch ? data.totalCoins : data?.harvestTotal, 0, MAX_BATCH_COINS, 0);
+      const largest = isBatch ? clampInt(data.maxHarvest, 0, MAX_BATCH_COINS, 0) : total;
+      if (!harvestAgg) harvestAgg = { count: 0, totalCoins: 0, maxHarvest: 0, ts: clientTs };
+      harvestAgg.count = Math.min(MAX_BATCH_COUNT, harvestAgg.count + count);
+      harvestAgg.totalCoins = Math.min(MAX_BATCH_COINS, harvestAgg.totalCoins + total);
+      harvestAgg.maxHarvest = Math.max(harvestAgg.maxHarvest, largest);
+      continue;
+    }
+
     let payloadJson = null;
     if (item.data !== undefined && item.data !== null) {
       try {
@@ -422,20 +547,58 @@ function sanitizeEvents(rawEvents, serverTs) {
         payloadJson = null;
       }
     }
-    const rawTs = Number(item.ts);
-    const clientTs =
-      Number.isFinite(rawTs) && Math.abs(rawTs - serverTs) < 365 * 86400 * 1000
-        ? Math.floor(rawTs)
-        : serverTs;
     out.push({ type, action, payloadJson, clientTs });
   }
-  return out;
+
+  if (packAgg) {
+    out.push({ type: 'pack', action: 'pack_batch', payloadJson: serializePackAgg(packAgg), clientTs: packAgg.ts });
+  }
+  if (harvestAgg) {
+    const { ts, ...payload } = harvestAgg;
+    out.push({ type: 'book', action: 'harvest_batch', payloadJson: JSON.stringify(payload), clientTs: ts });
+  }
+
+  return { events: out, hadSessionStart };
 }
 
-async function handleBeacon(request, db, config, nowMs) {
+/** Per-isolate view of today's write count. `daily_quota` holds the real one, shared by all isolates. */
+export function createQuotaState() {
+  return { dayUtc: '', rows: 0, lastSyncAt: 0, tableMissing: false };
+}
+
+async function readDailyRows(db, quotaState, dayUtc, nowMs) {
+  if (quotaState.dayUtc !== dayUtc) Object.assign(quotaState, createQuotaState(), { dayUtc });
+  if (quotaState.lastSyncAt === 0 || nowMs - quotaState.lastSyncAt >= QUOTA_SYNC_INTERVAL_MS) {
+    quotaState.lastSyncAt = nowMs;
+    try {
+      const row = await db.prepare('SELECT est_rows_written FROM daily_quota WHERE day_utc = ?').bind(dayUtc).first();
+      quotaState.rows = Number(row?.est_rows_written || 0);
+      quotaState.tableMissing = false;
+    } catch (error) {
+      // Without the 0003 migration, keep backing saves up and count in memory only. Writing to the
+      // missing table would roll the whole beacon back.
+      if (/no such table/i.test(String(error?.message))) {
+        quotaState.tableMissing = true;
+        console.error(JSON.stringify({ level: 'error', event: 'telemetry_quota_table_missing' }));
+      }
+    }
+  }
+  return quotaState.rows;
+}
+
+async function handleBeacon(request, db, config, nowMs, quotaState) {
   if (!isBeaconOriginAllowed(request, config.allowedOrigins)) {
     return jsonResponse({ ok: false, error: 'ORIGIN_DENIED' }, 403);
   }
+  const dayUtc = utcDayString(nowMs);
+  const rowsToday = await readDailyRows(db, quotaState, dayUtc, nowMs);
+  if (rowsToday >= config.dailyRowLimit) {
+    // Hard circuit breaker: stop all telemetry writes until next UTC midnight so cf-server-monitor never breaks.
+    return emptyResponse(204);
+  }
+  const degradeThreshold = Math.floor(config.dailyRowLimit * 0.78);
+  const isDegraded = rowsToday >= degradeThreshold;
+
   const bodyRead = await readBoundedText(request, MAX_BEACON_BYTES);
   if (!bodyRead.ok) {
     return emptyResponse(bodyRead.error === 'PAYLOAD_TOO_LARGE' ? 413 : 400);
@@ -473,11 +636,24 @@ async function handleBeacon(request, db, config, nowMs) {
   const country = cleanStr(request.cf?.country || request.headers.get('CF-IPCountry'), 8);
   const summary = sanitizeSummary(body.summary);
   const save = sanitizeSave(body.save);
-  const events = sanitizeEvents(body.events, nowMs);
+  const compacted = sanitizeAndCompactEvents(body.events, nowMs);
+  const events = isDegraded
+    ? compacted.events.filter((e) => e.type === 'error' || e.type === 'storage')
+    : compacted.events;
+  const hadSessionStart = compacted.hadSessionStart;
 
-  const isSessionStart = events.some((e) => e.type === 'session' && e.action === 'session_start');
+  const isSessionStart = Boolean(body.sessionStart) || hadSessionStart;
   const errorCountInBatch = events.filter((e) => e.type === 'error').length;
   const lastErrorAt = errorCountInBatch > 0 ? nowMs : null;
+
+  // Zero-write short-circuit: ignore noisy pings from old cached tabs that have no save,
+  // no retained events, no storage anomaly, and no session start.
+  if (!save && events.length === 0 && !isSessionStart && storageHealth === 'ok') {
+    return emptyResponse(204);
+  }
+  if (isDegraded && !save && events.length === 0 && storageHealth === 'ok') {
+    return emptyResponse(204);
+  }
 
   const statements = [];
 
@@ -603,6 +779,8 @@ async function handleBeacon(request, db, config, nowMs) {
     );
 
     if (save.snapshotReason) {
+      const isUrgentSnap = URGENT_SNAPSHOT_REASONS.has(save.snapshotReason);
+      const minGapCutoff = isUrgentSnap ? 0 : nowMs - SNAPSHOT_MIN_GAP_MS;
       statements.push(
         db.prepare(`
           INSERT INTO cloud_save_snapshots (
@@ -612,17 +790,18 @@ async function handleBeacon(request, db, config, nowMs) {
           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
           WHERE NOT EXISTS (
             SELECT 1 FROM (
-              SELECT payload_sha256 FROM cloud_save_snapshots
+              SELECT payload_sha256, created_at FROM cloud_save_snapshots
               WHERE player_key = ?
               ORDER BY id DESC
               LIMIT 1
             ) latest
             WHERE latest.payload_sha256 = ?
+               OR (? > 0 AND latest.created_at > ?)
           )
         `).bind(
           playerKey, save.revision, save.snapshotReason, save.format, save.code,
           saveHash, summary?.uniqueCards ?? 0, summary?.coins ?? 0, summary?.paidPacksCount ?? 0, nowMs,
-          playerKey, saveHash,
+          playerKey, saveHash, minGapCutoff, minGapCutoff,
         ),
       );
     }
@@ -642,7 +821,23 @@ async function handleBeacon(request, db, config, nowMs) {
     );
   }
 
+  // Counted in the same transaction as the writes themselves. Isolates often live for only a few
+  // beacons, so a count held back in memory would mostly be lost; this costs one row per beacon.
+  const estWritten = 4 + (save ? 1 : 0) + (save?.snapshotReason ? 2 : 0) + events.length * 2;
+  if (!quotaState.tableMissing) {
+    statements.push(
+      db.prepare(`
+        INSERT INTO daily_quota (day_utc, est_rows_written, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(day_utc) DO UPDATE SET
+          est_rows_written = daily_quota.est_rows_written + excluded.est_rows_written,
+          updated_at       = excluded.updated_at
+      `).bind(dayUtc, estWritten, nowMs),
+    );
+  }
+
   await db.batch(statements);
+  quotaState.rows += estWritten;
   return emptyResponse(204);
 }
 
@@ -679,8 +874,8 @@ async function rollupDayEdition(db, dayStr, edition, nowMs) {
       SELECT
         COUNT(DISTINCT player_key) AS event_dau,
         COUNT(DISTINCT session_id) AS sessions,
-        SUM(CASE WHEN event_type = 'pack' THEN 1 ELSE 0 END) AS packs_opened,
-        SUM(CASE WHEN event_type = 'book' AND action_name = 'vaults/claim' THEN 1 ELSE 0 END) AS harvests,
+        SUM(CASE WHEN event_type = 'pack' THEN ${ROW_COUNT_SQL} ELSE 0 END) AS packs_opened,
+        SUM(CASE WHEN event_type = 'book' AND action_name IN ('vaults/claim', 'harvest_batch') THEN ${ROW_COUNT_SQL} ELSE 0 END) AS harvests,
         SUM(CASE WHEN event_type = 'error' THEN 1 ELSE 0 END) AS error_events,
         COUNT(DISTINCT CASE WHEN event_type = 'error' THEN player_key END) AS error_users
       FROM telemetry_events
@@ -697,15 +892,23 @@ async function rollupDayEdition(db, dayStr, edition, nowMs) {
 
   let freePacks = 0;
   let coinsSpent = 0;
-  const packMix = {};
+  const packMix = Object.create(null);
   for (const row of packRows?.results || []) {
     let parsed = null;
     try { parsed = row.payload_json ? JSON.parse(row.payload_json) : null; } catch { parsed = null; }
-    const packId = String(parsed?.packId || row.action_name || 'unknown');
-    packMix[packId] = (packMix[packId] || 0) + 1;
-    if (parsed?.freeUsed) freePacks += 1;
-    const cost = Number(parsed?.cost);
-    if (Number.isFinite(cost) && cost > 0) coinsSpent += Math.floor(cost);
+    if (row.action_name === 'pack_batch' && isRecord(parsed?.byPack)) {
+      freePacks += clampInt(parsed.freeCount, 0, 100_000, 0);
+      coinsSpent += clampInt(parsed.coinsSpent, 0, 100_000_000, 0);
+      for (const [pid, b] of Object.entries(parsed.byPack)) {
+        packMix[pid] = (packMix[pid] || 0) + clampInt(b?.total, 0, 100_000, 0);
+      }
+    } else {
+      const packId = String(parsed?.packId || row.action_name || 'unknown');
+      packMix[packId] = (packMix[packId] || 0) + 1;
+      if (parsed?.freeUsed) freePacks += 1;
+      const cost = Number(parsed?.cost);
+      if (Number.isFinite(cost) && cost > 0) coinsSpent += Math.floor(cost);
+    }
   }
 
   const dau = Math.max(Number(playerStats?.active_p || 0), Number(eventStats?.event_dau || 0));
@@ -745,8 +948,8 @@ async function rollupDayEdition(db, dayStr, edition, nowMs) {
 
 export async function runTelemetryMaintenance(db, {
   nowMs = Date.now(),
-  eventTtlDays = 30,
-  maxSnapshotsPerPlayer = 10,
+  eventTtlDays = 14,
+  maxSnapshotsPerPlayer = 3,
 } = {}) {
   const today = utcDayString(nowMs);
   const yesterday = utcDayString(nowMs - 86_400_000);
@@ -760,7 +963,7 @@ export async function runTelemetryMaintenance(db, {
   const cutoffMs = nowMs - clampInt(eventTtlDays, 1, 365, 30) * 86_400_000;
   const prunedEvents = await db.prepare('DELETE FROM telemetry_events WHERE server_ts < ?').bind(cutoffMs).run();
 
-  const keepN = clampInt(maxSnapshotsPerPlayer, 1, 50, 10);
+  const keepN = clampInt(maxSnapshotsPerPlayer, 1, 50, 3);
   const prunedSnapshots = await db.prepare(`
     DELETE FROM cloud_save_snapshots
     WHERE id IN (
@@ -771,6 +974,9 @@ export async function runTelemetryMaintenance(db, {
       WHERE ranked.rn > ?
     )
   `).bind(keepN).run();
+
+  const quotaCutoffDay = utcDayString(nowMs - 60 * 86_400_000);
+  await db.prepare('DELETE FROM daily_quota WHERE day_utc < ?').bind(quotaCutoffDay).run().catch(() => {});
 
   return {
     ok: true,
@@ -783,7 +989,7 @@ export async function runTelemetryMaintenance(db, {
 
 /* ---------- Ops Analytics & Debug Read Handlers ---------- */
 
-async function handleOpsOverview(url, db, nowMs) {
+async function handleOpsOverview(url, db, nowMs, config) {
   const days = clampInt(url.searchParams.get('days'), 1, 90, 14);
   const editionParam = url.searchParams.get('edition') || 'all';
   const edition = VALID_EDITIONS.has(editionParam) ? editionParam : 'all';
@@ -792,6 +998,7 @@ async function handleOpsOverview(url, db, nowMs) {
 
   const dayAgo = nowMs - 86_400_000;
   const weekAgo = nowMs - 7 * 86_400_000;
+  const todayUtc = utcDayString(nowMs);
   const startDayStr = utcDayString(nowMs - (days - 1) * 86_400_000);
   const startMs = Date.parse(`${startDayStr}T00:00:00.000Z`);
 
@@ -808,6 +1015,7 @@ async function handleOpsOverview(url, db, nowMs) {
     health,
     langs,
     countries,
+    quotaRow,
   ] = await Promise.all([
     db.prepare(`
       SELECT
@@ -831,8 +1039,8 @@ async function handleOpsOverview(url, db, nowMs) {
 
     db.prepare(`
       SELECT
-        SUM(CASE WHEN event_type = 'pack' THEN 1 ELSE 0 END) AS packs_24h,
-        SUM(CASE WHEN event_type = 'book' AND action_name = 'vaults/claim' THEN 1 ELSE 0 END) AS harvests_24h,
+        SUM(CASE WHEN event_type = 'pack' THEN ${ROW_COUNT_SQL} ELSE 0 END) AS packs_24h,
+        SUM(CASE WHEN event_type = 'book' AND action_name IN ('vaults/claim', 'harvest_batch') THEN ${ROW_COUNT_SQL} ELSE 0 END) AS harvests_24h,
         SUM(CASE WHEN event_type = 'error' THEN 1 ELSE 0 END) AS errors_24h,
         COUNT(DISTINCT session_id) AS sessions_24h
       FROM telemetry_events
@@ -852,8 +1060,8 @@ async function handleOpsOverview(url, db, nowMs) {
         strftime('%Y-%m-%d', server_ts / 1000, 'unixepoch') AS day_utc,
         COUNT(DISTINCT player_key) AS dau,
         COUNT(DISTINCT session_id) AS sessions,
-        SUM(CASE WHEN event_type = 'pack' THEN 1 ELSE 0 END) AS packs_opened,
-        SUM(CASE WHEN event_type = 'book' AND action_name = 'vaults/claim' THEN 1 ELSE 0 END) AS harvest_count,
+        SUM(CASE WHEN event_type = 'pack' THEN ${ROW_COUNT_SQL} ELSE 0 END) AS packs_opened,
+        SUM(CASE WHEN event_type = 'book' AND action_name IN ('vaults/claim', 'harvest_batch') THEN ${ROW_COUNT_SQL} ELSE 0 END) AS harvest_count,
         SUM(CASE WHEN event_type = 'error' THEN 1 ELSE 0 END) AS error_events
       FROM telemetry_events
       WHERE server_ts >= ? ${editionSql}
@@ -876,6 +1084,7 @@ async function handleOpsOverview(url, db, nowMs) {
     db.prepare(`SELECT storage_health AS key, COUNT(*) AS count FROM players WHERE 1=1 ${editionSql} GROUP BY key ORDER BY count DESC`).bind(...edBind).all(),
     db.prepare(`SELECT lang AS key, COUNT(*) AS count FROM players WHERE 1=1 ${editionSql} GROUP BY key ORDER BY count DESC`).bind(...edBind).all(),
     db.prepare(`SELECT COALESCE(country, '??') AS key, COUNT(*) AS count FROM players WHERE 1=1 ${editionSql} GROUP BY key ORDER BY count DESC LIMIT 12`).bind(...edBind).all(),
+    db.prepare('SELECT est_rows_written FROM daily_quota WHERE day_utc = ?').bind(todayUtc).first().catch(() => null),
   ]);
 
   // Merge pre-aggregated daily_metrics with live queries so charts always include today & fresh data
@@ -920,10 +1129,23 @@ async function handleOpsOverview(url, db, nowMs) {
     entry.dau = Math.max(entry.dau, entry.newPlayers);
   }
 
+  const estToday = Number(quotaRow?.est_rows_written || 0);
+  const quotaMode = estToday >= config.dailyRowLimit
+    ? 'halted'
+    : estToday >= Math.floor(config.dailyRowLimit * 0.78)
+      ? 'degraded'
+      : 'normal';
+
   return jsonResponse({
     generatedAt: nowMs,
     days,
     edition,
+    quota: {
+      dayUtc: todayUtc,
+      estRowsWritten: estToday,
+      dailyRowLimit: config.dailyRowLimit,
+      mode: quotaMode,
+    },
     kpis: {
       totalPlayers: Number(kpis?.total_players || 0),
       active24h: Number(kpis?.active_24h || 0),
@@ -1090,6 +1312,24 @@ async function handleOpsFunnel(url, db, nowMs) {
   for (const row of packEvents?.results || []) {
     let parsed = null;
     try { parsed = row.payload_json ? JSON.parse(row.payload_json) : null; } catch { parsed = null; }
+    if (row.action_name === 'pack_batch' && isRecord(parsed?.byPack)) {
+      for (const [packId, b] of Object.entries(parsed.byPack)) {
+        const cur = packStatsMap.get(packId) || { packId, total: 0, free: 0, coins: 0, altHits: 0, stereoHits: 0 };
+        const t = clampInt(b?.total, 0, 100_000, 0);
+        const f = clampInt(b?.free, 0, 100_000, 0);
+        const c = clampInt(b?.coins, 0, 100_000_000, 0);
+        cur.total += t;
+        cur.free += f;
+        cur.coins += c;
+        cur.altHits += clampInt(b?.altHits, 0, 100_000, 0);
+        cur.stereoHits += clampInt(b?.stereoHits, 0, 100_000, 0);
+        totalPacks += t;
+        freePacks += f;
+        totalCoinsSpent += c;
+        packStatsMap.set(packId, cur);
+      }
+      continue;
+    }
     const packId = String(parsed?.packId || row.action_name.replace(/^packs\/|\/open$/g, '') || 'unknown');
     const cur = packStatsMap.get(packId) || { packId, total: 0, free: 0, coins: 0, altHits: 0, stereoHits: 0 };
     cur.total += 1;
@@ -1444,8 +1684,10 @@ export function createTelemetryHandler({
   cfAccessAud = '',
   cfAccessTeamDomain = '',
   allowedOrigins = '',
-  eventTtlDays = 30,
-  maxSnapshotsPerPlayer = 10,
+  eventTtlDays = 14,
+  maxSnapshotsPerPlayer = 3,
+  dailyRowLimit = DEFAULT_DAILY_ROW_LIMIT,
+  quotaState = null,
   now = () => Date.now(),
   fetchImpl = fetch,
 } = {}) {
@@ -1460,10 +1702,12 @@ export function createTelemetryHandler({
     cfAccessAud: String(cfAccessAud || '').trim(),
     cfAccessTeamDomain: String(cfAccessTeamDomain || '').trim(),
     allowedOrigins: allowedOriginSet,
-    eventTtlDays: clampInt(eventTtlDays, 1, 365, 30),
-    maxSnapshotsPerPlayer: clampInt(maxSnapshotsPerPlayer, 3, 50, 10),
+    eventTtlDays: clampInt(eventTtlDays, 1, 365, 14),
+    maxSnapshotsPerPlayer: clampInt(maxSnapshotsPerPlayer, 1, 50, 3),
+    dailyRowLimit: clampInt(dailyRowLimit, 100, 5_000_000, DEFAULT_DAILY_ROW_LIMIT),
     fetchImpl,
   };
+  const sharedQuota = quotaState || createQuotaState();
 
   return async function handleRequest(request) {
     const url = new URL(request.url);
@@ -1480,7 +1724,7 @@ export function createTelemetryHandler({
       if (method === 'OPTIONS') return emptyResponse(204);
       if (method !== 'POST') return jsonResponse({ error: 'METHOD_NOT_ALLOWED' }, 405);
       if (!db) return emptyResponse(503);
-      return handleBeacon(request, db, config, nowMs);
+      return handleBeacon(request, db, config, nowMs, sharedQuota);
     }
 
     if (pathname.startsWith('/api/ops/')) {
@@ -1536,7 +1780,7 @@ export function createTelemetryHandler({
       }
 
       if (pathname === '/api/ops/overview' && method === 'GET') {
-        return handleOpsOverview(url, db, nowMs);
+        return handleOpsOverview(url, db, nowMs, config);
       }
       if (pathname === '/api/ops/analytics/funnel' && method === 'GET') {
         return handleOpsFunnel(url, db, nowMs);

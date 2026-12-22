@@ -188,9 +188,11 @@ export function convertRetiredVouchers(freePacks) {
 }
 
 export function addPackVouchers(freePacks, id, qty) {
-  if (id === STEREO_ART_PACK_ID) return;
+  if (id === STEREO_ART_PACK_ID) return 0;
   const existing = count(freePacks[id]);
-  freePacks[id] = Math.min(Math.max(existing, MAX_FREE_PACKS), existing + count(qty));
+  const next = Math.min(Math.max(existing, MAX_FREE_PACKS), existing + count(qty));
+  freePacks[id] = next;
+  return Math.max(0, next - existing);
 }
 
 export const PACK_LADDER_IDS = Object.freeze(PACK_LADDER.map((pack) => pack.id));
@@ -556,7 +558,7 @@ export function refreshPackUnlocks(bookState, facts = {}) {
     }
     if (!progressFor(pack, nf).unlocked) continue;
     unlocked.push(pack.id);
-    if (pack.gift) freePacks[pack.id] = count(freePacks[pack.id]) + 1;
+    if (pack.gift) addPackVouchers(freePacks, pack.id, 1);
     if (!pending.includes(pack.id)) pending.push(pack.id);
     newly.push(pack.id);
   }

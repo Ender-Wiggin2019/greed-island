@@ -6,6 +6,7 @@ import {
   WIDGET_MANIFESTS,
   creditTaxGauntlet,
   evaluateActiveBuffs,
+  ticketDiscount,
   evaluateSleepClockStatus,
   evaluateWidgetViews,
   interactWithWidget,
@@ -1199,4 +1200,75 @@ test("102 advances the last recorded 017 finish without charging for a lost copy
   state.deck = ["102"];
   assert.throws(() => interactWithWidget(state, { cardId: "102", action: "primary" },
     { ...ctx, collection: { "102|normal": 1 } }), { code: "NEED_3_VOUCHERS" });
+});
+
+test("Transport Ticket uses the actual position multiplier, including 081 → 074, with no discount from overflow", () => {
+  const check = (deck: string[], expected: number, basePages = 8) => {
+    const buffs = evaluateActiveBuffs({ deck }, { basePages });
+    assert.equal(buffs.shopDiscountPct, expected);
+    const slot = buffs.pipeline.byCardId.get("266")!;
+    assert.equal(ticketDiscount(slot)?.pct ?? 0, expected);
+    const badge = buffs.badges.find(b => b.cardId === "266");
+    if (expected) assert.ok(badge?.detail.includes(expected + "%"));
+    else assert.equal(badge, undefined);
+  };
+  check(["266"], 6);
+  check(["074", "266"], 6);
+  check(["022", "074", "266"], 7);
+  check(["022", "074", "049", "266"], 6);
+  check(["081", "022", "074", "266"], 8);
+  check(["013", "022", "074", "266"], 0, 3);
+  const fullArt = evaluateActiveBuffs({ deck: ["266"] }, { altCardIds: new Set(["266"]) });
+  assert.equal(fullArt.shopDiscountPct, Math.round(6 * fullArt.pipeline.slots[0].effectiveMult));
+  assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "027"] }).shopDiscountPct, 6);
+  assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "266"], activeTempBuffs: [
+    { kind: "half_price_pack", id: "strong", value: 50, cardId: "098", chargesLeft: 1, label: "5 折", detail: "下 1 包 5 折", accent: "sun" },
+  ] }).shopDiscountPct, 50);
+});
+
+test("016 counts a maxed right neighbor, and 081 uses permanent regular records without double-counting", () => {
+  const ctx = { now: 1_800_000_000_000, basePages: 6 };
+  const king = evaluateActiveBuffs({ deck: ["016", "022"], cardExp: { "022": 18 } }, ctx);
+  assert.equal(king.growthExpMult, 1.45);
+  const reversed = evaluateActiveBuffs({ deck: ["022", "016"], cardExp: { "022": 18 } }, ctx);
+  assert.equal(reversed.growthExpMult, 1.25);
+  const ids = CARD_CATALOG.filter(c => c.type !== "gm").slice(0, 20).map(c => c.id);
+  const book = { deck: ["081"], catalogUnlocked: ids };
+  assert.equal(evaluateActiveBuffs(book, { ...ctx, ownedCardIds: ids.slice(0, 4) }).treasuryCoinMult, 1.06);
+  assert.equal(evaluateActiveBuffs({ ...book, catalogUnlocked: [...ids.slice(0, 19), "-001"] }, ctx).treasuryCoinMult, 1);
+});
+
+test("a global gold penalty cannot be bypassed by moving the mermaid after the cat", () => {
+  const cat = "unnumbered-non-beckoning-cat";
+  for (const deck of [[cat, "049"], ["049", cat]]) {
+    assert.equal(evaluateActiveBuffs({ deck }).treasuryCoinMult, 1.02);
+  }
+});
+
+test("identical redemptions keep both charges of the voucher or powder", () => {
+  for (const [cardId, key, amount] of [["027", "stamps", 32], ["098", "silver", 200], ["054", "powder", 32]] as const) {
+    const state: WidgetEngineBookState = { deck: [cardId], widgets: { [cardId]: { cardId, custom: { [key]: amount } } } };
+    for (let i = 0; i < 2; i++) {
+      interactWithWidget(state, { cardId, action: "primary" }, { now: 2_000_000 + i, basePages: 6, random: () => 0.99 });
+    }
+    assert.equal(state.activeTempBuffs?.length, 1);
+    assert.equal(state.activeTempBuffs?.[0]?.chargesLeft, 2);
+    assert.equal(state.widgets?.[cardId]?.custom?.[key], 0);
+  }
+});
+
+test("scaled storage, journey threshold and pond speed match the active formation", () => {
+  const ctx = { now: 2_000_000, basePages: 10 };
+  assert.equal(evaluateActiveBuffs({ deck: ["048", "099"] }, ctx).storageCapBonus, 3);
+  assert.equal(evaluateActiveBuffs({ deck: ["048", "101"] }, ctx).eventGaugeThresholdMult, 0.74);
+  assert.equal(evaluateActiveBuffs({ deck: ["048", "7018"] }, ctx).kitonCount, 1.3);
+});
+
+test("022 shows its resolved bank capacity without leaking another deck's storage bonus", () => {
+  for (const [deck, cap] of [[["022", "099"], 5], [["022"], 3]] as const) {
+    const view = evaluateWidgetViews({ deck: [...deck] }, { now: 2_000_000, basePages: 6 }).find(v => v.cardId === "022");
+    assert.equal(view?.maxCharges, cap);
+    assert.equal(view?.manifest.effectLine, `四次元口袋定时攒金币，当前最多存 ${cap} 份`);
+    assert.match(WIDGET_MANIFESTS["022"].effectLine, /基础容量 3 份/);
+  }
 });

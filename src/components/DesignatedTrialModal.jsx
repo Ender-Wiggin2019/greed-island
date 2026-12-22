@@ -1,3 +1,4 @@
+import { CardKeywords } from "./CardKeywords";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Compass, RotateCcw, Sparkles, X } from "lucide-react";
 import CardFace from "./CardFace";
@@ -399,7 +400,7 @@ export default function DesignatedTrialModal({
                   {primaryAffix && (
                     <p className="dt-card-effect">
                       <b>{t("Book! 效果")}：</b>
-                      <span>{tx(primaryAffix.effectLine)}</span>
+                      <span><CardKeywords text={tx(primaryAffix.effectLine)} /></span>
                     </p>
                   )}
                   {nextLockedStage && (

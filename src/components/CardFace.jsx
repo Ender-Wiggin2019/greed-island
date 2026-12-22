@@ -1,3 +1,4 @@
+import { CardKeywords } from "./CardKeywords";
 import React, { useCallback, useLayoutEffect, useRef } from "react";
 import { Diamond, Lock } from "lucide-react";
 import { useI18n } from "../i18n/react.jsx";
@@ -279,7 +280,7 @@ export default React.memo(function CardFace({
                       </i>
                     )}
                   </div>
-                  <p className="gi-effect-desc">{card.description}</p>
+                  <p className="gi-effect-desc"><CardKeywords text={card.description} flavorCardId={card.id} /></p>
                 </div>
               </div>
             </div>

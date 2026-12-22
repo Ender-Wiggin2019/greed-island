@@ -14,6 +14,7 @@ import {
 } from "./journey-story-events.ts";
 import { CARD_CATALOG, CARD_CATALOG_BY_ID } from "./cards-catalog.ts";
 import { MAIN_STORY_EVENTS, createEmptyEventGauge } from "./event-engine.ts";
+import { SUB_AFFIX_IDS } from "./sub-affixes.ts";
 import { createEmptyIslandMapState } from "./island-map.ts";
 import { applyAdventureAction, buildAdventureView, emptyBookState, prepareBookState } from "../adventure-actions.js";
 
@@ -726,4 +727,59 @@ test("antokiba_trade_invite gates Exchange Shop behind a mid-game one-time event
     ctx: midCtx,
   });
   assert.notEqual(retryForced.id, "antokiba_trade_invite", "consumed trade shop event must never return");
+});
+
+test("chapter choices preview the saved reward, then grant it once together with the chosen bonus", () => {
+  const story = MAIN_STORY_EVENTS.find((s) => s.id === "story_03_spell_shop")!;
+  for (const choiceId of ["story_bonus_affix", "story_bonus_coins", "story_bonus_spell"]) {
+    const ctx = makeCtx();
+    const state = startJourneyStoryEvent(ctx.bookState, {
+      nature: "story", storyId: story.id, ctx,
+      storyCoreReward: { coinsDelta: 0, freePacks: { spell: 1 }, unlockedPackId: "spell", rewardText: story.rewardText },
+    });
+    const saved = JSON.stringify(state);
+    const view = buildJourneyEventView(JSON.parse(saved), ctx)!;
+    assert.equal(view.storyRewardText, story.rewardText);
+    assert.match(view.choices[0].label, /随机副词条/);
+    assert.match(view.choices[0].sublabel!, /升阶/);
+    assert.match(view.choices[1].label, /15 金币/);
+    assert.match(view.choices[2].label, /透视.*防壁/);
+    assert.equal(JSON.stringify(state), saved);
+    const { outcome } = resolveJourneyEventChoice(ctx.bookState, { choiceId, targetCardId: "022" }, ctx);
+    assert.ok(outcome.text.startsWith(story.rewardText));
+    assert.deepEqual(outcome.delta.freePacks, { spell: 1 });
+    assert.equal(outcome.delta.coins, choiceId === "story_bonus_coins" ? 15 : 0);
+    assert.deepEqual(outcome.delta.cards.map((c) => c.id), choiceId === "story_bonus_spell" ? ["1002", "1003"] : []);
+    assert.deepEqual(outcome.delta.affixChanges.map((a) => a.cardId), choiceId === "story_bonus_affix" ? ["022"] : []);
+    assert.throws(() => resolveJourneyEventChoice(ctx.bookState, { choiceId }, ctx), { code: "NO_EVENT" });
+  }
+});
+
+test("already-unlocked packs show actual compensation, and a fully maxed card cannot waste a bonus", () => {
+  const ctx = makeCtx();
+  ctx.bookState.v5Affixes!["022"] = { unlocked: SUB_AFFIX_IDS.map((id) => ({ id, rank: "SS" })), equipped: [] };
+  const rewardText = "「咒语包」已解锁 · 旅途赏金 +30 金币";
+  const state = startJourneyStoryEvent(ctx.bookState, {
+    nature: "story", storyId: "story_03_spell_shop", ctx,
+    storyCoreReward: { coinsDelta: 30, freePacks: {}, unlockedPackId: "spell", rewardText },
+  });
+  const view = buildJourneyEventView(state, ctx)!;
+  assert.equal(view.storyRewardText, rewardText);
+  assert.ok(!view.choices[0].targetCandidates!.some((c) => c.cardId === "022"));
+  assert.throws(() => resolveJourneyEventChoice(ctx.bookState, { choiceId: "story_bonus_affix", targetCardId: "022" }, ctx), { code: "INVALID_TARGET" });
+  const { outcome } = resolveJourneyEventChoice(ctx.bookState, { choiceId: "story_bonus_coins" }, ctx);
+  assert.equal(outcome.delta.coins, 45);
+  assert.deepEqual(outcome.delta.packs, []);
+  assert.doesNotMatch(outcome.text, /券|主线里程碑/);
+});
+
+test("encounters and special introductions do not acquire a chapter bonus prompt", () => {
+  for (const storyId of ["story_bisky_trial", "story_antokiba_rps"]) {
+    const ctx = makeCtx();
+    const state = startJourneyStoryEvent(ctx.bookState, {
+      nature: "story", storyId, ctx,
+      storyCoreReward: { coinsDelta: 0, freePacks: {}, rewardText: "地图解锁" },
+    });
+    assert.equal(buildJourneyEventView(state, ctx)!.storyRewardText, undefined);
+  }
 });

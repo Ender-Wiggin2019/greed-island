@@ -2,12 +2,15 @@
  * Only /api/t/* and /api/ops/* invoke this Worker (via run_worker_first);
  * static game assets continue to be served directly from Cloudflare Static Assets. */
 
-import { createTelemetryHandler, runTelemetryMaintenance } from './telemetry-core.mjs';
+import { createQuotaState, createTelemetryHandler, runTelemetryMaintenance } from './telemetry-core.mjs';
 
 function positiveInt(value, fallback) {
   const n = Number(value);
   return Number.isSafeInteger(n) && n > 0 ? n : fallback;
 }
+
+// Per-isolate cache of the daily write count (no user or request state)
+const isolateQuotaState = createQuotaState();
 
 export default {
   async fetch(request, env, ctx) {
@@ -19,8 +22,10 @@ export default {
         cfAccessAud: env?.CF_ACCESS_AUD ?? '',
         cfAccessTeamDomain: env?.CF_ACCESS_TEAM_DOMAIN ?? '',
         allowedOrigins: env?.TELEMETRY_ALLOWED_ORIGINS ?? '',
-        eventTtlDays: positiveInt(env?.TELEMETRY_EVENT_TTL_DAYS, 30),
-        maxSnapshotsPerPlayer: positiveInt(env?.TELEMETRY_MAX_SNAPSHOTS, 10),
+        eventTtlDays: positiveInt(env?.TELEMETRY_EVENT_TTL_DAYS, 14),
+        maxSnapshotsPerPlayer: positiveInt(env?.TELEMETRY_MAX_SNAPSHOTS, 3),
+        dailyRowLimit: positiveInt(env?.TELEMETRY_DAILY_ROW_LIMIT, 45_000),
+        quotaState: isolateQuotaState,
       });
       try {
         const response = await handle(request);
@@ -54,8 +59,8 @@ export default {
     if (!env?.TELEMETRY_DB) return;
     const task = runTelemetryMaintenance(env.TELEMETRY_DB, {
       nowMs: controller?.scheduledTime || Date.now(),
-      eventTtlDays: positiveInt(env?.TELEMETRY_EVENT_TTL_DAYS, 30),
-      maxSnapshotsPerPlayer: positiveInt(env?.TELEMETRY_MAX_SNAPSHOTS, 10),
+      eventTtlDays: positiveInt(env?.TELEMETRY_EVENT_TTL_DAYS, 14),
+      maxSnapshotsPerPlayer: positiveInt(env?.TELEMETRY_MAX_SNAPSHOTS, 3),
     }).then((result) => {
       console.log(JSON.stringify({ level: 'info', event: 'telemetry_maintenance_complete', ...result }));
     }).catch((error) => {

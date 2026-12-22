@@ -39,11 +39,6 @@ CREATE TABLE IF NOT EXISTS players (
 );
 
 CREATE INDEX IF NOT EXISTS idx_players_last_seen ON players(last_seen_at DESC);
-CREATE INDEX IF NOT EXISTS idx_players_pass_name ON players(pass_name);
-CREATE INDEX IF NOT EXISTS idx_players_edition_progress ON players(edition, unique_cards DESC, coins DESC);
-CREATE INDEX IF NOT EXISTS idx_players_tutorial ON players(edition, tutorial_step);
-CREATE INDEX IF NOT EXISTS idx_players_device ON players(device_id);
-CREATE INDEX IF NOT EXISTS idx_players_health ON players(storage_health, last_seen_at DESC);
 
 CREATE TABLE IF NOT EXISTS cloud_saves (
   player_key           TEXT PRIMARY KEY,
@@ -57,8 +52,6 @@ CREATE TABLE IF NOT EXISTS cloud_saves (
   recovery_secret_hash TEXT,
   updated_at           INTEGER NOT NULL
 );
-
-CREATE INDEX IF NOT EXISTS idx_cloud_saves_updated ON cloud_saves(updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS cloud_save_snapshots (
   id                   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,8 +83,6 @@ CREATE TABLE IF NOT EXISTS telemetry_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_player_time ON telemetry_events(player_key, server_ts DESC);
-CREATE INDEX IF NOT EXISTS idx_events_type_time ON telemetry_events(event_type, server_ts DESC);
-CREATE INDEX IF NOT EXISTS idx_events_cleanup ON telemetry_events(server_ts);
 
 CREATE TABLE IF NOT EXISTS daily_metrics (
   day_utc              TEXT NOT NULL,
@@ -109,4 +100,10 @@ CREATE TABLE IF NOT EXISTS daily_metrics (
   pack_mix_json        TEXT,
   updated_at           INTEGER NOT NULL,
   PRIMARY KEY (day_utc, edition)
+);
+
+CREATE TABLE IF NOT EXISTS daily_quota (
+  day_utc          TEXT PRIMARY KEY,
+  est_rows_written INTEGER NOT NULL DEFAULT 0,
+  updated_at       INTEGER NOT NULL
 );

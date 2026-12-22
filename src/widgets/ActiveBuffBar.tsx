@@ -72,7 +72,7 @@ export default function ActiveBuffBar({ buffs, onSelectBuff, compact = false, no
                   </span>
                   <span className="gi-buff-line-text">
                     <b>{card ? cardNameById(card.id, card.name) : tx(buff.label)}</b>
-                    <small><CoinText text={tx(buff.detail)} /></small>
+                    <small><CoinText keywords text={tx(buff.detail)} /></small>
                   </span>
                 </button>
               </li>

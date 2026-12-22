@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, ChevronRight, Info, X } from "lucide-reac
 import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
 import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-event-rewards.js";
 import { SubAffixCodex } from "./SubAffixUI";
 import { SUB_AFFIX_DEFS, describeSubAffix, upgradeSubAffixRank } from "../domain/sub-affixes.ts";
 import { acquireScrollLock } from "../utils/scroll-lock";
@@ -495,6 +496,9 @@ function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick, on
             <b className="evm-choice-label">
               <CoinText text={choice.label || ""} />
             </b>
+            {choice.sublabel && (
+              <span className="evm-choice-sub"><CoinText text={choice.sublabel} /></span>
+            )}
           </span>
 
           {(upfrontCosts.length > 0 || choice.recommended) && (
@@ -530,6 +534,7 @@ function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick, on
 
 /* Smooth in-modal Target Card Picker for affix grant / upgrade / EXP / alt-art choices. */
 function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfirm, onInspectAffix }) {
+  const { tx } = useI18n();
   const candidates = Array.isArray(choice?.targetCandidates) ? choice.targetCandidates : [];
   const chosen = candidates.find((c) => c.cardId === selectedId) || candidates[0] || null;
   const disclosed = choice?.disclosedAffix || null;
@@ -556,7 +561,7 @@ function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfi
           <span>返回重选</span>
         </button>
         <div className="evm-picker-titles">
-          <span className="evm-picker-eyebrow">{choice.targetPrompt || "选择目标卡牌"}</span>
+          <span className="evm-picker-eyebrow">{tx(choice.targetPrompt || "选择目标卡牌")}</span>
           <b className="evm-picker-choice">
             <AffixInlineText text={choice.label} onInspect={onInspectAffix} />
           </b>
@@ -572,7 +577,7 @@ function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfi
         </div>
       )}
 
-      <div className="evm-picker-grid" role="radiogroup" aria-label={choice.targetPrompt || "选择目标卡牌"}>
+      <div className="evm-picker-grid" role="radiogroup" aria-label={tx(choice.targetPrompt || "选择目标卡牌")}>
         {candidates.map((c) => {
           const isSelected = chosen?.cardId === c.cardId;
           return (
@@ -1209,8 +1214,16 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
               />
             ) : (
               <>
+                {view.storyRewardText && (
+                  <div className="evm-story-reward-preview">
+                    <b>{t("本章必得")}</b>
+                    <span><CoinText text={view.storyRewardText} /></span>
+                  </div>
+                )}
                 <div className="evm-decision-head">
-                  <span className="gi-eyebrow">{hasDisclosedChoices ? "择一铭刻" : t("做出你的抉择")}</span>
+                  <span className="gi-eyebrow">
+                    {view.storyRewardText ? t("额外奖励 · 三选一") : hasDisclosedChoices ? "择一铭刻" : t("做出你的抉择")}
+                  </span>
                 </div>
                 <ol className="evm-choices" ref={listRef} aria-label="你的选择">
                   {choices.map((c, i) => (

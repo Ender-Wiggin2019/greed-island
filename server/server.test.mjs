@@ -1808,3 +1808,23 @@ test('Antokiba accepts only one concurrent purchase from a quote and persists th
   assert.equal(copiesOf(client, userId, cardId, variant), 1);
   assert.equal(storedBook(client, userId).tradeShop.offers[0].sold, true);
 });
+
+test('offline Book! windows survive a server reload and are settled exactly once', async (t) => {
+  let now = 1_800_000_000_000;
+  const { client, userId } = await adventureClient(t, { clock: () => now });
+  for (const id of ['022', '047']) grantCard(client, userId, id);
+  await client.request('/api/auth/me');
+  const book = storedBook(client, userId);
+  writeBook(client, userId, { ...book, deck: ['047', '022'], widgets: { '022': { cardId: '022', accrualAt: now } }, tutorial: { step: 'done' } });
+  assert.equal((await post(client, 'book/offline', { phase: 'bad' })).response.status, 400);
+  const hidden = await post(client, 'book/offline', { phase: 'hidden' });
+  assert.equal(hidden.response.status, 200, JSON.stringify(hidden.body.error));
+  assert.equal(hidden.body.changed, true);
+  now += 60 * 60_000;
+  await client.request('/api/auth/me');
+  const resumed = await post(client, 'book/offline', { phase: 'visible' });
+  assert.equal(resumed.response.status, 200, JSON.stringify(resumed.body.error));
+  assert.equal(resumed.body.session.book.widgets['022'].charges, 6);
+  assert.equal((await post(client, 'book/offline', { phase: 'visible' })).body.changed, false);
+  assert.equal(storedBook(client, userId).widgets['022'].charges, 6);
+});

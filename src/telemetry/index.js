@@ -1,10 +1,7 @@
-/* Greed Island · Silent Telemetry & Cloud Backup Entry Point (Book! v2)
+/* Greed Island · Silent Cold-Backup Telemetry Entry Point (Book! v2)
  *
- * Strictly zero-UI, non-blocking, and fault-isolated.
- * Hooks into:
- *   1. `game-api.js` (observeGameApiCall + observeImportBefore/After)
- *   2. `main.jsx` (initTelemetry once at startup)
- *   3. Global error / rejection / visibility / storage-health listeners. */
+ * Strictly zero-UI, one-way cold backup (never overwrites browser saves),
+ * and ultra-low-write to preserve shared Cloudflare Free Tier limits. */
 
 import { getGameMode } from "../storage/config.js";
 import { createTelemetryCollector } from "./collector.js";
@@ -14,8 +11,6 @@ const APP_VERSION = typeof __GI_APP_VERSION__ !== "undefined" ? __GI_APP_VERSION
 let collector = null;
 let initialized = false;
 let lastActionName = "boot";
-let lastPageHash = "";
-let lastPageEnteredAt = Date.now();
 
 function normalizeRoute(path) {
   return String(path ?? "").replace(/^\/+/, "").replace(/^api\//, "");
@@ -42,46 +37,18 @@ function ensureCollector() {
 
 function summarizePackOutcome(route, res) {
   const cards = Array.isArray(res?.cards) ? res.cards : [];
-  const rankWeight = { SS: 10, S: 9, A: 8, B: 7, C: 6, D: 5, E: 4, F: 3, G: 2, H: 1 };
-  let maxRank = "";
-  let maxWeight = 0;
   let altCount = 0;
   let stereoCount = 0;
-  let newCards = 0;
   for (const c of cards) {
-    const r = String(c?.rank || "").toUpperCase();
-    if ((rankWeight[r] || 0) > maxWeight) {
-      maxWeight = rankWeight[r];
-      maxRank = r;
-    }
     if (c?.variant === "alt" || c?.isAltArt) altCount += 1;
     if (c?.stereo === true) stereoCount += 1;
-    if (c?.isNew) newCards += 1;
   }
-  const unlocked = Array.isArray(res?.newlyUnlockedPacks) ? res.newlyUnlockedPacks.length : 0;
-  const milestoneHit =
-    route === "packs/starter/open" ||
-    route.startsWith("packs/milestone/") ||
-    maxWeight >= 9 ||
-    altCount > 0 ||
-    stereoCount > 0 ||
-    unlocked > 0 ||
-    newCards > 0;
   return {
-    milestoneHit,
-    data: {
-      packId: res?.pack?.id || route.replace(/^packs\/|\/open$/g, ""),
-      cost: Number(res?.cost ?? res?.pack?.cost ?? 0),
-      freeUsed: Boolean(res?.freePackUsed),
-      cardsCount: cards.length,
-      newCards,
-      maxRank: maxRank || null,
-      altCount,
-      stereoCount,
-      luckBefore: res?.luckBefore ?? null,
-      coinsAfter: res?.session?.coins ?? null,
-      unlockedPacks: unlocked,
-    },
+    packId: res?.pack?.id || route.replace(/^packs\/|\/open$/g, ""),
+    cost: Number(res?.cost ?? res?.pack?.cost ?? 0),
+    freeUsed: Boolean(res?.freePackUsed),
+    altCount,
+    stereoCount,
   };
 }
 
@@ -97,7 +64,6 @@ export function observeGameApiCall(path, options = {}, { ok = true, result = nul
 
     if (!ok) {
       const code = String(error?.code || "UNKNOWN");
-      // Skip benign / expected cancel or validation noises; record rule/storage anomalies
       if (code !== "ABORT" && error?.name !== "AbortError") {
         c.track("error", "api_rule_error", {
           route,
@@ -110,61 +76,52 @@ export function observeGameApiCall(path, options = {}, { ok = true, result = nul
       return;
     }
 
+    // Packs: aggregate locally into 1 summary row per flush window + mark save dirty for cold backup
     if (route === "packs/starter/open" || route.startsWith("packs/milestone/") || /^packs\/[^/]+\/open$/.test(route)) {
-      const { milestoneHit, data } = summarizePackOutcome(route, result);
-      c.track("pack", route, data);
-      // Mark dirty only; actual cloud backup waits for the gentle periodic interval or page hide.
-      c.markSaveDirty(milestoneHit ? "milestone" : "periodic");
+      c.trackPack(summarizePackOutcome(route, result));
+      c.markSaveDirty("periodic", { userAction: true });
       return;
     }
 
-    if (route === "vaults/claim" || route === "pocket/claim") {
-      c.track("book", route, {
-        harvestTotal: result?.harvest?.total ?? result?.claimedCoins ?? result?.coinsAdded ?? null,
-        baseCoins: result?.harvest?.base ?? null,
-        multiplier: result?.harvest?.multiplier ?? null,
-        coinsAfter: result?.session?.coins ?? result?.coins ?? null,
-      });
-      c.markSaveDirty("periodic");
+    // Harvests: aggregate locally into 1 summary row per flush window + mark save dirty
+    if (route === "vaults/claim") {
+      c.trackHarvest(result?.harvest?.total ?? result?.claimedCoins ?? result?.coinsAdded ?? 0);
+      c.markSaveDirty("periodic", { userAction: true });
       return;
     }
 
-    if (route === "book/deck" || route === "book/card-affix" || route === "book/sever" || route === "book/bind-cushion") {
-      const deck = result?.book?.deck || result?.bookState?.deck || [];
-      c.track("book", route, {
-        deckSize: Array.isArray(deck) ? deck.length : null,
-      });
-      c.markSaveDirty("periodic");
-      return;
-    }
-
+    // Save milestones (rare, high value)
     if (route === "legacy/join" || route === "recovery/redeem") {
-      c.track("save", route, {
-        grantCoins: result?.grantCoins ?? result?.coins ?? null,
-      });
-      c.markSaveDirty("milestone");
+      c.track("save", route, { grantCoins: result?.grantCoins ?? result?.coins ?? null });
+      c.markSaveDirty("milestone", { userAction: true });
       return;
     }
 
+    // Major progression milestones only (no high-frequency click spam)
+    if (route === "intro/register" || route === "trials/resolve" || route === "genie/wish") {
+      c.track("adventure", route, {
+        won: result?.won ?? result?.cleared ?? result?.victory ?? undefined,
+      });
+      c.markSaveDirty("milestone", { userAction: true });
+      return;
+    }
+
+    // All other mutations (Book! deck edits, pocket claim, map/battle/trade/widgets/spells):
+    // do NOT emit an event row; simply mark local progress dirty for the next cold backup.
     if (
-      route === "intro/register" ||
+      route === "pocket/claim" ||
+      route.startsWith("book/") ||
       route.startsWith("trials/") ||
       route.startsWith("battle/") ||
       route.startsWith("trade/") ||
       route.startsWith("map/") ||
       route.startsWith("spells/") ||
       route.startsWith("widgets/") ||
-      route === "genie/wish" ||
       route === "event/choose" ||
       route === "consumables/use" ||
       route === "luck/event"
     ) {
-      c.track("adventure", route, {
-        coinsAfter: result?.session?.coins ?? result?.coins ?? null,
-        won: result?.won ?? result?.cleared ?? result?.victory ?? undefined,
-      });
-      const isMilestone = route === "intro/register" || route === "trials/resolve" || route === "genie/wish";
-      c.markSaveDirty(isMilestone ? "milestone" : "periodic");
+      c.markSaveDirty("periodic", { userAction: true });
     }
   } catch { /* silent */ }
 }
@@ -174,7 +131,7 @@ export function observeSaveLifecycle(action, data = {}, { snapshotReason = "mile
     const c = ensureCollector();
     if (!c || getGameMode() !== "local") return;
     c.track("save", action, data);
-    if (snapshotReason) c.scheduleSaveSync(snapshotReason);
+    if (snapshotReason) c.markSaveDirty(snapshotReason, { userAction: true });
   } catch { /* silent */ }
 }
 
@@ -187,7 +144,6 @@ export function setTelemetryAnimationBusy(busy) {
 export function initTelemetry() {
   try {
     if (initialized || typeof globalThis.window === "undefined") return;
-    // Never run player telemetry on the /ops/ admin console itself
     if (globalThis.location?.pathname?.startsWith("/ops")) return;
     initialized = true;
 
@@ -195,25 +151,9 @@ export function initTelemetry() {
     if (!c) return;
     c.start();
 
-    lastPageHash = globalThis.location?.hash || "#shop";
-    lastPageEnteredAt = Date.now();
-
-    let referrerDomain = null;
-    try {
-      if (globalThis.document?.referrer) {
-        const refHost = new URL(globalThis.document.referrer).hostname;
-        if (refHost && refHost !== globalThis.location.hostname) referrerDomain = refHost.slice(0, 80);
-      }
-    } catch { /* ignore */ }
-
-    c.track("session", "session_start", {
-      pageHash: lastPageHash,
-      viewport: `${globalThis.innerWidth || 0}x${globalThis.innerHeight || 0}`,
-      referrerDomain,
-    });
-    // Mark initial snapshot dirty; it will be captured quietly after the 45s warm-up delay
-    // (or on tab hide) without disturbing first paint or early interactions.
-    c.markSaveDirty("initial");
+    // Mark initial snapshot dirty (not a user action; will back up quietly after the 5-min warm-up
+    // so quick bounce visits produce zero D1 writes).
+    c.markSaveDirty("initial", { userAction: false });
 
     // Asynchronous storage durability & tamper health probe
     setTimeout(async () => {
@@ -237,10 +177,10 @@ export function initTelemetry() {
             readSource: health?.read?.source ?? null,
             tamperedCount: tampered.length,
           }, { urgent: true });
-          c.scheduleSaveSync("anomaly");
+          c.markSaveDirty("anomaly", { userAction: true });
         }
       } catch { /* silent */ }
-    }, 1500);
+    }, 2500);
 
     // Global runtime error & unhandled rejection capture
     globalThis.window.addEventListener("error", (event) => {
@@ -274,21 +214,7 @@ export function initTelemetry() {
       } catch { /* silent */ }
     });
 
-    // Hash route view tracking
-    globalThis.window.addEventListener("hashchange", () => {
-      try {
-        const nextHash = globalThis.location?.hash || "#shop";
-        const nowTs = Date.now();
-        const dwellSec = Math.min(3600, Math.max(0, Math.round((nowTs - lastPageEnteredAt) / 1000)));
-        if (nextHash !== lastPageHash) {
-          c.track("page", "page_view", { from: lastPageHash, to: nextHash, dwellSec });
-          lastPageHash = nextHash;
-          lastPageEnteredAt = nowTs;
-        }
-      } catch { /* silent */ }
-    });
-
-    // Flush reliably when user backgrounds tab or leaves page (never marks dirty if nothing changed)
+    // Flush quietly on tab hide / page leave (only if actual unsent changes exist)
     globalThis.document?.addEventListener("visibilitychange", () => {
       try {
         const visible = globalThis.document.visibilityState !== "hidden";

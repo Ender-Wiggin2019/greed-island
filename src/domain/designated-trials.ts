@@ -53,7 +53,7 @@ export interface DesignatedTrialConcreteEffect {
   expAll?: boolean;
   /** Optional pool of tactical spell IDs (1 random spell granted on clear). */
   spellPool?: readonly string[];
-  /** Optional Journey EventGauge charge points granted on clear. */
+  /** Optional Journey EventGauge percentage granted on clear; rounded against the phase-aware max. */
   gaugeBoost?: number;
   /** Short player-facing summary of this landmark's concrete effect. */
   summary: string;

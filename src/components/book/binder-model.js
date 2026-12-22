@@ -111,6 +111,7 @@ export function buildBinderEntries({
   cardAffixes = {},
   v5Affixes = {},
   cardExp = {},
+  altPrimaryBoost,
   affixStacks = {},
   uniqueOwned = null,
   gmUnlocked = [],
@@ -167,7 +168,7 @@ export function buildBinderEntries({
         .filter(Boolean);
       expand = v5Entry.equipped.includes("expand");
       growth = deckCard ? growthView(id, exp) : null;
-      primary = getPrimaryAffixView(card, { exp, hasAltArt: hasAlt });
+      primary = getPrimaryAffixView(card, { exp, hasAltArt: hasAlt, altBoost: altPrimaryBoost });
     }
     const widgetManifest = deckCard ? getWidgetManifest(id) : null;
     const tags = discovered ? getCardTagDescriptors(id) : [];

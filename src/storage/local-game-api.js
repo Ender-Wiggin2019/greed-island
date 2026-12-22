@@ -47,6 +47,7 @@ import {
 import {
   ADVENTURE_ROUTES,
   applyAdventureAction,
+  applyBookVisibility,
   applyAffixEquip,
   applyCollectionDelta,
   applyDeckSave,
@@ -1166,6 +1167,37 @@ export function createLocalGameApi({
     if (method === "POST" && route === "auth/guest") {
       const body = bodyObject(options.body);
       return currentSession({ create: true, acceptFreshCard: body.acceptFreshCard === true });
+    }
+
+    // Explicit lifecycle boundary for offline Book! accrual. GET/session never
+    // creates this marker, so online polling cannot repeatedly write the save.
+    if (method === "POST" && route === "book/offline") {
+      const body = bodyObject(options.body);
+      const phase = String(body.phase || "");
+      if (phase !== "hidden" && phase !== "visible") {
+        throw new GameApiError("Invalid offline lifecycle phase", { status: 400, code: "INVALID_OFFLINE_PHASE" });
+      }
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        const ensured = ensureProfileBookState(current, catalogById, timestamp);
+        const outcome = applyBookVisibility(ensured.bookState, phase, {
+          collection: current.collection,
+          catalog,
+          catalogById,
+          now: timestamp,
+          coins: Math.max(0, Number(current.coins) || 0),
+          luck: clampLuck(current.luck ?? 0),
+          random,
+        }) || { changed: false };
+        const dirty = ensured.changed || Boolean(outcome.changed);
+        current.bookState = ensured.bookState;
+        if (outcome.changed) current.updatedAt = timestamp;
+        return {
+          ...(dirty ? { state } : {}),
+          value: { session: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById), changed: Boolean(outcome.changed) },
+        };
+      });
     }
 
     if (method === "POST" && route === "legacy/join") {

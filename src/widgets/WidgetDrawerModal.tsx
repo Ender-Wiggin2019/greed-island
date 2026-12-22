@@ -1413,7 +1413,7 @@ export default function WidgetDrawerModal({
           <span>{sheetTitle}</span>
         </>
       }
-      subtitle={<CoinText text={localizeEffect(manifest.effectLine, lang, tx)} />}
+      subtitle={<CoinText keywords text={localizeEffect(manifest.effectLine, lang, tx)} />}
       accent={manifest.accent}
       onClose={busy ? undefined : onClose}
       footer={footerContent}

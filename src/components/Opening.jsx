@@ -1,3 +1,4 @@
+import { CardKeywords } from "./CardKeywords";
 /* ============================================================================
  * OPENING STAGE (Book! edition · v4)
  *
@@ -571,7 +572,6 @@ export default function Opening({
   tutorialStep = null,
   onPlaceInBook = null,
   bookDeck = [],
-  bookHasEmptySpace = false,
   goldDustRelic = false,
   onSalvage = null,
   owned = null,
@@ -3126,7 +3126,7 @@ export default function Opening({
             {castPrimary ? (
               <div style={{ display: "grid", gap: 6 }}>
                 <p className="cast-quiet" style={{ margin: 0 }}>
-                  <b>{tx(castPrimary.name)}</b>{lang === "en" ? ": " : "："}<CoinText text={castPrimary.effectLine} />
+                  <b>{tx(castPrimary.name)}</b>{lang === "en" ? ": " : "："}<CoinText keywords text={castPrimary.effectLine} />
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                   {Number(castItem.entry?.dupExpGain) > 0 && (
@@ -3157,10 +3157,10 @@ export default function Opening({
                   </span>
                   <strong>{tx(castEffect.title)}</strong>
                 </div>
-                <p><CoinText text={castEffect.unlockNotice || castEffect.summary} /></p>
+                <p><CoinText keywords text={castEffect.unlockNotice || castEffect.summary} /></p>
               </div>
             ) : (
-              <p className="cast-quiet">{castItem.card.description}</p>
+              <p className="cast-quiet"><CardKeywords text={castItem.card.description} flavorCardId={castItem.card.id} /></p>
             )}
           </div>
         )
@@ -3217,16 +3217,6 @@ export default function Opening({
     : [];
   const newBookHaulCards = haulCards.filter((h) => h.canDragIntoBook);
   const leadNewBookCard = newBookHaulCards[0]?.item?.card || null;
-  const newBookHint =
-    !milestoneHint && leadNewBookCard && onPlaceInBook
-      ? newBookHaulCards.length > 1
-        ? bookHasEmptySpace
-          ? t("获得 {count} 张新秘宝 · 去 Book! 拖入出战格生效", { count: newBookHaulCards.length })
-          : t("获得 {count} 张新秘宝 · 可去 Book! 拖入替换出战卡", { count: newBookHaulCards.length })
-        : bookHasEmptySpace
-          ? t("获得新秘宝「{name}」· 去 Book! 拖入出战格生效", { name: leadNewBookCard.name })
-          : t("获得新秘宝「{name}」· 可去 Book! 拖入替换出战卡", { name: leadNewBookCard.name })
-      : "";
   const haulNewCount = haulCards.filter((h) => h.isNew).length;
   const haulStereoCount = haulCards.filter((h) => h.isStereo).length;
   const haulAltCount = haulCards.filter((h) => h.item.isAlt && !h.isStereo).length;
@@ -3272,7 +3262,7 @@ export default function Opening({
                     {h.canDragIntoBook && (
                       <span className="ob-haul-book-pill">
                         <BookDeckGlyph size={11} />
-                        {t("可拖入 Book!")}
+                        {t("新秘宝")}
                       </span>
                     )}
                     {item.spillTag && <span className={`ob-haul-spill is-${item.spillTag.tone}`}>{t(item.spillTag.label)}</span>}
@@ -3280,7 +3270,7 @@ export default function Opening({
                   {h.primary ? (
                     <span className="ob-haul-affix">
                       <i>{h.primary.name && h.primary.name !== item.card.name ? tx(h.primary.name) : t("效果")}</i>
-                      <span><CoinText text={h.primary.effectLine} /></span>
+                      <span><CoinText keywords text={h.primary.effectLine} /></span>
                     </span>
                   ) : h.effect ? (
                     <span className="ob-haul-affix is-effect">
@@ -3726,9 +3716,9 @@ export default function Opening({
           </div>
         ) : (
           <div className="dock-final">
-            {(milestoneHint || newBookHint || shareImageError) && (
+            {(milestoneHint || shareImageError) && (
               <p className="dock-hint" role={shareImageError ? "alert" : undefined}>
-                {shareImageError ? t("图片生成失败，请重试") : milestoneHint || newBookHint}
+                {shareImageError ? t("图片生成失败，请重试") : milestoneHint}
               </p>
             )}
             <div className="dock-actions">
@@ -3745,11 +3735,11 @@ export default function Opening({
               {leadNewBookCard && onPlaceInBook && (
                 <button
                   type="button"
-                  className={guideClass(bookHasEmptySpace || isMilestone, "gi-btn gi-btn--sea gi-btn--lg dock-book")}
+                  className="gi-btn gi-btn--sea gi-btn--lg dock-book"
                   onClick={() => placeInBook(leadNewBookCard.id)}
                 >
                   <BookDeckGlyph size={17} />
-                  <span>{bookHasEmptySpace || isMilestone ? t("拖入 Book!") : t("去 Book! 换上")}</span>
+                  <span>{t("查看 Book!")}</span>
                 </button>
               )}
               {isStarter || isMilestone || !packConfig || !onBuyAgain ? (

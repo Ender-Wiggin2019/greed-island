@@ -29,7 +29,7 @@ test("buildGrowthEntry walks every level crossed as a bar segment", () => {
   );
   assert.equal(e.segments.at(-1)?.to, 0.2);
   assert.equal(e.toNext, 4);
-  assert.deepEqual(e.stat && [e.stat.from, e.stat.to, e.stat.unit], ["16", "29", "coin"]);
+  assert.deepEqual(e.stat && [e.stat.from, e.stat.to, e.stat.unit], ["16", "20", "coin"]);
 });
 
 test("a gain without level-up keeps one partial segment", () => {
@@ -67,4 +67,11 @@ test("mergeGrowthEntries keeps the earliest before and latest after", () => {
   assert.equal(m[0].beforeExp, 0);
   assert.equal(m[0].afterExp, 3);
   assert.equal(m[0].toLevel, 3);
+});
+
+test("the growth report uses the same final base values as the current workbench", () => {
+  for (const [id, expected] of Object.entries({
+    "022": "24", "046": "36", "009": "22", "069": "23", "078": "34",
+    "097": "44", "008": "11", "006": "×1.36", "093": "×1.32",
+  })) assert.equal(buildGrowthEntry(id, 0, 18)?.stat?.to, expected, id);
 });

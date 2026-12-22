@@ -1,29 +1,43 @@
-/* Silent, backup-only, periodic telemetry & cloud-save collector.
+/* Silent, backup-only, pessimistic cold-storage collector.
  *
  * Core invariants:
- *   - ONE-WAY BACKUP ONLY: never reads from cloud or overwrites browser saves.
- *   - GENTLE PERIODIC CADENCE: cloud save snapshots run on a low-frequency
- *     periodic interval (default 3 min) ONLY when local progress actually changed,
- *     delayed after startup so initial load is untouched. Normal gameplay actions
- *     never trigger immediate save uploads (only pre_import / anomaly / pagehide).
- *   - SILENT & COMPATIBLE: every browser API is feature-detected (iOS Safari,
- *     in-app WebViews, private mode, offline PWA), never throws, never touches UI. */
+ *   - ONE-WAY COLD BACKUP ONLY: never reads from cloud or overwrites browser saves.
+ *   - CROSS-RELOAD PERSISTENT COOLDOWN (stored in localStorage `gi:t:sync:v1`):
+ *       * Cold backup interval: 30 minutes (persists across reloads & PWA restarts).
+ *       * Tab hide / exit cooldown: 15 minutes (stops mobile app-switching spam).
+ *       * First-ever warm-up: 5 minutes after launch (or exit after >= 2 min with real play);
+ *         bounce visitors produce ZERO requests and ZERO D1 writes.
+ *       * No separate event heartbeat: pack/harvest counters aggregate in memory and
+ *         piggyback exclusively on the 30-minute cold backup.
+ *       * Runtime errors & storage anomalies are deduplicated per UTC day across reloads.
+ *   - SILENT & COMPATIBLE: feature-detected APIs, never throws, zero UI impact. */
 
 import { detectClientMeta, getTelemetryIdentity } from "./identity.js";
 
-const DEFAULT_EVENT_FLUSH_MS = 60_000;      // Event batch flush: every 60s
-const DEFAULT_SAVE_INTERVAL_MS = 180_000;   // Cloud save backup: at most every 3 min
-const DEFAULT_INITIAL_DELAY_MS = 45_000;    // Wait 45s after launch before first backup
-const DEFAULT_URGENT_COOLDOWN_MS = 30_000;  // Minimum gap even for urgent pre_import/anomaly
-const DEFAULT_ERROR_DEBOUNCE_MS = 3_000;
-const MAX_QUEUE_SIZE = 30;
-const BATCH_FLUSH_THRESHOLD = 20;
-const MAX_ERRORS_PER_SESSION = 20;
-const FAILURE_BACKOFF_MS = 5 * 60_000;
+const SYNC_STATE_KEY = "gi:t:sync:v1";
+
+const DEFAULT_CHECK_INTERVAL_MS = 5 * 60_000;   // Lightweight local check every 5 min (no network unless due)
+const DEFAULT_SAVE_INTERVAL_MS = 30 * 60_000;   // Cold cloud backup: at most every 30 min across reloads
+const DEFAULT_EXIT_COOLDOWN_MS = 15 * 60_000;   // Exit / tab-hide backup: at most every 15 min across reloads
+const DEFAULT_INITIAL_DELAY_MS = 5 * 60_000;    // First backup waits 5 min after launch
+const DEFAULT_EXIT_MIN_DWELL_MS = 2 * 60_000;   // Exit backup requires >= 2 min dwell or >= 3 user actions
+const DEFAULT_URGENT_COOLDOWN_MS = 2 * 60_000;  // Even pre_import/anomaly respects 2 min cooldown
+const DEFAULT_ERROR_DEBOUNCE_MS = 10_000;
+const MAX_QUEUE_SIZE = 16;
+const MAX_ERRORS_PER_DAY = 8;
+const FAILURE_BACKOFF_MS = 10 * 60_000;
 
 const URGENT_SAVE_REASONS = new Set(["pre_import", "anomaly"]);
 
-function scheduleIdle(fn, timeoutMs = 2500) {
+function utcDay(ms) {
+  try {
+    return new Date(ms).toISOString().slice(0, 10);
+  } catch {
+    return "1970-01-01";
+  }
+}
+
+function scheduleIdle(fn, timeoutMs = 3000) {
   try {
     if (typeof globalThis.requestIdleCallback === "function") {
       globalThis.requestIdleCallback(() => {
@@ -34,7 +48,18 @@ function scheduleIdle(fn, timeoutMs = 2500) {
   } catch { /* Safari / WebView fallback */ }
   setTimeout(() => {
     try { fn(); } catch { /* silent */ }
-  }, 250);
+  }, 300);
+}
+
+function createDefaultStorage() {
+  return {
+    get(key) {
+      try { return globalThis.localStorage?.getItem(key) ?? null; } catch { return null; }
+    },
+    set(key, val) {
+      try { globalThis.localStorage?.setItem(key, val); } catch { /* private mode */ }
+    },
+  };
 }
 
 export function createTelemetryCollector({
@@ -46,20 +71,56 @@ export function createTelemetryCollector({
   captureSnapshot = null,
   sendBeaconImpl = null,
   fetchImpl = null,
+  storage = null,
   now = () => Date.now(),
-  flushIntervalMs = DEFAULT_EVENT_FLUSH_MS,
+  checkIntervalMs = DEFAULT_CHECK_INTERVAL_MS,
   saveIntervalMs = DEFAULT_SAVE_INTERVAL_MS,
+  exitCooldownMs = DEFAULT_EXIT_COOLDOWN_MS,
   initialSaveDelayMs = DEFAULT_INITIAL_DELAY_MS,
+  exitMinDwellMs = DEFAULT_EXIT_MIN_DWELL_MS,
   urgentSaveCooldownMs = DEFAULT_URGENT_COOLDOWN_MS,
 } = {}) {
-  const queue = [];
-  const seenErrors = new Set();
+  const kv = storage || createDefaultStorage();
   const startedAt = now();
-  let errorCount = 0;
+  const queue = [];
+
+  // Load persistent cross-reload cooldown & daily error dedup state
+  let persisted = { at: 0, rev: -1, hash: "", errDay: utcDay(startedAt), errKeys: [] };
+  try {
+    const raw = kv.get(SYNC_STATE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        const today = utcDay(startedAt);
+        persisted = {
+          at: Number.isFinite(Number(parsed.at)) ? Number(parsed.at) : 0,
+          rev: Number.isSafeInteger(Number(parsed.rev)) ? Number(parsed.rev) : -1,
+          hash: typeof parsed.hash === "string" ? parsed.hash : "",
+          errDay: today,
+          errKeys: parsed.errDay === today && Array.isArray(parsed.errKeys)
+            ? parsed.errKeys.slice(0, MAX_ERRORS_PER_DAY)
+            : [],
+        };
+      }
+    }
+  } catch { /* ignore corrupt ls */ }
+
+  function persistState() {
+    try {
+      kv.set(SYNC_STATE_KEY, JSON.stringify(persisted));
+    } catch { /* silent */ }
+  }
+
+  const seenErrors = new Set(persisted.errKeys);
   let disabledForSession = false;
   let backoffUntil = 0;
   let consecutiveFailures = 0;
   let animationBusy = false;
+  let sessionStartSent = false;
+  let userActionCount = 0;
+
+  let packAgg = null;
+  let harvestAgg = null;
 
   let storageHealth = "ok";
   let lastVisibleAt = startedAt;
@@ -70,15 +131,15 @@ export function createTelemetryCollector({
 
   let lastSummary = null;
   let lastProfileId = "default";
-  let lastSyncedRevision = -1;
-  let lastSyncedSaveHash = "";
-  let lastSaveSentAt = 0;
+  let lastSyncedRevision = persisted.rev;
+  let lastSyncedSaveHash = persisted.hash;
+  let lastSaveSentAt = persisted.at;
   let saveDirty = false;
   let pendingSaveReason = null;
   let pendingEncodedSave = null;
   let saveEncodeInFlight = false;
 
-  let flushTimer = null;
+  let checkTimer = null;
   let urgentTimer = null;
   let flushing = false;
 
@@ -130,18 +191,22 @@ export function createTelemetryCollector({
   function isSaveDue(reason, { forceOnExit = false } = {}) {
     if (!saveDirty && !pendingEncodedSave) return false;
     const t = now();
-    if (forceOnExit) {
-      // On tab hide/exit, allow backup if any real change happened and cooldown passed
-      return lastSaveSentAt === 0 || (t - lastSaveSentAt) >= urgentSaveCooldownMs;
-    }
+    const sinceLastSync = lastSaveSentAt > 0 ? t - lastSaveSentAt : Infinity;
+
     if (URGENT_SAVE_REASONS.has(reason)) {
-      return lastSaveSentAt === 0 || (t - lastSaveSentAt) >= urgentSaveCooldownMs;
+      return sinceLastSync >= urgentSaveCooldownMs;
     }
-    // Periodic backup: wait initialSaveDelayMs after startup, then at most once every saveIntervalMs
+    if (forceOnExit) {
+      // Never sync bounce exits; also enforce cross-reload 15-min exit cooldown
+      const stayedEnough = userActionCount >= 3 || (t - startedAt) >= exitMinDwellMs;
+      if (!stayedEnough) return false;
+      return sinceLastSync >= exitCooldownMs;
+    }
+    // Periodic cold backup: wait initialSaveDelayMs on first-ever sync, then >= 30 min across reloads
     if (lastSaveSentAt === 0) {
       return (t - startedAt) >= initialSaveDelayMs;
     }
-    return (t - lastSaveSentAt) >= saveIntervalMs;
+    return sinceLastSync >= saveIntervalMs;
   }
 
   async function encodeDirtySave(reasonAtRun) {
@@ -190,35 +255,86 @@ export function createTelemetryCollector({
     }
   }
 
-  function markSaveDirty(reason = "periodic") {
+  function markSaveDirty(reason = "periodic", { userAction = true } = {}) {
     try {
       if (disabledForSession) return;
+      if (userAction) userActionCount += 1;
       saveDirty = true;
       pendingSaveReason = mergeSaveReason(pendingSaveReason, reason);
-      // Only urgent safety reasons (pre_import / storage anomaly) trigger an out-of-band idle capture;
-      // normal gameplay waits quietly for the periodic timer or page hide.
       if (URGENT_SAVE_REASONS.has(reason) && isSaveDue(reason)) {
         scheduleIdle(async () => {
           if (await encodeDirtySave(pendingSaveReason)) {
-            void flush({ useBeacon: false });
+            void flush({ useBeacon: false, allowNonSave: true });
           }
         });
       }
     } catch { /* silent */ }
   }
 
-  // Alias kept for ergonomic callers
   const scheduleSaveSync = markSaveDirty;
+
+  // The aggregates only ever grow by adding another one, so new activity and a batch that
+  // failed to upload go through the same path.
+  function addPacks(batch) {
+    if (!packAgg) {
+      packAgg = { count: 0, freeCount: 0, coinsSpent: 0, altHits: 0, stereoHits: 0, byPack: Object.create(null) };
+    }
+    for (const key of ["count", "freeCount", "coinsSpent", "altHits", "stereoHits"]) packAgg[key] += batch[key];
+    for (const [id, added] of Object.entries(batch.byPack)) {
+      const entry = packAgg.byPack[id] || { total: 0, free: 0, coins: 0, altHits: 0, stereoHits: 0 };
+      for (const key of Object.keys(entry)) entry[key] += added[key];
+      packAgg.byPack[id] = entry;
+    }
+  }
+
+  function addHarvests({ count, totalCoins, maxHarvest }) {
+    if (!harvestAgg) harvestAgg = { count: 0, totalCoins: 0, maxHarvest: 0 };
+    harvestAgg.count += count;
+    harvestAgg.totalCoins += totalCoins;
+    harvestAgg.maxHarvest = Math.max(harvestAgg.maxHarvest, maxHarvest);
+  }
+
+  function trackPack({ packId = "unknown", cost = 0, freeUsed = false, altCount = 0, stereoCount = 0 } = {}) {
+    try {
+      if (disabledForSession) return;
+      userActionCount += 1;
+      const id = String(packId || "unknown").slice(0, 32);
+      const coins = Math.max(0, Math.floor(Number(cost) || 0));
+      const free = freeUsed ? 1 : 0;
+      const altHits = Math.max(0, Math.floor(Number(altCount) || 0));
+      const stereoHits = Math.max(0, Math.floor(Number(stereoCount) || 0));
+      addPacks({
+        count: 1, freeCount: free, coinsSpent: coins, altHits, stereoHits,
+        byPack: { [id]: { total: 1, free, coins, altHits, stereoHits } },
+      });
+    } catch { /* silent */ }
+  }
+
+  function trackHarvest(harvestTotal = 0) {
+    try {
+      if (disabledForSession) return;
+      userActionCount += 1;
+      const gained = Math.max(0, Math.floor(Number(harvestTotal) || 0));
+      addHarvests({ count: 1, totalCoins: gained, maxHarvest: gained });
+    } catch { /* silent */ }
+  }
 
   function track(type, action, data = undefined, { urgent = false } = {}) {
     try {
       if (disabledForSession) return;
       if (type === "error") {
-        if (errorCount >= MAX_ERRORS_PER_SESSION) return;
-        const key = `${action}|${data?.message || data?.code || ""}`;
+        const today = utcDay(now());
+        if (persisted.errDay !== today) {
+          persisted.errDay = today;
+          persisted.errKeys = [];
+          seenErrors.clear();
+        }
+        if (seenErrors.size >= MAX_ERRORS_PER_DAY) return;
+        const key = `${action}|${data?.message || data?.code || ""}`.slice(0, 120);
         if (seenErrors.has(key)) return;
         seenErrors.add(key);
-        errorCount += 1;
+        persisted.errKeys = [...seenErrors].slice(0, MAX_ERRORS_PER_DAY);
+        persistState();
       }
       if (queue.length >= MAX_QUEUE_SIZE) queue.shift();
       queue.push({
@@ -228,17 +344,80 @@ export function createTelemetryCollector({
         ...(data !== undefined ? { data } : {}),
       });
 
-      if (queue.length >= BATCH_FLUSH_THRESHOLD) {
-        void flush({ useBeacon: false });
-      } else if (urgent || type === "error" || type === "storage") {
+      if (urgent || type === "error" || type === "storage") {
         if (!urgentTimer) {
           urgentTimer = setTimeout(() => {
             urgentTimer = null;
-            void flush({ useBeacon: false });
+            void flush({ useBeacon: false, allowNonSave: true });
           }, DEFAULT_ERROR_DEBOUNCE_MS);
         }
       }
     } catch { /* silent */ }
+  }
+
+  function hasUrgentEvents() {
+    return queue.some((e) => e.type === "error" || e.type === "storage");
+  }
+
+  function drainEventsBatch() {
+    const out = queue.splice(0, MAX_QUEUE_SIZE);
+    const t = now();
+    if (packAgg) {
+      out.push({ type: "pack", action: "pack_batch", ts: t, data: packAgg });
+      packAgg = null;
+    }
+    if (harvestAgg) {
+      out.push({ type: "book", action: "harvest_batch", ts: t, data: harvestAgg });
+      harvestAgg = null;
+    }
+    return out;
+  }
+
+  /** Puts events that never reached the server back, so the next upload carries them. */
+  function restoreEvents(eventsBatch) {
+    const plain = [];
+    for (const event of eventsBatch) {
+      if (event.action === "pack_batch") addPacks(event.data);
+      else if (event.action === "harvest_batch") addHarvests(event.data);
+      else plain.push(event);
+    }
+    queue.unshift(...plain);
+    if (queue.length > MAX_QUEUE_SIZE) queue.splice(0, queue.length - MAX_QUEUE_SIZE);
+  }
+
+  /** Storing the same save twice is harmless, so every upload that may have failed repeats it. */
+  function restoreSave(saveBatch) {
+    if (!saveBatch) return;
+    if (saveBatch.snapshotReason === "pre_import") {
+      // The browser has moved on to the imported save, so this copy cannot be captured again.
+      pendingEncodedSave = pendingEncodedSave || saveBatch;
+      return;
+    }
+    saveDirty = true;
+    pendingSaveReason = mergeSaveReason(pendingSaveReason, saveBatch.snapshotReason);
+  }
+
+  function noteFailure() {
+    consecutiveFailures += 1;
+    if (consecutiveFailures >= 3) backoffUntil = now() + FAILURE_BACKOFF_MS;
+  }
+
+  function hasPendingEvents() {
+    return queue.length > 0 || packAgg !== null || harvestAgg !== null;
+  }
+
+  function recordSyncCommitted(saveBatch) {
+    sessionStartSent = true;
+    const t = now();
+    if (saveBatch) {
+      lastSyncedRevision = Math.max(lastSyncedRevision, saveBatch.revision);
+      lastSyncedSaveHash = saveBatch.sha256 || lastSyncedSaveHash;
+      lastSaveSentAt = t;
+      persisted.at = lastSaveSentAt;
+      persisted.rev = lastSyncedRevision;
+      persisted.hash = lastSyncedSaveHash;
+      persistState();
+    }
   }
 
   function buildPayload(eventsBatch, saveBatch) {
@@ -251,6 +430,7 @@ export function createTelemetryCollector({
       edition,
       sessionId: id.sessionId,
       appVersion,
+      sessionStart: !sessionStartSent,
       activeDeltaSec: sampleActiveDeltaSec(),
       recoverySecretHash: id.recoverySecretHash,
       clientMeta,
@@ -260,82 +440,69 @@ export function createTelemetryCollector({
     };
   }
 
-  async function flush({ useBeacon = false, forceSaveCheck = false } = {}) {
+  function sendViaBeacon(serialized) {
+    const beaconFn =
+      sendBeaconImpl ||
+      (typeof globalThis.navigator?.sendBeacon === "function"
+        ? (url, data) => globalThis.navigator.sendBeacon(url, data)
+        : null);
+    if (!beaconFn) return false;
+    try {
+      const body =
+        typeof Blob === "function"
+          ? new Blob([serialized], { type: "text/plain;charset=UTF-8" })
+          : serialized;
+      return Boolean(beaconFn(endpoint, body));
+    } catch {
+      return false;
+    }
+  }
+
+  async function flush({ useBeacon = false, allowNonSave = false } = {}) {
     try {
       if (!canTransmit()) return false;
       if (flushing && !useBeacon) return false;
 
-      // If using sendBeacon on exit and we already have queued events/save ready, dispatch synchronously first
-      // so mobile Safari never drops the beacon while awaiting an async IDB snapshot read.
-      if (useBeacon && (queue.length > 0 || pendingEncodedSave)) {
-        const eventsBatch = queue.splice(0, MAX_QUEUE_SIZE);
-        const saveBatch = pendingEncodedSave;
-        pendingEncodedSave = null;
-        const serialized = JSON.stringify(buildPayload(eventsBatch, saveBatch));
-        const beaconFn =
-          sendBeaconImpl ||
-          (typeof globalThis.navigator?.sendBeacon === "function"
-            ? (url, data) => globalThis.navigator.sendBeacon(url, data)
-            : null);
-        if (beaconFn) {
-          try {
-            const body =
-              typeof Blob === "function"
-                ? new Blob([serialized], { type: "text/plain;charset=UTF-8" })
-                : serialized;
-            if (beaconFn(endpoint, body)) {
-              if (saveBatch) {
-                lastSyncedRevision = Math.max(lastSyncedRevision, saveBatch.revision);
-                lastSyncedSaveHash = saveBatch.sha256 || lastSyncedSaveHash;
-                lastSaveSentAt = now();
-              }
-              return true;
-            }
-          } catch { /* fall through */ }
-        }
-        // If sendBeacon unavailable/failed, re-queue and fall through to keepalive fetch
-        queue.unshift(...eventsBatch);
-        if (saveBatch) pendingEncodedSave = saveBatch;
-      }
+      const saveDue = isSaveDue(pendingSaveReason, { forceOnExit: useBeacon });
+      const urgentReady = allowNonSave || hasUrgentEvents();
 
-      // Encode a dirty cloud backup only when its periodic window is due (or on exit)
-      if (!pendingEncodedSave && saveDirty && isSaveDue(pendingSaveReason, { forceOnExit: useBeacon || forceSaveCheck })) {
-        await encodeDirtySave(pendingSaveReason || "periodic");
-      }
-
-      if (queue.length === 0 && !pendingEncodedSave) {
+      // Cold-backup rule: normal events NEVER trigger an isolated network request;
+      // they ride piggyback only when a cold backup is due (or an urgent error/storage alert fires).
+      if (!saveDue && !pendingEncodedSave && !urgentReady) {
         return false;
       }
 
-      const eventsBatch = queue.splice(0, MAX_QUEUE_SIZE);
+      if (useBeacon && (pendingEncodedSave || (urgentReady && hasPendingEvents()))) {
+        const eventsBatch = drainEventsBatch();
+        const saveBatch = pendingEncodedSave;
+        pendingEncodedSave = null;
+        const payload = buildPayload(eventsBatch, saveBatch);
+        if (sendViaBeacon(JSON.stringify(payload))) {
+          recordSyncCommitted(saveBatch);
+          return true;
+        }
+        restoreEvents(eventsBatch);
+        if (saveBatch) pendingEncodedSave = saveBatch;
+      }
+
+      if (!pendingEncodedSave && saveDue) {
+        await encodeDirtySave(pendingSaveReason || "periodic");
+      }
+
+      if (!pendingEncodedSave && !(urgentReady && hasPendingEvents())) {
+        return false;
+      }
+
+      const eventsBatch = drainEventsBatch();
       const saveBatch = pendingEncodedSave;
       pendingEncodedSave = null;
 
       const payload = buildPayload(eventsBatch, saveBatch);
       const serialized = JSON.stringify(payload);
 
-      if (useBeacon) {
-        const beaconFn =
-          sendBeaconImpl ||
-          (typeof globalThis.navigator?.sendBeacon === "function"
-            ? (url, data) => globalThis.navigator.sendBeacon(url, data)
-            : null);
-        if (beaconFn) {
-          try {
-            const body =
-              typeof Blob === "function"
-                ? new Blob([serialized], { type: "text/plain;charset=UTF-8" })
-                : serialized;
-            if (beaconFn(endpoint, body)) {
-              if (saveBatch) {
-                lastSyncedRevision = Math.max(lastSyncedRevision, saveBatch.revision);
-                lastSyncedSaveHash = saveBatch.sha256 || lastSyncedSaveHash;
-                lastSaveSentAt = now();
-              }
-              return true;
-            }
-          } catch { /* fall through to keepalive fetch */ }
-        }
+      if (useBeacon && sendViaBeacon(serialized)) {
+        recordSyncCommitted(saveBatch);
+        return true;
       }
 
       const fetcher = fetchImpl || globalThis.fetch;
@@ -361,19 +528,21 @@ export function createTelemetryCollector({
         }
         if (res.ok || res.status === 204) {
           consecutiveFailures = 0;
-          if (saveBatch) {
-            lastSyncedRevision = Math.max(lastSyncedRevision, saveBatch.revision);
-            lastSyncedSaveHash = saveBatch.sha256 || lastSyncedSaveHash;
-            lastSaveSentAt = now();
-          }
+          recordSyncCommitted(saveBatch);
           return true;
         }
-        consecutiveFailures += 1;
-        if (consecutiveFailures >= 3) backoffUntil = now() + FAILURE_BACKOFF_MS;
+        noteFailure();
+        // Other 4xx answers mean the server refuses this payload; sending it again would not help.
+        if (res.status >= 500 || res.status === 429) {
+          restoreEvents(eventsBatch);
+          restoreSave(saveBatch);
+        }
         return false;
-      } catch {
-        consecutiveFailures += 1;
-        if (consecutiveFailures >= 3) backoffUntil = now() + FAILURE_BACKOFF_MS;
+      } catch (error) {
+        noteFailure();
+        // After our own timeout the server may still have stored the batch, and counts would add up twice.
+        if (error?.name !== "AbortError") restoreEvents(eventsBatch);
+        restoreSave(saveBatch);
         return false;
       } finally {
         if (timer) clearTimeout(timer);
@@ -387,24 +556,23 @@ export function createTelemetryCollector({
 
   function start() {
     try {
-      if (flushTimer) return;
-      flushTimer = setInterval(() => {
-        const saveDue = saveDirty && isSaveDue(pendingSaveReason);
-        if (queue.length > 0 || pendingEncodedSave || saveDue) {
+      if (checkTimer) return;
+      checkTimer = setInterval(() => {
+        if (isSaveDue(pendingSaveReason) || hasUrgentEvents()) {
           scheduleIdle(() => {
             void flush({ useBeacon: false });
           });
         }
-      }, flushIntervalMs);
-      if (typeof flushTimer?.unref === "function") flushTimer.unref();
+      }, checkIntervalMs);
+      if (typeof checkTimer?.unref === "function") checkTimer.unref();
     } catch { /* silent */ }
   }
 
   function stop() {
     try {
-      if (flushTimer) clearInterval(flushTimer);
+      if (checkTimer) clearInterval(checkTimer);
       if (urgentTimer) clearTimeout(urgentTimer);
-      flushTimer = null;
+      checkTimer = null;
       urgentTimer = null;
     } catch { /* silent */ }
   }
@@ -413,6 +581,8 @@ export function createTelemetryCollector({
     start,
     stop,
     track,
+    trackPack,
+    trackHarvest,
     markSaveDirty,
     scheduleSaveSync,
     flush,
@@ -420,6 +590,6 @@ export function createTelemetryCollector({
     setVisibility,
     setStorageHealth,
     isDisabled: () => disabledForSession,
-    pendingCount: () => queue.length,
+    pendingCount: () => queue.length + (packAgg ? 1 : 0) + (harvestAgg ? 1 : 0),
   };
 }

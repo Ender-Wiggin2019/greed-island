@@ -1,3 +1,4 @@
+import { CardKeywords } from "./CardKeywords";
 import React from "react";
 import { useI18n } from "../i18n/react.jsx";
 import { Coins } from "./Coin";
@@ -24,11 +25,12 @@ export function splitCoinText(text) {
   return parts;
 }
 
-export function CoinText({ text, size = "xs", className = "" }) {
+export function CoinText({ text, size = "xs", className = "", keywords = false }) {
   const { tx } = useI18n();
   const parts = splitCoinText(tx(text));
   const nodes = parts.map((p, i) =>
-    typeof p === "string" ? p : <Coins key={i} value={p.value} sign={p.sign} size={size} />,
+    typeof p !== "string" ? <Coins key={i} value={p.value} sign={p.sign} size={size} />
+      : keywords ? <CardKeywords key={i} text={p} /> : p,
   );
   return className ? <span className={className}>{nodes}</span> : <>{nodes}</>;
 }

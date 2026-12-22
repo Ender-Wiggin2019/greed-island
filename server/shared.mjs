@@ -26,6 +26,7 @@ import {
 import {
   ADVENTURE_ROUTES,
   applyAdventureAction,
+  applyBookVisibility,
   applyAffixEquip,
   applyDeckSave,
   buildBookSession,
@@ -1454,6 +1455,33 @@ export function createRuntime(options) {
       };
       if (route === 'pocket/claim') payload.pocket = session.pocket;
       return jsonResponse(payload);
+    }
+
+    // Explicit lifecycle boundary for offline Book! accrual. Session polling
+    // remains read-only; only hidden/visible transitions can consume a window.
+    if (method === 'POST' && path === '/api/book/offline') {
+      const auth = await requireAuth(request);
+      const body = await readJson(request, config.maxBodyBytes);
+      const phase = String(body.phase || '');
+      if (phase !== 'hidden' && phase !== 'visible') {
+        throw new HttpError(400, 'INVALID_OFFLINE_PHASE', 'Invalid offline lifecycle phase');
+      }
+      const cards = normalizeCards(await getCards());
+      let outcome = { changed: false };
+      await mutateUserBook(auth.user.id, auth.user, cards, (ctx) => {
+        outcome = applyBookVisibility(ctx.bookState, phase, {
+          collection: ctx.collection,
+          catalog: ctx.cards,
+          catalogById: ctx.catalogById,
+          now: ctx.serverNow,
+          coins: Number(ctx.user?.coins || 0),
+          luck: clampLuck(ctx.user?.luck ?? 0),
+          random,
+        }) || { changed: false };
+        return {};
+      });
+      const session = await settledPayload(auth.user.id, cards);
+      return jsonResponse({ session, changed: Boolean(outcome.changed) });
     }
 
     if (method === 'POST' && path.startsWith('/api/packs/') && path.endsWith('/open')) {

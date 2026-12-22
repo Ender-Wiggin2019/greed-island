@@ -1205,3 +1205,84 @@ test("battle/preset decouples duel page from active Book! page and preserves idl
   assert.equal(nextDuel.cast.battle.duelPresetId, "preset_2");
   assert.equal(nextDuel.cast.battle.hasCloak, true);
 });
+
+test("Aquamarine amplifies the adjoining Transport Ticket and the paid price agrees with Book!", async () => {
+  for (const [deck, pct, expectedCost] of [
+    [["074", "266", "022"], 6, 85],
+    [["022", "074", "266"], 7, 84],
+    [["074", "022", "266"], 6, 85],
+  ]) {
+    const { api } = hunter({
+      coins: 500, collection: { "074|normal": 1, "266|normal": 1 },
+      book: { deck, schemaVersion: 6, unlockedPacks: ["relic", "rare"] },
+    });
+    const initial = await api("session");
+    assert.equal(initial.book.discountPct, pct);
+    assert.equal(initial.book.discountRate, pct / 100);
+    const paid = await api("packs/rare/open", post({ expectedCost }));
+    assert.equal(paid.pack.cost, expectedCost);
+  }
+});
+
+test("074 scales both shop passes and charges exactly the displayed amount", async () => {
+  for (const [id, pct, cost] of [["102", 9, 82], ["110", 13, 78], ["027", 6, 85]]) {
+    const { api } = hunter({
+      coins: 500, collection: { "074|normal": 1, [id + "|normal"]: 1 },
+      book: { deck: ["022", "074", id], schemaVersion: 6, unlockedPacks: ["relic", "rare"] },
+    });
+    const session = await api("session");
+    assert.equal(session.book.discountPct, pct);
+    assert.equal((await api("packs/rare/open", post({ expectedCost: cost }))).pack.cost, cost);
+  }
+});
+
+test("only the strongest valid matching coupon that actually reduced the price is spent", async () => {
+  const coupon = (id, value, more = {}) => ({ kind: "reserved_discount", id, packId: "rare", value, chargesLeft: 1, ...more });
+  const { api } = hunter({
+    coins: 500, collection: { "110|normal": 1 },
+    book: { deck: ["110"], schemaVersion: 6, unlockedPacks: ["relic", "rare"],
+      activeTempBuffs: [coupon("weak", 10), coupon("expired", 75, { expiresAt: NOW - 1 }), coupon("best", 50),
+        coupon("other", 70, { packId: "full_art" }), coupon("empty", 65, { chargesLeft: 0 })] },
+  });
+  const first = await api("packs/rare/open", post({ expectedCost: 45 }));
+  assert.equal(first.pack.cost, 45);
+  assert.deepEqual(first.session.book.activeTempBuffs.map(b => b.id), ["weak", "other"]);
+  const second = await api("packs/rare/open", post({ expectedCost: 79 }));
+  assert.equal(second.pack.cost, 79);
+  assert.deepEqual(second.session.book.activeTempBuffs.map(b => b.id), ["weak", "other"]);
+});
+
+test("offline production settles once across reloads, with no retroactive capacity or coin grants", async () => {
+  const { api, tick } = hunter({
+    coins: 500, collection: { "047|normal": 1 },
+    book: { deck: ["047", "022"], widgets: { "022": { cardId: "022", accrualAt: NOW - 60 * 60_000 } } },
+  });
+  assert.equal((await api("book/offline", post({ phase: "visible" }))).changed, false);
+  assert.equal((await api("book/offline", post({ phase: "hidden" }))).changed, true);
+  tick(1_000);
+  assert.equal((await api("book/offline", post({ phase: "hidden" }))).changed, false);
+  const resumed = await api("book/offline", post({ phase: "visible" }));
+  assert.equal(resumed.session.book.widgets["022"].charges, 3, "preexisting online time only fills the ordinary bank");
+  await api("book/offline", post({ phase: "hidden" }));
+  tick(60 * 60_000);
+  await api("auth/me");
+  const full = await api("book/offline", post({ phase: "visible" }));
+  assert.equal(full.session.book.widgets["022"].charges, 6);
+  assert.equal(full.session.coins, 500);
+  assert.equal((await api("book/offline", post({ phase: "visible" }))).changed, false);
+  const claim = await api("widgets/interact", post({ cardId: "022" }));
+  assert.match(claim.widget.statusText, /6 份/);
+  assert.equal((await api("auth/me")).book.widgets["022"].charges, 0);
+});
+
+test("026 replaces the online 15% with 50% offline, and a reload cannot replay it", async () => {
+  const { api, tick } = hunter({
+    collection: { "026|normal": 1 }, book: { deck: ["026", "022"], widgets: { "022": { cardId: "022", accrualAt: NOW } } },
+  });
+  await api("book/offline", post({ phase: "hidden" }));
+  tick(200_000);
+  const { session } = await api("book/offline", post({ phase: "visible" }));
+  assert.equal(session.book.widgets["022"].charges, 1);
+  assert.equal(session.book.widgets["022"].accrualAt, NOW + 200_000);
+  assert.equal((await api("auth/me")).book.widgets["022"].charges, 1);
+});

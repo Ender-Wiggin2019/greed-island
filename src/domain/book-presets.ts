@@ -72,6 +72,21 @@ export const TIMED_OUTPUT_CARD_IDS: ReadonlySet<string> = new Set([
   "585",
 ]);
 
+/** Base wall-clock intervals used only when the caller cannot provide the
+ * already-evaluated old-deck intervals. Runtime callers should pass
+ * `shortCycleByCardId` so auras, haste affixes, Kiton, and real capacity caps
+ * are respected. */
+export const SHORT_ACCRUAL_INTERVAL_MS: Readonly<Record<string, number>> = Object.freeze({
+  "022": 5 * 60_000,
+  "046": 6 * 60_000,
+  "009": 5 * 60_000,
+  "069": 5 * 60_000,
+  "078": 5 * 60_000,
+  "093": 6 * 60_000,
+  "006": 4 * 60_000,
+  "008": 4 * 60_000,
+});
+
 export function createDefaultPresets(initialDeck: string[] = []): Record<BookPresetId, BookPreset> {
   const safeDeck = Array.isArray(initialDeck) ? initialDeck.map(String) : [];
   return {
@@ -163,6 +178,28 @@ export interface DiffDeckContext {
   vaults?: Record<string, { stored?: number; charges?: number }> | null;
   /** Pre-change effective speed multiplier per card ID so paused/kept sanctuaries & eggs preserve boosted elapsed time. */
   speedByCardId?: ReadonlyMap<string, number> | Record<string, number> | null;
+  /**
+   * Pre/post-change wall-clock accrual details for short-cycle cards.
+   *
+   * `oldIntervalMs` must be the effective interval under the committed deck;
+   * `nextIntervalMs` is the interval after applying the draft deck. Supplying
+   * both lets a reorder preserve the fractional cycle without replaying the
+   * whole old elapsed span at the new speed. `maxCharges` is the real old
+   * storage cap (including 099, sub-affix, and solo-card modifiers), while the
+   * custom fields describe 008's fish pool.
+   *
+   * This is deliberately data-only so adventure-actions can pass values from
+   * its existing pipeline evaluation without creating a widgets-engine cycle.
+   */
+  shortCycleByCardId?: ReadonlyMap<string, ShortCycleAccrual> | Record<string, ShortCycleAccrual> | null;
+}
+
+export interface ShortCycleAccrual {
+  oldIntervalMs: number;
+  nextIntervalMs?: number;
+  maxCharges?: number;
+  maxCustomValue?: number;
+  customGrowthPerCycle?: number;
 }
 
 function lookupSpeed(cardId: string, speedByCardId: DiffDeckContext["speedByCardId"]): number {
@@ -173,6 +210,35 @@ function lookupSpeed(cardId: string, speedByCardId: DiffDeckContext["speedByCard
       : (speedByCardId as Record<string, number>)[cardId];
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? Math.max(0.25, n) : 1;
+}
+
+function lookupShortCycle(
+  cardId: string,
+  shortCycleByCardId: DiffDeckContext["shortCycleByCardId"],
+): ShortCycleAccrual | undefined {
+  if (!shortCycleByCardId) return undefined;
+  const raw =
+    shortCycleByCardId instanceof Map
+      ? shortCycleByCardId.get(cardId)
+      : (shortCycleByCardId as Record<string, ShortCycleAccrual>)[cardId];
+  if (!raw || typeof raw !== "object") return undefined;
+  const oldIntervalMs = Number(raw.oldIntervalMs);
+  if (!Number.isFinite(oldIntervalMs) || oldIntervalMs <= 0) return undefined;
+  const nextIntervalMs = Number(raw.nextIntervalMs);
+  const maxCharges = Number(raw.maxCharges);
+  const maxCustomValue = Number(raw.maxCustomValue);
+  const customGrowthPerCycle = Number(raw.customGrowthPerCycle);
+  return {
+    oldIntervalMs: Math.max(1, Math.round(oldIntervalMs)),
+    ...(Number.isFinite(nextIntervalMs) && nextIntervalMs > 0
+      ? { nextIntervalMs: Math.max(1, Math.round(nextIntervalMs)) }
+      : {}),
+    ...(Number.isFinite(maxCharges) && maxCharges >= 0 ? { maxCharges: Math.floor(maxCharges) } : {}),
+    ...(Number.isFinite(maxCustomValue) && maxCustomValue >= 0 ? { maxCustomValue: Math.floor(maxCustomValue) } : {}),
+    ...(Number.isFinite(customGrowthPerCycle) && customGrowthPerCycle > 0
+      ? { customGrowthPerCycle: Math.floor(customGrowthPerCycle) }
+      : {}),
+  };
 }
 
 function lookupName(cardId: string, catalogById: DiffDeckContext["catalogById"]): string {
@@ -329,21 +395,18 @@ export function commitBookPresetDraft(
     bookState.widgets = {};
   }
 
-  // 1. Short-cycle timed cards: bank any already-earned full charges up to `now` before re-anchoring,
-  //    so swapping presets never wipes idle-accrued charges (only partial in-flight progress resets).
-  const SHORT_ACCRUAL_INTERVAL_MS: Record<string, number> = {
-    "022": 5 * 60_000,
-    "046": 6 * 60_000,
-    "009": 5 * 60_000,
-    "069": 5 * 60_000,
-    "078": 5 * 60_000,
-    "093": 6 * 60_000,
-    "006": 4 * 60_000,
-    "008": 4 * 60_000,
+  // 1. Short-cycle timed cards: bank any already-earned full charges up to `now` before re-anchoring.
+  //    The caller supplies the old deck's effective interval/cap when available;
+  //    the fallback keeps legacy callers deterministic but cannot know auras.
+  const defaultShortCycleMax = (cardId: string): number => {
+    if (cardId === "006" || cardId === "009") return 6;
+    if (cardId === "078") return 3;
+    return 3;
   };
   for (const item of diff.resetItems) {
     const prev = bookState.widgets[item.cardId];
-    const interval = SHORT_ACCRUAL_INTERVAL_MS[item.cardId];
+    const accrual = lookupShortCycle(item.cardId, ctx.shortCycleByCardId);
+    const interval = accrual?.oldIntervalMs ?? SHORT_ACCRUAL_INTERVAL_MS[item.cardId];
     const prevAnchor = Number(prev?.accrualAt);
     const elapsed = Number.isFinite(prevAnchor) && prevAnchor > 0 ? Math.max(0, now - prevAnchor) : 0;
     const baseCharges = Math.max(0, Math.floor(Number(prev?.charges) || 0));
@@ -351,14 +414,19 @@ export function commitBookPresetDraft(
     let preservedCharges = baseCharges;
     if (item.cardId === "008") {
       const fishCount = Math.max(0, Math.floor(Number(nextCustom.fishCount) || 0));
-      if (fishCount > 0 && interval) {
-        const grown = Math.min(24, fishCount + Math.floor(elapsed / interval) * 2);
+      if (fishCount > 0 && interval && item.reason === "removed") {
+        const maxFish = accrual?.maxCustomValue ?? 24;
+        const growth = accrual?.customGrowthPerCycle ?? 2;
+        const grown = Math.min(maxFish, fishCount + Math.floor(elapsed / interval) * growth);
         nextCustom.fishCount = grown;
       }
     } else if (interval && item.reason === "removed") {
-      const maxBank = item.cardId === "006" ? 6 : item.cardId === "009" ? 12 : 10;
+      const maxBank = Math.max(accrual?.maxCharges ?? defaultShortCycleMax(item.cardId), Math.min(baseCharges, Number(nextCustom.offlineCharges) || 0));
       const earned = Math.floor(elapsed / interval);
       preservedCharges = Math.min(maxBank, baseCharges + earned);
+    }
+    if (interval && item.cardId !== "008") {
+      preservedCharges = Math.min(Math.max(accrual?.maxCharges ?? defaultShortCycleMax(item.cardId), Number(nextCustom.offlineCharges) || 0), preservedCharges);
     }
     bookState.widgets[item.cardId] = {
       cardId: item.cardId,
@@ -372,6 +440,53 @@ export function commitBookPresetDraft(
       lastTriggeredAt: prev?.lastTriggeredAt ?? 0,
       custom: nextCustom,
     };
+  }
+
+  // A kept short-cycle card can still have changed speed when an aura moves,
+  // disappears, or is inserted to its left. Bake whole old-deck cycles now and
+  // carry only the fractional remainder into the new interval. Without this
+  // checkpoint the next view interprets all historical wall time at the new
+  // speed (a reorder silently creates output from before the reorder).
+  if (diff.changed && ctx.shortCycleByCardId) {
+    for (const cardId of diff.keptIds) {
+      const accrual = lookupShortCycle(cardId, ctx.shortCycleByCardId);
+      const prev = bookState.widgets[cardId];
+      if (!accrual || !prev) continue;
+      const oldInterval = accrual.oldIntervalMs;
+      const nextInterval = accrual.nextIntervalMs ?? oldInterval;
+      const anchor = Number(prev.accrualAt);
+      const elapsed = Number.isFinite(anchor) && anchor > 0 ? Math.max(0, now - anchor) : 0;
+      const baseCharges = Math.max(0, Math.floor(Number(prev.charges) || 0));
+      const nextCustom = prev.custom ? { ...prev.custom } : {};
+      const maxCharges = Math.max(accrual.maxCharges ?? defaultShortCycleMax(cardId), Math.min(baseCharges, Number(nextCustom.offlineCharges) || 0));
+
+      if (cardId === "008") {
+        const fishCount = Math.max(0, Math.floor(Number(nextCustom.fishCount) || 0));
+        const maxFish = accrual.maxCustomValue ?? 24;
+        const growth = accrual.customGrowthPerCycle ?? 2;
+        if (fishCount > 0) {
+          nextCustom.fishCount = Math.min(maxFish, fishCount + Math.floor(elapsed / oldInterval) * growth);
+        }
+        const fishFull = Math.max(0, Math.floor(Number(nextCustom.fishCount) || 0)) >= maxFish;
+        const remainder = fishFull ? 0 : Math.floor((elapsed % oldInterval) * nextInterval / oldInterval);
+        bookState.widgets[cardId] = {
+          ...prev,
+          accrualAt: fishFull ? now : Math.max(0, now - remainder),
+          custom: nextCustom,
+        };
+        continue;
+      }
+
+      const nextCharges = Math.min(maxCharges, baseCharges + Math.floor(elapsed / oldInterval));
+      const full = nextCharges >= maxCharges;
+      const remainder = full ? 0 : Math.floor((elapsed % oldInterval) * nextInterval / oldInterval);
+      bookState.widgets[cardId] = {
+        ...prev,
+        charges: nextCharges,
+        accrualAt: full ? now : Math.max(0, now - remainder),
+        custom: nextCustom,
+      };
+    }
   }
 
   // 2. Long-cycle sanctuaries & eggs: PAUSE speed-adjusted elapsed ms on remove,

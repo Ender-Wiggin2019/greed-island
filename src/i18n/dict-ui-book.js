@@ -10,6 +10,19 @@ registerDict({
   // BookStage, Binder Model, BookCover, BookDeckDock, BookDraftControls,
   // BookCascade, BinderPager, SlotBadges, CardInspector, CardPickerGrid
   // =========================================================================
+  "左侧至少放 1 张出战卡，才能产生增幅": { ja: "効果を強化するには左側にカードを 1 枚以上置いてください", en: "Put at least one active card to the left to generate a boost." },
+  "右侧卡牌的效果固定，不受数值增幅影响": { ja: "右隣の効果は固定で、数値強化は適用されません", en: "The card to the right has a fixed effect and cannot be amplified." },
+  "全幅异画 · 双副词条槽": { ja: "フルアート · サブ効果枠 2 個", en: "Full Art · Two Sub-Affix Slots" },
+  "右侧紧邻的格子需要一张生效中的卡": { ja: "右隣に有効なカードを置いてください", en: "Place an active card immediately to the right." },
+  "这张票减价 {pct}%": { ja: "この券の割引率 {pct}%", en: "This ticket saves {pct}%" },
+  "这张票减价 {base}% → {pct}%": { ja: "この券の割引率 {base}% → {pct}%", en: "Ticket discount {base}% → {pct}%" },
+  "买包基础减价 6%，增幅会提高减价比例，四舍五入到整数百分比": { ja: "パック購入時に基本 6% 引き。効果の強化後に割引率を整数に四捨五入", en: "Save 6% on packs. Boosts increase the discount, rounded to the nearest percent." },
+  "计时秘宝": { ja: "タイマー系アイテム", en: "Timed Relic" },
+  "短周期秘宝": { ja: "短周期アイテム", en: "Short-cycle Relic" },
+  "未读新卡": { ja: "未確認の新しいカード", en: "Unread new card" },
+  "Book! 有未查看的新卡": { ja: "Book! に未確認の新しいカードがあります", en: "Book! has unread cards" },
+  "Book! 有空余出战格": { ja: "Book! に空きスロットがあります", en: "Book! has open slots" },
+  "查看 Book!": { ja: "Book! を見る", en: "View Book!" },
   "Book! 出战页": { ja: "Book! バトルページ", en: "Book! Battle Page" },
   "出战页": { ja: "バトルページ", en: "Battle Page" },
   "出战格": { ja: "バトルスロット", en: "Battle Slots" },
@@ -353,9 +366,9 @@ registerDict({
     ja: "コネクッション · どの【生物】カードの下に敷く？",
     en: "Favor Cushion · Place under which Creature?",
   },
-  "先在出战页放入至少 1 张【生物】卡，即可垫入增强 +25%～+45%。": {
-    ja: "先にバトルページへ【生物】カードを1枚以上配置すると、+25%〜+45% 強化できます。",
-    en: "Place at least 1 Creature card on the Battle Page to boost it by +25% to +45%.",
+  "先在出战页放入至少 1 张【生物】卡，即可垫入增强 +20%～+30%。": {
+    ja: "先にバトルページへ【生物】カードを1枚以上配置すると、+20%〜+30% 強化できます。",
+    en: "Place at least 1 Creature card on the Battle Page to boost it by +20% to +30%.",
   },
   " · 已垫入": { ja: " · 敷き込み中", en: " · Bound" },
   "点右侧按钮装上或卸下 · 最多 {max} 条": {
@@ -1724,6 +1737,16 @@ registerDict({
 registerPatterns(
   // Japanese dynamic patterns
   [
+    [/^四次元口袋定时攒金币，当前最多存 (\d+) 份$/, "腹袋にコインが定期的に貯まる（現在の上限 $1 回分）"],
+    [/^通行券 · 减价 (\d+)%$/, "回数券 · $1% 引き"],
+    [/^万用通行回数券：全店常驻降价 (\d+)%$/, "万能通行回数券：全店 $1% 引き"],
+    [/^兑换券 · 减价 (\d+)%$/, "交換券 · $1% 引き"],
+    [/^支配者邀请 · 减价 (\d+)%$/, "支配者の招待状 · $1% 引き"],
+    [/^熊猫管家 · 存量上限 \+(\d+)$/, "メイドパンダ · 保管上限 +$1"],
+    [/^详细地图 · 旅途门槛 -(\d+)%$/, "詳細地図 · 旅路必要量 -$1%"],
+    [/^小矮人 · 离线 \+(\d+)%$/, "小人 · オフライン +$1%"],
+    [/^通行票 · 减价 (\d+)%$/, "通行券 · $1% 引き"],
+    [/^通行票：全店卡包减价 (\d+)%$/, "通行券：全パック $1% 引き"],
     [/^配置\s*(\d+)$/, "デッキ $1"],
     [/^(\d+)\s*天\s*(\d+)\s*时$/, "$1日 $2時間"],
     [/^(\d+)\s*时\s*(\d+)\s*分$/, "$1時間 $2分"],
@@ -1735,6 +1758,16 @@ registerPatterns(
   ],
   // English dynamic patterns
   [
+    [/^四次元口袋定时攒金币，当前最多存 (\d+) 份$/, "Periodically stores Coins in its pocket (current capacity: $1 batches)"],
+    [/^通行券 · 减价 (\d+)%$/, "Pass · $1% off"],
+    [/^万用通行回数券：全店常驻降价 (\d+)%$/, "All-Purpose Pass: Save $1% in the shop"],
+    [/^兑换券 · 减价 (\d+)%$/, "Exchange Ticket · $1% off"],
+    [/^支配者邀请 · 减价 (\d+)%$/, "Ruler’s Invitation · $1% off"],
+    [/^熊猫管家 · 存量上限 \+(\d+)$/, "Panda Maid · Storage Cap +$1"],
+    [/^详细地图 · 旅途门槛 -(\d+)%$/, "Detailed Map · Journey -$1%"],
+    [/^小矮人 · 离线 \+(\d+)%$/, "Dwarfs · Offline +$1%"],
+    [/^通行票 · 减价 (\d+)%$/, "Transport Ticket · $1% off"],
+    [/^通行票：全店卡包减价 (\d+)%$/, "Transport Ticket: Save $1% on all packs"],
     [/^配置\s*(\d+)$/, "Preset $1"],
     [/^(\d+)\s*天\s*(\d+)\s*时$/, "$1d $2h"],
     [/^(\d+)\s*时\s*(\d+)\s*分$/, "$1h $2m"],
