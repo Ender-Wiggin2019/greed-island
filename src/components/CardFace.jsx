@@ -7,6 +7,7 @@ import { ILLUSTRATED_CARD_BACK_URL, ILLUSTRATED_FULL_FRAME_URL, normalFrameURL }
 import { formatRankLimit, getRarityTier, hasAutoShimmer } from "../utils/rarity";
 import { getFoilCanvasSize, renderCardFoilToCanvas } from "../utils/foilShader";
 import useSpringTilt from "../utils/useSpringTilt";
+import { useRenderQuality } from "../utils/render-quality";
 import CardImage from "./CardImage";
 import { observeCardPrint } from "../utils/card-print";
 import "../styles/card-artwork.css";
@@ -97,13 +98,13 @@ const FOIL_SIZE = getFoilCanvasSize();
 export default React.memo(function CardFace({
   card,
   variant = "normal",
-  tilt = false,
-  idleWobble = false,
-  autoShimmer = undefined,
-  showcase = false,
+  tilt: wantsTilt = false,
+  idleWobble: wantsWobble = false,
+  autoShimmer: wantsShimmer = undefined,
+  showcase: wantsShowcase = false,
   flipped = false,
   compact = false,
-  lite = false,
+  lite: wantsLite = false,
   thumbnail = false,
   openingArt,
   previewFrame,
@@ -112,6 +113,13 @@ export default React.memo(function CardFace({
 }) {
   const { frame: activeFrame } = useCardFrame();
   const frame = previewFrame || activeFrame;
+  // 画质「流畅」 prints every card flat, wherever it is shown.
+  const flat = useRenderQuality() === "low";
+  const lite = flat || wantsLite;
+  const tilt = !flat && wantsTilt;
+  const idleWobble = !flat && wantsWobble;
+  const showcase = !flat && wantsShowcase;
+  const autoShimmer = flat ? false : wantsShimmer;
   const full = variant === "alt";
   const tier = getRarityTier(card);
   const rankLimit = formatRankLimit(card);

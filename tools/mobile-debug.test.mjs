@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browserLabel, findings, frameStats, noIssue, toggleObservation } from "../debug/diagnostics.js";
+import { browserLabel, findings, frameStats, noIssue, qualityText, toggleObservation } from "../debug/diagnostics.js";
 
 test("mobile reports identify the browser without copying identifiers from the UA", () => {
   const sample = "Mozilla/5.0 (Linux; Android 12; secret-model) AppleWebKit/537.36 Chrome/114.0.0.0 HuaweiBrowser/14.3.7.312 Mobile Safari/537.36 private-id/123";
@@ -28,4 +28,14 @@ test("manual observations stay distinct from test signals and cannot contradict 
   assert.deepEqual(findings({...run, interrupted:"转到后台"}), ["转到后台"]);
   assert.deepEqual(findings({...run, probe:[{css:6,actual:12}], unreadyFrames:3}), ["小字可能被放大", "翻牌中图片未就绪"]);
   assert.deepEqual(findings({...run, packs:[{width:384}], missing:1}), ["卡包使用备用图", "图片加载异常"]);
+});
+
+test("the report says which render quality was used, and why it was lowered", () => {
+  const auto = { preference: "auto", level: "balanced", device: "balanced", lowered: null };
+  assert.equal(qualityText(auto), "自动 → 均衡（本机起始 均衡）");
+  assert.equal(qualityText({ ...auto, preference: "high", level: "high" }), "手动 精美");
+  assert.equal(qualityText({ ...auto, level: "low", lowered: { to: "low", reason: "opening", p95: 130 } }),
+    "自动 → 流畅（本机起始 均衡，因掉帧降档，P95 130 ms）");
+  assert.equal(qualityText({ ...auto, level: "low", lowered: { to: "low", reason: "stereo-lost", p95: 0 } }),
+    "自动 → 流畅（本机起始 均衡，因绘图环境丢失降档）");
 });

@@ -82,6 +82,7 @@
 
 .dialog.gi-perks-dialog.wide {
   width: min(568px, calc(100% - 24px - var(--gi-safe-left) - var(--gi-safe-right)));
+  max-height: calc(100vh - var(--gi-safe-top) - var(--gi-safe-bottom) - 24px);
   max-height: calc(100dvh - var(--gi-safe-top) - var(--gi-safe-bottom) - 24px);
   inset: var(--gi-safe-top) var(--gi-safe-right) var(--gi-safe-bottom) var(--gi-safe-left);
   margin: auto;

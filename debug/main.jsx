@@ -4,12 +4,15 @@ import catalog from "../data/cards.json" with { type: "json" };
 import "../src/styles/tokens.css";
 import "../src/styles/cards.css";
 import "../src/styles/opening.css";
+import "../src/styles/render-quality.css";
+import "../src/styles/legacy-browsers.css";
 import CardFace, { CardBack } from "../src/components/CardFace.jsx";
 import { PackArt } from "../src/components/Pack.jsx";
 import { localizeCard } from "../src/card-language.js";
 import { getRevealSpec } from "../src/utils/rarity.js";
+import { renderQualityLabel } from "../src/utils/render-quality.js";
 import { copyTextToClipboard } from "../src/utils/share-export.js";
-import { findings, noIssue, toggleObservation } from "./diagnostics.js";
+import { findings, noIssue, qualityText, toggleObservation } from "./diagnostics.js";
 import { createRun, runChecks } from "./run.js";
 import "./page.css";
 
@@ -29,7 +32,7 @@ function makeRun({ language, frame, round, previous }) {
 function Cards({run, phase, guides, open}) {
   const settled = phase === "print";
   return (
-    <div className={["dx-fan opening-overlay", run.previous && "dx-flat", run.lightDevice && "is-light-device", run.lightFan && "is-light-fan", guides && "with-guides"].filter(Boolean).join(" ")}>
+    <div className={["dx-fan opening-overlay", run.previous && "dx-flat", run.lightDevice && "is-light-device", run.lightFan && "is-light-fan", run.flatFan && "is-flat-fan", guides && "with-guides"].filter(Boolean).join(" ")}>
       {run.opening.cards.map((card, i) => (
         <div className="dx-sample" key={card.id}>
           <div className="hs-flip-stage">
@@ -126,11 +129,13 @@ function reportText(run, seen) {
     d.width + "×" + d.height + " CSS px · DPR " + d.dpr + " · 视口缩放 " + d.zoom + "%",
     "逻辑核心 " + (d.cores || "未知") + " · 设备内存估计 " + (d.memory ? d.memory + " GB" : "未知"),
     "网络 " + (d.network || "未知") + " · 省流 " + yes(d.saveData) + " · Service Worker 接管 " + yes(d.sw),
-    "减弱动态 " + yes(d.reduced) + " · 轻量设备策略 " + yes(run.lightDevice) + " · 多卡简化 " + yes(run.lightFan),
+    "减弱动态 " + yes(d.reduced),
+    "画质 " + qualityText(run.quality),
     labels[run.language] + " · " + labels[run.frame] + " · 目标插画 " + (run.art === "thumb" ? "480" : "896") + " px",
     "字号估算 " + run.probe.map(p => p.css + "→" + (p.actual ?? "?")).join(" / ") + " px",
     run.gl !== undefined && "WebGL 可用 " + yes(run.gl) + " · Object.hasOwn 兼容处理 " + yes(document.documentElement.dataset.hasOwnFallback),
     "浏览器支持　" + Object.entries(d.features).map(([k,v])=> k + " " + yes(v)).join("，"),
+    d.fallbacks.length > 0 && "已改用后备样式　" + d.fallbacks.join("、"),
     ...run.packs.map(p => "卡包 " + p.id + "　" + (p.width ? p.width + " px" : "未就绪") + " · " + p.ms + " ms"),
     run.preloadMs != null && ("预载 " + run.preloadMs + " ms · " + (run.preloadTimeout ? "超时" : run.failed.length ? "失败 " + run.failed.join("、") : "完成")),
     run.backs != null && "卡背就绪 " + run.backs + "/3",
@@ -191,6 +196,11 @@ function Feedback({run, restart, compact, setCompact}) {
       {copy && <p className="dx-tip" role="status">{copy}</p>}
       {!run.previous && run.complete && !run.device.reduced &&
         <button className="dx-compare" onClick={compare}>用同一组卡做平面对照</button>}
+      <div className="dx-real">
+        <p>三张小卡正常、游戏里仍缺画面时，请实际开一张大卡：</p>
+        <a className="gi-btn gi-btn--paper" href="?open=full_art">开一张全幅</a>
+        <a className="gi-btn gi-btn--paper" href="?open=stereo_art">开一张立体</a>
+      </div>
       <details ref={details}>
         <summary>完整报告与指标说明</summary>
         <textarea aria-label="完整诊断报告" readOnly value={report} ref={field} rows={12} />
@@ -273,7 +283,7 @@ function TestPage({settings, restart}) {
       </header>
       <div className="dx-env">
         <strong>{d.browser}</strong>
-        <div>{d.width} × {d.height} · DPR {d.dpr} · {run.previous ? "平面对照" : run.lightFan ? "轻量翻牌" : "标准翻牌"} · {version}</div>
+        <div>{d.width} × {d.height} · DPR {d.dpr} · {run.previous ? "平面对照 · " : ""}画质 {renderQualityLabel(run.quality.level)} · {version}</div>
       </div>
       <section ref={root} className="dx-stage">
         {stage.pack ? <div className="counter-pack"><PackArt id={stage.pack} interactive={false} /></div>

@@ -1,0 +1,53 @@
+/* ==========================================================================
+   Older phone kernels (vendor and in-app browsers lag years behind Chrome).
+   Everything here sits behind @supports, so current browsers skip it.
+   ========================================================================== */
+
+/* ---------- Outlined text, Chromium before 123 ----------
+   Those kernels ignore paint-order on HTML text: the outline is drawn over
+   the letters and turns a small name into a black smear. Draw the outline as
+   hard shadows instead. light-dark() shipped in the same release; the first
+   two tests leave out Safari and Firefox, which draw the outline correctly.
+   !important because the book and the dialogs load their CSS later. */
+@supports (overflow-anchor: auto) and (-webkit-box-reflect: below 0) and (not (color: light-dark(#000, #fff))) {
+  :is(
+    .gi-title, .gip-card-name, .gipo-fullart-title, .gi-arrival-ping, .gi-arrival-stamp, .gi-arrival-city h1,
+    .shell .gi-help-hero h1, .opening-brand h2, .card-notes h3, .dialog-head h2,
+    .gb-brand b, .gb-title h2, .gb-summon-word, .gb-mdock-head h3
+  ) {
+    -webkit-text-stroke: 0 !important;
+    text-shadow:
+      0.07em 0 0 var(--ink-900), -0.07em 0 0 var(--ink-900),
+      0 0.07em 0 var(--ink-900), 0 -0.07em 0 var(--ink-900),
+      0.05em 0.05em 0 var(--ink-900), -0.05em 0.05em 0 var(--ink-900),
+      0.05em -0.05em 0 var(--ink-900), -0.05em -0.05em 0 var(--ink-900),
+      0.05em 0.13em 0 var(--ink-900), -0.05em 0.13em 0 var(--ink-900), 0 0.16em 0 var(--ink-900) !important;
+  }
+  .gi-arrival-city h1 span { text-shadow: none !important; }
+}
+
+/* ---------- Stage grounds, before color-mix() (Chromium 111, Safari 16.2) ----------
+   A background that contains var() is thrown away as a whole when color-mix()
+   is unknown, and an earlier fallback line is thrown away with it. */
+@supports not (color: color-mix(in srgb, red, red)) {
+  .opening-bg-swirl {
+    background:
+      radial-gradient(circle at 50% 46%, var(--night-600) 0 min(31vw, 40vh), transparent 0),
+      radial-gradient(130% 80% at 50% -12%, var(--night-500), transparent 58%),
+      linear-gradient(180deg, var(--night-700) 0%, var(--night-800) 52%, var(--night-950) 100%);
+  }
+  .opening-spotlight-scrim { background: radial-gradient(circle at 50% 48%, transparent 0 22%, rgba(18, 12, 51, 0.72) 70%); }
+  .opening-eclipse-scrim {
+    background: radial-gradient(circle at 50% 48%, rgba(18, 12, 51, 0.14) 0%, rgba(18, 12, 51, 0.88) 46%, var(--night-950) 100%);
+  }
+  .gi-rarity-splash { background: radial-gradient(ellipse 85% 90% at 50% 60%, rgba(18, 16, 26, 0.8) 0%, rgba(3, 6, 10, 0.9) 74%); }
+  .gi-rarity-splash.style-sovereign { background: radial-gradient(ellipse 92% 96% at 50% 56%, rgba(58, 38, 10, 0.84) 0%, rgba(5, 4, 2, 0.94) 76%); }
+  .opening-stereo-highlight { border-color: var(--stereo-accent); background: var(--panel-2); box-shadow: var(--pop-1); }
+  .card-detail .detail-stage { background: radial-gradient(circle at 50% 42%, var(--stage-hi), var(--stage) 72%); }
+  .as-reel, .as-row.is-spinning .as-reel { background: var(--night-700); }
+}
+
+/* ---------- The chosen option in the settings, before :has() (Chromium 105) ---------- */
+@supports not selector(:has(a)) {
+  .settings-mode-box input:checked + span { color: var(--sun); text-decoration: underline 2px; text-underline-offset: 5px; }
+}

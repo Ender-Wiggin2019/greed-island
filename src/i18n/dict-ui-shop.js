@@ -914,6 +914,14 @@ registerDict({
   "标准": { ja: "標準", en: "Normal" },
   "快速 ×2": { ja: "高速 ×2", en: "Fast ×2" },
   "极速 ×4": { ja: "超速 ×4", en: "Turbo ×4" },
+  "画质": { ja: "画質", en: "Graphics" },
+  "自动": { ja: "自動", en: "Auto" },
+  "精美": { ja: "高画質", en: "High" },
+  "均衡": { ja: "バランス", en: "Balanced" },
+  "流畅": { ja: "軽量", en: "Smooth" },
+  "当前使用「{quality}」。": { ja: "現在は「{quality}」です。", en: "Currently using {quality}. " },
+  "画面卡顿，已自动降为「{quality}」。": { ja: "動作が重いため「{quality}」に下げました。", en: "Lowered to {quality} because frames were slow. " },
+  "开包卡顿或卡面显示不完整时，请选「流畅」。": { ja: "開封が重い、またはカードが欠けて表示される場合は「軽量」を選んでください。", en: "Choose Smooth if opening packs stutters or cards look incomplete." },
 
   // ---- Auth.jsx ----
   "本机账号": { ja: "ローカルアカウント", en: "Local Account" },

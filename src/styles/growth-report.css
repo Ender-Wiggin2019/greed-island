@@ -19,6 +19,7 @@
 .gr-sheet {
   position: relative;
   width: min(420px, 100%);
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: hidden auto;
   border: var(--line) solid var(--ink-900);

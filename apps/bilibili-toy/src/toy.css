@@ -20,6 +20,7 @@
 }
 :root .gi-wsheet {
   padding-inline: var(--gi-safe-left) var(--gi-safe-right);
+  max-height: min(88vh, calc(100vh - var(--gi-safe-top)));
   max-height: min(88dvh, calc(100dvh - var(--gi-safe-top)));
 }
 
@@ -34,8 +35,10 @@
     display: grid;
     grid-template-columns: var(--arrival-columns);
     align-content: center;
+    row-gap: clamp(12px, 2vh, 22px);
     row-gap: clamp(12px, 2dvh, 22px);
     width: 100%;
+    min-height: 100vh;
     min-height: 100dvh;
     aspect-ratio: auto;
     padding: max(58px, calc(var(--gi-safe-top) + 12px))
@@ -120,6 +123,7 @@
     display: grid;
     grid-template-columns: var(--arrival-columns);
     grid-column: 1 / -1;
+    row-gap: clamp(12px, 2vh, 20px);
     row-gap: clamp(12px, 2dvh, 20px);
     min-width: 0;
   }
@@ -165,6 +169,7 @@
   .gi-arrival-portraits :checked ~ i::before { border-width: 0 0 2px 2px; }
 
   #arrival-player.gi-arrival-name-trigger {
+    height: clamp(44px, 6vh, 56px);
     height: clamp(44px, 6dvh, 56px);
     margin-top: 6px;
     padding-inline: 14px;
@@ -175,6 +180,7 @@
   .gi-arrival-name-menu {
     top: auto;
     bottom: calc(100% + 5px);
+    max-height: min(176px, 37vh);
     max-height: min(176px, 37dvh);
   }
   .gi-arrival-name-menu button { padding-inline: 12px; font-size: 18px; }
@@ -188,6 +194,7 @@
 
   .gi-arrival .gi-arrival-pass {
     justify-self: center;
+    width: min(94%, max(220px, 45vh));
     width: min(94%, max(220px, 45dvh));
     animation-name: gi-toy-arrival-issue;
   }

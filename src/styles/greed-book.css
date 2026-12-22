@@ -1700,6 +1700,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   position: fixed;
   z-index: 30;
   width: 320px;
+  max-height: calc(100vh - 120px);
   max-height: calc(100dvh - 120px);
   overflow-y: auto;
   display: flex;
@@ -1882,9 +1883,12 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   z-index: 25;
   left: 50%;
   top: 50%;
+  width: min(300px, 60vw, 46vh);
   width: min(300px, 60vw, 46dvh);
   aspect-ratio: 340 / 440;
+  margin-left: calc(min(300px, 60vw, 46vh) / -2);
   margin-left: calc(min(300px, 60vw, 46dvh) / -2);
+  margin-top: calc(min(300px, 60vw, 46vh) * 440 / 340 / -2);
   margin-top: calc(min(300px, 60vw, 46dvh) * 440 / 340 / -2);
   pointer-events: none;
   opacity: 0;
@@ -2297,6 +2301,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     margin-top: 40px;
     /* Always leave a full screen of scroll below the 出战 dock, or a short
        binder page could never scroll it up to its pinned spot. */
+    min-height: calc(100vh - var(--header-h) - var(--mdock-h) - 88px - var(--tabbar-h) - 18px - var(--gi-safe-bottom));
     min-height: calc(100dvh - var(--header-h) - var(--mdock-h) - 88px - var(--tabbar-h) - 18px - var(--gi-safe-bottom));
   }
   .gb-bookmarks {
@@ -2390,6 +2395,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     top: auto;
     bottom: calc(var(--tabbar-h) + 16px + var(--gi-safe-bottom));
     width: auto;
+    max-height: min(62vh, 520px);
     max-height: min(62dvh, 520px);
     padding: 8px 14px 14px;
     border-radius: var(--r-xl);

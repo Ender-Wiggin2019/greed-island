@@ -51,6 +51,7 @@
   display: grid;
   place-items: center;
   width: min(330px, 74vw);
+  height: min(450px, 52vh);
   height: min(450px, 52dvh);
   perspective: 900px;
   pointer-events: none;
@@ -457,7 +458,7 @@
 
 /* ---------- Responsive ---------- */
 @media (max-width: 760px) {
-  .pub-stage { width: min(280px, 72vw); height: min(390px, 48dvh); }
+  .pub-stage { width: min(280px, 72vw); height: min(390px, 48vh); height: min(390px, 48dvh); }
   .pub-sticker { padding: 13px 18px 14px; }
   .pub-title { font-size: 18px; }
   .pub-title b { font-size: 30px; }
@@ -469,7 +470,7 @@
 }
 @media (max-height: 640px) {
   .pub-root { gap: 2px; padding-top: calc(8px + var(--gi-safe-top)); padding-bottom: calc(12px + var(--gi-safe-bottom)); }
-  .pub-stage { height: 40dvh; width: min(240px, 62vw); }
+  .pub-stage { height: 40vh; height: 40dvh; width: min(240px, 62vw); }
   .pub-copy { gap: 10px; }
   .pub-title b { font-size: 26px; }
   .pub-actions .gi-btn--lg { min-height: 46px; font-size: 18px; }

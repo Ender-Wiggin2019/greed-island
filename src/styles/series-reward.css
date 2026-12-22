@@ -149,6 +149,7 @@
   position: relative;
   display: grid;
   place-items: center;
+  width: min(236px, 60vw, calc(37vh * 2048 / 2947));
   width: min(236px, 60vw, calc(37dvh * 2048 / 2947));
   aspect-ratio: 2048 / 2947;
   margin: 2px 0;

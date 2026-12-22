@@ -3,8 +3,12 @@
 @import "./styles/opening.css";
 /* After opening.css: the broadcast layer overrides its fan/burst rules. */
 @import "./styles/opening-cast.css";
+/* After the stage styles it overrides. */
+@import "./styles/render-quality.css";
 @import "./styles/book.css";
 @import "./styles/admin.css";
+/* Last: fallbacks for older kernels. */
+@import "./styles/legacy-browsers.css";
 
 /* ==========================================================================
    GREED ISLAND · MASADORA MAGIC SHOP — CORE GAME CLIENT THEME

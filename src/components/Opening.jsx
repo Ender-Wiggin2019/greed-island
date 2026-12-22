@@ -57,7 +57,7 @@ import {
 import CardFace, { CardBack } from "./CardFace";
 import { useI18n } from "../i18n/react.jsx";
 import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
-import ParallaxCardFace from "./ParallaxCardFace.tsx";
+import OpeningStereoFace, { createStereoProgress } from "./OpeningStereoFace";
 import StereoThumbnail from "./StereoThumbnail";
 import { celebrateCoins } from "../utils/coin-fx";
 import ImageShareModal from "./ImageShareModal";
@@ -100,6 +100,7 @@ import { getRarityTier, getRevealSpec } from "../utils/rarity";
 import { formatOpeningShareText } from "../utils/share-export";
 import { getStoryTheme } from "../utils/story-themes";
 import { openingRateOf, useOpeningSpeed } from "../utils/opening-speed";
+import { useRenderQuality, watchFrames } from "../utils/render-quality";
 import { getParallaxCardAsset, getParallaxRaritySpec } from "../utils/parallax-cards.ts";
 import { evaluateParallaxReveal } from "../utils/parallax-reveal-timeline.ts";
 import { playParallaxRevealCue } from "../utils/parallaxRevealSfx.js";
@@ -590,8 +591,6 @@ export default function Opening({
   const isTenDraw = id === TEN_DRAW_PACK.id;
   const artSize = getOpeningArtSize(opening);
   const [lightDevice] = useState(() => prefersLightRendering());
-  const [phone] = useState(() => typeof window !== "undefined" && window.innerWidth <= 760);
-  const lightFan = lightDevice || (phone && opening.cards?.length >= 3);
   const isStarter = id === "starter";
   const isMilestonePassbook = id === "milestone-passbook";
   const isMilestoneDice = id === "milestone-dice";
@@ -606,6 +605,14 @@ export default function Opening({
   const [tearDir, setTearDir] = useState(1);
   // Per-card Hearthstone phases: "sealed" | "charging" | "flipping" | "revealed"
   const [cardPhases, setCardPhases] = useState({});
+  // 画质 may step down between two cards, never in the middle of a flip.
+  const animatingCard = Object.values(cardPhases).some((p) => p === "charging" || p === "flipping");
+  const liveQuality = useRenderQuality();
+  const qualityRef = useRef(liveQuality);
+  if (!animatingCard) qualityRef.current = liveQuality;
+  const quality = qualityRef.current;
+  const lightFan = quality !== "high";
+  const flatFan = quality === "low";
   // Per-card live rarity stage ("satin" -> "holo" -> "cosmos" -> "mythic" -> "alt") & implosion hold state
   const [slotDisplayKinds, setSlotDisplayKinds] = useState({});
   const [slotImploding, setSlotImploding] = useState({});
@@ -633,7 +640,7 @@ export default function Opening({
   // 立体全幅 uses the existing layer-assembly engine only for draw entries
   // explicitly marked `stereo`; normal and standard alt cards never enter
   // this map or pay the per-frame reveal cost.
-  const [stereoRevealProgress, setStereoRevealProgress] = useState({});
+  const [stereoProgress] = useState(createStereoProgress);
   const [stereoHighlight, setStereoHighlight] = useState(null);
   // Broadcast: whose affixes are on air, which beat, how far each beat got.
   const [castIdx, setCastIdx] = useState(null);
@@ -785,7 +792,7 @@ export default function Opening({
     setSeriesRewardDismissed(false);
     setSeriesRewardReplay(false);
     setSalvageStates({});
-    setStereoRevealProgress({});
+    stereoProgress.reset();
     setStereoHighlight(null);
     salvageRef.current = {};
     castBusyRef.current = false;
@@ -802,7 +809,7 @@ export default function Opening({
     setHeavenFastForward(false);
     setRevealedExtraCount(0);
     setExtraNotice(null);
-  }, [clearAllSlotTimers, clearExtraTimers, clearStereoAnimations, stageKey, writeTearProgress]);
+  }, [clearAllSlotTimers, clearExtraTimers, clearStereoAnimations, stageKey, stereoProgress, writeTearProgress]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -810,6 +817,11 @@ export default function Opening({
       mountedRef.current = false;
     };
   }, []);
+
+  // The burst and every flip are measured: in 自动, a device that cannot keep
+  // up draws the next card one tier lighter.
+  const measuring = step === "burst" || animatingCard;
+  useEffect(() => (measuring ? watchFrames("opening", quality) : undefined), [measuring, quality]);
 
   useEffect(() => {
     const prevFocus = document.activeElement;
@@ -949,12 +961,12 @@ export default function Opening({
     const isSovereign = item.stereoAsset.rarity === "sovereign-parallax";
 
     if (reduced) {
-      setStereoRevealProgress((prev) => ({ ...prev, [index]: 1 }));
+      stereoProgress.set(index, 1);
       stereoCueBeatRef.current.set(index, "settled");
       return;
     }
 
-    setStereoRevealProgress((prev) => ({ ...prev, [index]: 0 }));
+    stereoProgress.set(index, 0);
     playParallaxRevealCue("dimension-rift", isSovereign);
 
     const scales = {
@@ -969,7 +981,7 @@ export default function Opening({
     const tick = (now) => {
       if (!mountedRef.current) return;
       const progress = Math.min(1, Math.max(0, (now - startedAt) / duration));
-      setStereoRevealProgress((prev) => ({ ...prev, [index]: progress }));
+      stereoProgress.set(index, progress);
 
       const frame = evaluateParallaxReveal(progress, "materialize", scales);
       const lastCue = stereoCueBeatRef.current.get(index);
@@ -988,7 +1000,7 @@ export default function Opening({
     };
     const raf = requestAnimationFrame(tick);
     stereoRafRef.current.set(index, raf);
-  }, [resolvedCards, stopStereoAnimation]);
+  }, [resolvedCards, stereoProgress, stopStereoAnimation]);
 
   const settleStereoAssembly = useCallback((index) => {
     const item = resolvedCards[index];
@@ -999,8 +1011,8 @@ export default function Opening({
       playParallaxRevealCue("lock", item.stereoAsset.rarity === "sovereign-parallax");
     }
     stereoCueBeatRef.current.set(index, "settled");
-    setStereoRevealProgress((prev) => ({ ...prev, [index]: 1 }));
-  }, [resolvedCards, stopStereoAnimation]);
+    stereoProgress.set(index, 1);
+  }, [resolvedCards, stereoProgress, stopStereoAnimation]);
 
   // Base cards (pack's nominal cards) deal first; extra/bonus cards (叠张 / 诞生 / 附赠)
   // announce their triggering effect and slide in side-by-side at full size.
@@ -2263,7 +2275,7 @@ export default function Opening({
     phasesRef.current = Object.fromEntries(resolvedCards.map((item, index) => [index, "revealed"]));
 
     const displayKinds = Object.fromEntries(resolvedCards.map((item, index) => [index, item.reveal.kind]));
-    const stereoProgress = Object.fromEntries(
+    const stereoDone = Object.fromEntries(
       resolvedCards.flatMap((item, index) => (item.isStereo ? [[index, 1]] : [])),
     );
     setStep("cards");
@@ -2280,7 +2292,7 @@ export default function Opening({
     setSpotlightIdx(-1);
     setCallout(null);
     setChargeReady(false);
-    setStereoRevealProgress(stereoProgress);
+    stereoProgress.reset(stereoDone);
     setStereoHighlight(null);
     setCastIdx(null);
     setCastBusy(false);
@@ -2308,6 +2320,7 @@ export default function Opening({
     resolvedCards,
     spillIndices.length,
     step,
+    stereoProgress,
     triggerWelcomeCoinShower,
     welcomeReward,
   ]);
@@ -2921,13 +2934,15 @@ export default function Opening({
               <div className="hs-face hs-face-front" aria-hidden={isSealed}>
                 {!isSealed && (
                   isStereo ? (
-                    <ParallaxCardFace
+                    <OpeningStereoFace
                       card={item.card}
                       asset={item.stereoAsset}
-                      revealProgress={stereoRevealProgress[i] ?? 0}
+                      index={i}
+                      progress={stereoProgress}
+                      quality={quality}
                       revealMode="materialize"
-                      motionEnabled={!inspecting && isRevealed && beat === "cards"}
-                      showcase={!inspecting && isRevealed && beat === "cards" && castIdx === i}
+                      motionEnabled={!lightFan && !inspecting && isRevealed && beat === "cards"}
+                      showcase={!lightFan && !inspecting && isRevealed && beat === "cards" && castIdx === i}
                       depthIntensity={1.05}
                       foilIntensity={1.0}
                       className="opening-stereo-face"
@@ -3410,7 +3425,8 @@ export default function Opening({
       className={[
         "opening-overlay",
         lightFan ? "is-light-fan" : "",
-        lightDevice ? "is-light-device" : "",
+        lightDevice || flatFan ? "is-light-device" : "",
+        flatFan ? "is-flat-fan" : "",
         "theme-" + id,
         "phase-" + step,
         shakeLevel > 0 ? `stage-shake shake-${shakeLevel}` : "",
@@ -3431,7 +3447,7 @@ export default function Opening({
       <div className="opening-spotlight-scrim" aria-hidden="true" />
       <div className="opening-eclipse-scrim" aria-hidden="true" />
       <div className="opening-flash-layer" aria-hidden="true" />
-      <BurstCanvas ref={burstRef} className="opening-particles" lightweight={lightDevice} />
+      <BurstCanvas ref={burstRef} className="opening-particles" lightweight={lightFan} off={flatFan} />
 
       {/* Minimal Game-Client Top HUD (with live Coin Counter pill for coin flight target!) */}
       <header className="opening-hud">

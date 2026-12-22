@@ -1,3 +1,5 @@
+import { renderQualityLabel } from "../src/utils/render-quality.js";
+
 // Only whitelist browser/version tokens. An embedded browser's complete UA
 // can include unrelated identifiers and must not go into a shared report.
 export function browserLabel(ua) {
@@ -26,14 +28,28 @@ export function environment() {
     "图片解码接口": typeof Image.prototype.decode === "function",
     "字体接口": !!document.fonts?.load,
   };
+  // Missing ones have a fallback in the styles: worth knowing, not a fault.
+  const fallbacks = [
+    !supports("height", "1dvh") && "动态视口高度",
+    !supports("color", "color-mix(in srgb, red, red)") && "颜色混合",
+    !supports("color", "light-dark(red, red)") && "明暗双色",
+  ].filter(Boolean);
   return {
     browser: browserLabel(navigator.userAgent),
     width: innerWidth, height: innerHeight, dpr: Math.round(devicePixelRatio * 100) / 100,
     zoom: Math.round((window.visualViewport?.scale || 1) * 100),
     cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory,
     network: navigator.connection?.effectiveType, saveData: !!navigator.connection?.saveData,
-    sw: !!navigator.serviceWorker?.controller, reduced, features,
+    sw: !!navigator.serviceWorker?.controller, reduced, features, fallbacks,
   };
+}
+
+/** One line for a renderQuality.status(). */
+export function qualityText({ preference, level, device, lowered }) {
+  const name = renderQualityLabel;
+  if (preference !== "auto") return "手动 " + name(preference);
+  return "自动 → " + name(level) + "（本机起始 " + name(device) + (lowered ? "，因" + (lowered.reason.endsWith("-lost") ? "绘图环境丢失" : "掉帧") +
+    "降档" + (lowered.p95 ? "，P95 " + lowered.p95 + " ms" : "") : "") + "）";
 }
 
 // Compare the same glyph run with a large reference on the same device.

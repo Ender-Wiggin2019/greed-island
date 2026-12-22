@@ -145,6 +145,7 @@
 
 /* ---- Opening stage: bigger pack, seam at the printed seal, jagged lip ---- */
 .pack-stage.shop-art-v3.large {
+  height: min(560px, 60vh);
   height: min(560px, 60dvh);
   width: min(400px, 88vw);
 }

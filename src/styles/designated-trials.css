@@ -239,6 +239,7 @@
 
 .dt-modal {
   width: min(580px, 100%);
+  max-height: min(90vh, 840px);
   max-height: min(90dvh, 840px);
   display: flex;
   flex-direction: column;

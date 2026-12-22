@@ -92,6 +92,7 @@
 .evm-modal {
   position: relative;
   width: min(636px, 100%);
+  max-height: min(92vh, 860px);
   max-height: min(92dvh, 860px);
   overflow-x: hidden;
   overflow-y: auto;
@@ -1445,6 +1446,7 @@
 
   .evm-modal {
     border-radius: 20px;
+    max-height: 94vh;
     max-height: 94dvh;
   }
 
@@ -1488,7 +1490,7 @@
 /* A meeting is a quiet, untimed spread. Keep both exits visible on a phone. */
 .evm-modal.is-meeting { width: min(548px, 100%); }
 .evm-modal.is-meeting .evm-hero-img { animation: none; object-position: center 56%; }
-.evm-modal.is-meeting .evm-hero { height: clamp(132px, 23dvh, 208px); }
+.evm-modal.is-meeting .evm-hero { height: clamp(132px, 23vh, 208px); height: clamp(132px, 23dvh, 208px); }
 .evm-visitor {
   position: absolute;
   height: 79%;
@@ -1535,7 +1537,7 @@
 
 
 @media (max-height: 690px) {
-  .evm-modal.is-meeting .evm-hero { height: clamp(90px, 17dvh, 116px); }
+  .evm-modal.is-meeting .evm-hero { height: clamp(90px, 17vh, 116px); height: clamp(90px, 17dvh, 116px); }
   .evm-modal.is-meeting .evm-content { padding: 9px 12px 12px; gap: 7px; }
   .evm-modal.is-meeting .evm-story-head { gap: 4px; }
   .evm-modal.is-meeting .evm-outcome { gap: 9px; padding: 16px 10px 10px; }

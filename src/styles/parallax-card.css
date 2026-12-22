@@ -956,6 +956,30 @@
   }
 }
 
+/* 均衡 / 流畅: the planes and their travel stay, the shadows and blending that
+   had to be composited again on every frame go. */
+.gip-card-root.is-lean :is(.gip-plane-depth-aura, .gip-impact-flash, .gip-specular-glare) {
+  mix-blend-mode: normal;
+}
+.gip-card-root.is-lean .gip-specular-glare { inset: 0; }
+.gip-card-root.is-lean.is-assembling-open .gip-plane {
+  box-shadow: 0 0 0 1.5px rgba(255, 246, 224, 0.42);
+}
+/* One flat picture that tilts as a whole; only a flip or the X-ray view still
+   needs a 3D scene. */
+.gip-card-root.is-lean:not(.is-flipped):not(.is-exploded) :is(.gip-card-rotator, .gip-card-face, .gip-viewport) {
+  transform-style: flat;
+}
+.gip-card-root.is-lean:not(.is-flipped):not(.is-exploded) .gip-card-back-side { display: none; }
+.gip-card-root.is-lean:not(.is-exploded) .gip-slab-thickness { transform: none; }
+.gip-card-root.is-lean .gip-blueprint-cage { display: none; }
+.gip-card-root.is-lean.is-live :is(.gip-plane-depth-aura, .gip-plane-watermark, .gip-plane-inner-frame, .gip-plane-chrome, .gip-plane-foil) {
+  will-change: auto;
+}
+.gip-card-root.is-still :is(.gip-card-rotator, .gip-plane) {
+  will-change: auto;
+}
+
 /* Animated plates inherit the physical layout of each original image. */
 .gip-art-motion {
   position: absolute;

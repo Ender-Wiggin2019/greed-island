@@ -3,6 +3,7 @@ import { PRINT_WIDTH } from "../utils/card-print.js";
 import { useI18n } from "../i18n/react.jsx";
 import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
 import { playStereoMotion } from "../stereo-motion/player.js";
+import { reportContextLost, renderQuality, useRenderQuality } from "../utils/render-quality.js";
 import { stereoImageUrls } from "../utils/stereo-images.js";
 import type { CardCatalogEntry } from "../domain/types.ts";
 import { formatRankLimit } from "../utils/rarity.js";
@@ -24,6 +25,8 @@ import {
 import "../styles/parallax-card.css";
 
 const FOIL_SIZE = getParallaxFoilCanvasSize();
+// Matches the assembling perspective in parallax-card.css.
+const REVEAL_CAMERA_PX = 1480;
 
 const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
@@ -98,7 +101,8 @@ const INNER_FRAME_STROKE: Record<ParallaxRarityId, { primary: string; accent: st
   "event-parallax": { primary: "#9bf2ff", accent: "#ffd84d" },
 };
 
-function CollectorInnerFrameSvg({ rarity }: { rarity: ParallaxRarityId }) {
+// Both drawings are static: skip them while the reveal re-renders every frame.
+const CollectorInnerFrameSvg = React.memo(function CollectorInnerFrameSvg({ rarity }: { rarity: ParallaxRarityId }) {
   const { primary: strokePrimary, accent: strokeAccent } = INNER_FRAME_STROKE[rarity] || INNER_FRAME_STROKE["legend-parallax"];
   return (
     <svg
@@ -149,10 +153,10 @@ function CollectorInnerFrameSvg({ rarity }: { rarity: ParallaxRarityId }) {
       <polygon points="1984,1452 2002,1474 1984,1496 1966,1474" fill={strokePrimary} fillOpacity="0.85" />
     </svg>
   );
-}
+});
 
 /** Custom SVG 3D Blueprint Coordinate Cage shown during early layer-by-layer reveal */
-function BlueprintCageSvg({ accent }: { accent: string }) {
+const BlueprintCageSvg = React.memo(function BlueprintCageSvg({ accent }: { accent: string }) {
   return (
     <svg viewBox="0 0 2048 2947" preserveAspectRatio="none" fill="none" aria-hidden="true">
       <rect
@@ -189,7 +193,7 @@ function BlueprintCageSvg({ accent }: { accent: string }) {
       <path d="M120 260 V120 H260 M1928 260 V120 H1788 M120 2687 V2827 H260 M1928 2687 V2827 H1788" stroke="#fff9d6" strokeWidth="10" strokeLinecap="square" />
     </svg>
   );
-}
+});
 
 // A side-by-side comparison has one spring and one animation clock. The
 // reference print only projects the pose, and can steer the same camera.
@@ -231,6 +235,8 @@ export interface ParallaxCardFaceProps {
   motionEnabled?: boolean;
   /** Initial animation phase offset for staggered galleries */
   phase?: number;
+  /** Rendering tier. Defaults to this device's 画质 setting. */
+  quality?: "high" | "balanced" | "low";
   className?: string;
 }
 
@@ -240,7 +246,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   depthIntensity = 1,
   foilIntensity = 1,
   maxTilt = 18,
-  showcase = false,
+  showcase: wantsShowcase = false,
   comparison,
   exploded = false,
   flipped = false,
@@ -252,9 +258,18 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   showRevealLayerTags = false,
   motionEnabled = true,
   phase = 0,
+  quality: stageQuality,
   className = "",
 }) {
   const { lang, t, tx } = useI18n();
+  const deviceQuality = useRenderQuality();
+  const quality = stageQuality ?? deviceQuality;
+  // 均衡 keeps the depth and the living artwork on its three art planes. The
+  // foil shader, blurs and shadows go, and the prints between the planes rest,
+  // so the card needs about half the layers. 流畅 is one still print.
+  const lean = quality !== "high";
+  const still = quality === "low";
+  const showcase = !still && wantsShowcase;
   const images = React.useMemo(() => stereoImageUrls(asset), [asset]);
   const raritySpec = getParallaxRaritySpec(asset.rarity);
   const isSovereign = asset.rarity === "sovereign-parallax";
@@ -262,7 +277,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   const motion = stereoAction(asset.cardId);
   const motionLabel = motion ? tx(motion) : "";
   const badge = tx(stereoBadge(asset.cardId, raritySpec));
-  const isAssembling = revealProgress !== null && revealProgress !== undefined && revealProgress < 0.998;
+  const isAssembling = !still && revealProgress !== null && revealProgress !== undefined && revealProgress < 0.998;
 
   const revealFrame = isAssembling
     ? evaluateParallaxReveal(revealProgress, revealMode, {
@@ -275,14 +290,17 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   const showLayerTags = exploded || (showRevealLayerTags && isAssemblingOpen);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const animate = Boolean(motion && motionEnabled && !isAssembling && !flipped && !exploded && !forceTilt);
+  const animate = Boolean(motion && motionEnabled && !still && !isAssembling && !flipped && !exploded && !forceTilt);
   const interactive = animate && revealProgress == null;
   const reference = Boolean(comparison && !motionEnabled);
   const [artReady, setArtReady] = React.useState(false);
   useEffect(() => {
     const root = rootRef.current;
     if (!root || !animate) return;
-    return playStereoMotion(root, asset.cardId, interactive, undefined, setArtReady, comparison?.current.reference);
+    return playStereoMotion(root, asset.cardId, interactive, undefined, setArtReady, comparison?.current.reference, {
+      onFrames: (gaps: number[]) => renderQuality.reportFrames(gaps, "stereo"),
+      onContextLost: () => reportContextLost("stereo"),
+    });
   }, [animate, asset.cardId, interactive, comparison]);
   const haloRef = useRef<HTMLDivElement | null>(null);
   const rotatorRef = useRef<HTMLDivElement | null>(null);
@@ -344,8 +362,16 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
       const sizeScale = cardW / 320;
       const dMul = depthIntensity * sizeScale;
 
+      // translate3d(…, 0) keeps one GPU layer per plane even at rest.
+      const at = (x: number, y: number, scale = 1) => (lean
+        ? `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${scale})`
+        : `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0px)${scale === 1 ? "" : ` scale(${scale})`}`);
+
       const nx = (px - 50) / 50; // -1..1
       const ny = (py - 50) / 50; // -1..1
+      // Travel of everything that is not one of the three art planes.
+      const ox = lean ? 0 : nx;
+      const oy = lean ? 0 : ny;
       const dist = Math.min(1, Math.hypot(nx, ny));
       const rx = -ny * maxTilt;
       const ry = nx * maxTilt;
@@ -357,26 +383,30 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
           rotatorRef.current.style.transform = `rotateX(${(14 + rx * 0.35).toFixed(2)}deg) rotateY(${(-34 + ry * 0.55).toFixed(2)}deg) scale(0.8)`;
         } else if (flipped) {
           rotatorRef.current.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${(180 + ry).toFixed(2)}deg)`;
+        } else if (lean && !rx && !ry) {
+          rotatorRef.current.style.transform = "none";
         } else {
           rotatorRef.current.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
         }
       }
 
       if (haloRef.current) {
-        haloRef.current.style.transform = `translate3d(${(-nx * 10 * sizeScale).toFixed(1)}px, ${(-ny * 10 * sizeScale).toFixed(1)}px, -40px)`;
+        haloRef.current.style.transform = lean
+          ? at(0, 0)
+          : `translate3d(${(-nx * 10 * sizeScale).toFixed(1)}px, ${(-ny * 10 * sizeScale).toFixed(1)}px, -40px)`;
         haloRef.current.style.opacity = Math.min(0.95, 0.42 + effOp * 0.42).toFixed(2);
       }
 
       if (glareRef.current) {
-        glareRef.current.style.transform = exploded
-          ? "translate3d(0px, 0px, 0px)"
+        glareRef.current.style.transform = exploded || lean
+          ? at(0, 0)
           : `translate3d(${(nx * 24).toFixed(1)}%, ${(ny * 24).toFixed(1)}%, 0px)`;
         glareRef.current.style.opacity = Math.min(0.75, 0.14 + effOp * 0.42).toFixed(2);
       }
 
       const { far, mid, near } = asset.tuning;
       const fc = filterCacheRef.current;
-      const highDetailFx = cardW >= 300 || stateRef.current.hovering || Boolean(forceTilt);
+      const highDetailFx = !lean && (cardW >= 300 || stateRef.current.hovering || Boolean(forceTilt));
 
       if (exploded) {
         // Dramatic isometric fan-out: combines true Z separation + lateral staircase spread
@@ -431,7 +461,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         const nearTy = clampEdgeSafe(ny * near.shiftPx * dMul, "y", near, cardH);
 
         if (farRef.current) {
-          farRef.current.style.transform = `translate3d(${farTx.toFixed(2)}px, ${farTy.toFixed(2)}px, 0px) scale(${far.scale})`;
+          farRef.current.style.transform = at(farTx, farTy, far.scale);
           // Selective optical depth-of-field on large / hovered cards (quantized & cached)
           const rawBlur = highDetailFx && opticalDof && dist > 0.42 ? (dist - 0.42) * 1.9 * Math.min(1.2, depthIntensity) : 0;
           const qBlur = rawBlur > 0.12 ? (Math.round(rawBlur * 5) / 5).toFixed(1) : "";
@@ -443,16 +473,16 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         }
 
         if (auraRef.current) {
-          const auraTx = nx * -7 * dMul;
-          const auraTy = ny * -7 * dMul;
-          auraRef.current.style.transform = `translate3d(${auraTx.toFixed(2)}px, ${auraTy.toFixed(2)}px, 0px) scale(1.08)`;
+          const auraTx = ox * -7 * dMul;
+          const auraTy = oy * -7 * dMul;
+          auraRef.current.style.transform = at(auraTx, auraTy, 1.08);
           auraRef.current.style.opacity = Math.min(0.92, 0.34 + effOp * 0.46).toFixed(2);
         }
 
         if (midRef.current) {
-          midRef.current.style.transform = `translate3d(${midTx.toFixed(2)}px, ${midTy.toFixed(2)}px, 0px) scale(${mid.scale})`;
+          midRef.current.style.transform = at(midTx, midTy, mid.scale);
           let nextMid = "none";
-          if (mid.dropShadow && depthIntensity > 0.05) {
+          if (!lean && mid.dropShadow && depthIntensity > 0.05) {
             if (highDetailFx) {
               const sx = (Math.round(-nx * 10 * dMul * 2) / 2).toFixed(1);
               const sy = (Math.round((-ny * 10 * dMul + 5 * sizeScale) * 2) / 2).toFixed(1);
@@ -470,19 +500,19 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         }
 
         if (markRef.current) {
-          const markTx = nx * 11 * dMul;
-          const markTy = ny * 11 * dMul;
-          markRef.current.style.transform = `translate3d(${markTx.toFixed(2)}px, ${markTy.toFixed(2)}px, 0px)`;
+          const markTx = ox * 11 * dMul;
+          const markTy = oy * 11 * dMul;
+          markRef.current.style.transform = at(markTx, markTy);
         }
 
         if (innerFrameRef.current) {
-          const frameTx = nx * 3.5 * dMul;
-          const frameTy = ny * 3.5 * dMul;
-          innerFrameRef.current.style.transform = `translate3d(${frameTx.toFixed(2)}px, ${frameTy.toFixed(2)}px, 0px)`;
+          const frameTx = ox * 3.5 * dMul;
+          const frameTy = oy * 3.5 * dMul;
+          innerFrameRef.current.style.transform = at(frameTx, frameTy);
         }
 
         if (nearRef.current) {
-          nearRef.current.style.transform = `translate3d(${nearTx.toFixed(2)}px, ${nearTy.toFixed(2)}px, 0px) scale(${near.scale})`;
+          nearRef.current.style.transform = at(nearTx, nearTy, near.scale);
           let nextNear = "none";
           if (highDetailFx && near.dropShadow && depthIntensity > 0.05) {
             const sx = (Math.round(-nx * 12 * dMul * 2) / 2).toFixed(1);
@@ -497,11 +527,11 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         }
 
         if (chromeRef.current) {
-          chromeRef.current.style.transform = `translate3d(${(nx * 5.5 * dMul).toFixed(2)}px, ${(ny * 5.5 * dMul).toFixed(2)}px, 0px)`;
+          chromeRef.current.style.transform = at(ox * 5.5 * dMul, oy * 5.5 * dMul);
         }
 
         if (foilPlaneRef.current) {
-          foilPlaneRef.current.style.transform = "translate3d(0px, 0px, 0px)";
+          foilPlaneRef.current.style.transform = at(0, 0);
         }
       }
 
@@ -533,12 +563,12 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         comparison.current.project?.(px, py, op, nowMs, stateRef.current.hovering);
       }
     },
-    [asset, depthIntensity, exploded, flipped, foilIntensity, forceTilt, maxTilt, opticalDof, phase, comparison, reference],
+    [asset, depthIntensity, exploded, flipped, foilIntensity, forceTilt, lean, still, maxTilt, opticalDof, phase, comparison, reference],
   );
 
   const startLoop = useCallback(() => {
     const s = stateRef.current;
-    if (s.raf || reference || prefersReducedMotion()) return;
+    if (s.raf || reference || still || prefersReducedMotion()) return;
 
     const stiffness = 0.13;
     const damping = 0.76;
@@ -603,7 +633,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
 
     rootRef.current?.classList.add("is-live");
     s.raf = requestAnimationFrame(step);
-  }, [applyFrame, forceTilt, phase, showcase, reference]);
+  }, [applyFrame, forceTilt, phase, showcase, reference, still]);
 
   // Drive layer-by-layer assembly choreography directly when revealProgress is active
   useEffect(() => {
@@ -664,10 +694,17 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
       skipEdgeGlow = false,
     ) => {
       if (!el) return;
-      el.style.transform = `translate3d(${(pose.tx * sizeScale).toFixed(2)}px, ${(pose.ty * sizeScale).toFixed(2)}px, ${(pose.tz * sizeScale).toFixed(2)}px) scale(${pose.scale.toFixed(4)})`;
+      const x = (pose.tx * sizeScale).toFixed(2);
+      const y = (pose.ty * sizeScale).toFixed(2);
+      const z = pose.tz * sizeScale;
+      // Lean: the same approach drawn as a size change. Eight planes crossing
+      // each other in one 3D scene cost a phone several screens of memory.
+      el.style.transform = lean
+        ? `translate(${x}px, ${y}px) scale(${((pose.scale * REVEAL_CAMERA_PX) / Math.max(200, REVEAL_CAMERA_PX - z)).toFixed(4)})`
+        : `translate3d(${x}px, ${y}px, ${z.toFixed(2)}px) scale(${pose.scale.toFixed(4)})`;
       el.style.opacity = (pose.opacity * opacityMul).toFixed(3);
-      el.style.filter = pose.blurPx > 0.12 ? `blur(${pose.blurPx.toFixed(2)}px)` : "none";
-      if (revealFrame.isExplodedSpace && !skipEdgeGlow) {
+      el.style.filter = !lean && pose.blurPx > 0.12 ? `blur(${pose.blurPx.toFixed(2)}px)` : "none";
+      if (!lean && revealFrame.isExplodedSpace && !skipEdgeGlow) {
         const glowAlpha = 0.34 + pose.edgeGlow * 0.62;
         const glowRadius = 10 + pose.edgeGlow * 22;
         el.style.boxShadow = `0 0 0 1.6px rgba(255, 246, 224, ${glowAlpha.toFixed(2)}), 0 0 ${glowRadius.toFixed(0)}px ${asset.ambientGlow}, -12px 18px 28px rgba(6, 4, 24, 0.44)`;
@@ -697,7 +734,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         accentHex: asset.themeAccent,
       });
     }
-  }, [asset, exploded, foilIntensity, phase, revealFrame]);
+  }, [asset, exploded, foilIntensity, lean, phase, revealFrame]);
 
   useEffect(() => {
     const s = stateRef.current;
@@ -796,14 +833,14 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
 
   const updatePointer = useCallback(
     (clientX: number, clientY: number) => {
-      if (flipped || isAssembling || forceTilt || prefersReducedMotion()) return;
+      if (flipped || still || isAssembling || forceTilt || prefersReducedMotion()) return;
       const rect = rootRef.current?.getBoundingClientRect();
       if (!rect?.width || !rect.height) return;
       const x = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
       const y = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
       (comparison?.current.aim ?? aim)(x, y, true);
     },
-    [forceTilt, flipped, isAssembling, comparison, aim],
+    [forceTilt, flipped, still, isAssembling, comparison, aim],
   );
 
   const handlePointerMove = useCallback(
@@ -826,6 +863,8 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
     isAssemblingOpen ? "is-assembling-open" : "",
     flipped && !isAssembling ? "is-flipped" : "",
     reference && "is-live",
+    lean ? "is-lean" : "",
+    still ? "is-still" : "",
     className,
   ]
     .filter(Boolean)
@@ -983,12 +1022,14 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
 
             {/* Plane 8: WebGL GLSL Crystal Foil Coat + Specular Glare + Conic Prism Rim */}
             <div ref={foilPlaneRef} className="gip-plane gip-plane-foil" aria-hidden="true">
-              <canvas
-                ref={foilCanvasRef}
-                width={FOIL_SIZE.width}
-                height={FOIL_SIZE.height}
-                className="gip-foil-canvas"
-              />
+              {!lean && (
+                <canvas
+                  ref={foilCanvasRef}
+                  width={FOIL_SIZE.width}
+                  height={FOIL_SIZE.height}
+                  className="gip-foil-canvas"
+                />
+              )}
               <div ref={glareRef} className="gip-specular-glare" />
               <div className="gip-outer-rim" />
               {showLayerTags && (
