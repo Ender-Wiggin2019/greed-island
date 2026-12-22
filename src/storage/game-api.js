@@ -119,10 +119,10 @@ export async function exportLocalMemoryCard() {
   return res;
 }
 
-export async function importLocalMemoryCard(rawPayload) {
+export async function importLocalMemoryCard(rawPayload, options) {
   const instance = await resolveLocalApiInstance();
   observeSaveLifecycle("memory_card/pre_import", {}, { snapshotReason: "pre_import" });
-  const res = await instance.importMemoryCard(rawPayload);
+  const res = await instance.importMemoryCard(rawPayload, options);
   observeSaveLifecycle("memory_card/import", {
     kind: res?.kind ?? null,
     uniqueCards: res?.summary?.uniqueCards ?? null,

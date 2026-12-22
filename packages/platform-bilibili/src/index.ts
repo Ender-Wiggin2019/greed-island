@@ -8,7 +8,7 @@
  *   - 5-Key chunked GI2 cloud save sync with 307044 backoff
  *   - Configurable OfferCatalog (One-Click Triple -> 3 pure_slot, Charge -> 1 stereo_art, etc.)
  *   - Native album save, <2MB image share, Toy share & QR code
- *   - 5-board leaderboards, user profile, input safety, navigate & llmChat
+ *   - 5-board leaderboards, user profile, input safety & navigate
  * ============================================================================ */
 
 import {
@@ -26,14 +26,13 @@ import {
 } from "./cloud-sync.ts";
 import { createBilibiliEntitlementService } from "./entitlements.ts";
 import {
-  createBilibiliAiAdapter,
   createBilibiliIdentityAdapter,
   createBilibiliNavigationAdapter,
 } from "./identity.ts";
 import { createBilibiliLeaderboardAdapter } from "./leaderboard.ts";
 import { createBilibiliMediaAdapter } from "./media.ts";
 import { getGlobalToySdk, type ToySdk } from "./sdk-types.ts";
-import { createBilibiliViewportAdapter } from "./viewport.ts";
+import { createBilibiliViewportAdapter, normalizeTimeoutMs, withTimeout } from "./viewport.ts";
 
 export * from "./sdk-types.ts";
 export * from "./cloud-sync.ts";
@@ -73,10 +72,16 @@ const PROBE_ABILITIES = [
   "setContainerMode",
   "onPageClose",
   "checkInputSafety",
-  "llmChat",
   "getChargeUnlock",
   "openChargePanel",
 ] as const;
+
+/**
+ * Keep startup bounded even when the Toy bridge never answers a handshake.
+ * The budget is shared by capability probing and the first container read;
+ * callers can lower it in tests or for an explicitly constrained host.
+ */
+export const DEFAULT_BILIBILI_INIT_TIMEOUT_MS = 1_500;
 
 export interface CreateBilibiliPlatformOptions {
   /** Explicit SDK injection (for tests or MockToySdk); defaults to global `window.toy` */
@@ -95,6 +100,8 @@ export interface CreateBilibiliPlatformOptions {
   /** Optional cross-Toy shared storage ID (st_ + 16 lowercase alphanumerics) */
   readonly sharedStorageId?: string;
   readonly autoImmersive?: boolean;
+  /** Overall startup budget shared by capability probing and viewport init. */
+  readonly initTimeoutMs?: number;
   readonly now?: () => number;
 }
 
@@ -103,6 +110,7 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
   const mayRequestProfile = options.profileEnabled !== false && typeof sdk?.getUserProfile === "function";
   const supportMap = new Map<string, boolean>();
   const isSupported = (ability: string): boolean => Boolean(supportMap.get(ability));
+  let initGeneration = 0;
 
   const assets = options.assets ?? createAssetResolver({
     mode: "relative-hashed",
@@ -133,7 +141,9 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
       leaderboard: isSupported("getRankList") && isSupported("submitScore"),
       billing: isSupported("getChargeUnlock") && isSupported("openChargePanel"),
       creatorPerks: Boolean((options.offers ?? []).some((o) => o.enabled !== false)),
-      aiChat: isSupported("llmChat"),
+      // The Bilibili Toy has no AI shopkeeper UI or runtime call. Keep the
+      // optional cross-platform capability field false without probing SDK AI.
+      aiChat: false,
       inAppNavigate: isSupported("navigate"),
       // Strict Bilibili Toy compliance flags
       allowFreeText: false,
@@ -153,7 +163,6 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
   const identity = createBilibiliIdentityAdapter({ sdk, isSupported, now: options.now });
   const navigation = createBilibiliNavigationAdapter({ sdk, isSupported });
   const leaderboard = createBilibiliLeaderboardAdapter({ sdk, isSupported, boardMap: options.boardMap });
-  const ai = createBilibiliAiAdapter({ sdk, isSupported });
 
   let saveSync = createBilibiliCloudSyncDriver({
     sdk,
@@ -196,21 +205,34 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
     extensionInterpreter: createStandardPlatformExtensionInterpreter("bilibili"),
 
     async init() {
+      const generation = ++initGeneration;
+      const initDeadline = Date.now() + normalizeTimeoutMs(options.initTimeoutMs, DEFAULT_BILIBILI_INIT_TIMEOUT_MS);
+
       if (sdk) {
-        await Promise.all(
-          PROBE_ABILITIES.map(async (ability) => {
-            if (!mayRequestProfile && (ability === "getUserProfile" || ability === "getUserProfile.level")) return;
-            try {
-              supportMap.set(ability, Boolean(await sdk.isSupport(ability)));
-            } catch {
-              supportMap.set(ability, false);
-            }
-          }),
-        );
+        // Do not write supportMap from individual probe continuations. A late
+        // bridge response must not mutate the capability snapshot after the
+        // bounded startup probe has completed.
+        const nextSupportMap = new Map<string, boolean>();
+        for (const ability of PROBE_ABILITIES) nextSupportMap.set(ability, false);
+        await Promise.all(PROBE_ABILITIES.map(async (ability) => {
+          if (!mayRequestProfile && (ability === "getUserProfile" || ability === "getUserProfile.level")) return;
+          const remainingMs = initDeadline - Date.now();
+          if (remainingMs <= 0) return;
+          const result = await withTimeout(() => sdk.isSupport(ability), remainingMs);
+          if (result !== undefined) nextSupportMap.set(ability, Boolean(result));
+        }));
+
+        // A newer init owns the snapshot. This also prevents an older init's
+        // late completion from replacing a newer, already-established state.
+        if (generation !== initGeneration) return;
+        supportMap.clear();
+        for (const [ability, supported] of nextSupportMap) supportMap.set(ability, supported);
       }
+      if (generation !== initGeneration) return;
       capabilities = buildCapabilities();
 
-      await viewport.init();
+      await viewport.init({ timeoutMs: Math.max(0, initDeadline - Date.now()) });
+      if (generation !== initGeneration) return;
       if (options.autoImmersive && isSupported("setContainerMode")) {
         viewport.setMode({ immersive: true }).catch(() => {});
       }
@@ -244,22 +266,29 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
       });
 
       if (sdk && isSupported("onPageClose") && !offPageClose) {
-        offPageClose = sdk.onPageClose(() => {
-          for (const fn of closeListeners) {
-            try {
-              fn();
-            } catch {
-              /* ignore */
+        try {
+          const off = sdk.onPageClose(() => {
+            for (const fn of closeListeners) {
+              try {
+                fn();
+              } catch {
+                /* ignore */
+              }
             }
-          }
-          for (const fn of hideListeners) {
-            try {
-              fn();
-            } catch {
-              /* ignore */
+            for (const fn of hideListeners) {
+              try {
+                fn();
+              } catch {
+                /* ignore */
+              }
             }
-          }
-        });
+          });
+          if (typeof off === "function") offPageClose = off;
+        } catch {
+          // A bridge can advertise the hook but reject registration in a
+          // preview/web shell. Visibility handling below remains available.
+          offPageClose = null;
+        }
       }
 
       if (typeof document !== "undefined" && !onVisChange) {
@@ -278,9 +307,14 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
     },
 
     dispose() {
+      initGeneration += 1;
       viewport.dispose();
       entitlements.dispose();
-      offPageClose?.();
+      try {
+        offPageClose?.();
+      } catch {
+        /* ignore a bridge unsubscribe failure */
+      }
       offPageClose = null;
       if (typeof document !== "undefined" && onVisChange) {
         document.removeEventListener("visibilitychange", onVisChange);
@@ -327,7 +361,6 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
     identity,
     leaderboard,
     navigation,
-    ai,
     telemetry: {
       track() {
         /* Strictly zero third-party telemetry on Bilibili Toy */

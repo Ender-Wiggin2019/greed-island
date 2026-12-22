@@ -109,6 +109,8 @@ export interface SaveSnapshotEnvelope {
   readonly profileId: string;
   readonly revision: number;
   readonly updatedAt: number;
+  /** Full digests of at most four prior confirmed primary saves. */
+  readonly cloudParents?: readonly string[];
   readonly format: "gi2";
   readonly memoryCode: string;
   readonly sha256: string;
@@ -182,6 +184,9 @@ export interface SaveSyncDriver {
   readonly mode: "bidirectional" | "push-only";
   pull(): Promise<SaveSyncPullResult>;
   push(envelope: SaveSnapshotEnvelope, reason: SyncPushReason): Promise<SaveSyncPushResult>;
+  /** Skip reading and encoding an entire local save while auto-sync is throttled. */
+  canAutoPush?(reason: Exclude<SyncPushReason, "manual">): boolean;
+  markCompared?(localRevision: number): void;
   listCloudSlots?(): Promise<CloudSlotSummary[]>;
   pushCloudSlot?(slot: 1 | 2 | 3, envelope: SaveSnapshotEnvelope): Promise<SaveSyncPushResult>;
   pullCloudSlot?(slot: 1 | 2 | 3): Promise<SaveSyncPullResult>;

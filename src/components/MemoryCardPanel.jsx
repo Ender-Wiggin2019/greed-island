@@ -178,7 +178,8 @@ function PlatformCloudSlotsSection({ onSaveChanged, session }) {
   const { t } = useI18n();
   const platform = usePlatform();
   const capabilities = useCapabilities();
-  const [cloudSlots, setCloudSlots] = useState([]);
+  const [cloudSlots, setCloudSlots] = useState(null);
+  const [slotReadFailed, setSlotReadFailed] = useState(false);
   const [sharedData, setSharedData] = useState(null);
   const [busySlot, setBusySlot] = useState(null);
   const [note, setNote] = useState("");
@@ -193,11 +194,13 @@ function PlatformCloudSlotsSection({ onSaveChanged, session }) {
 
   const reloadCloud = useCallback(async () => {
     if (hasManualCloud) {
+      setSlotReadFailed(false);
+      setCloudSlots(null);
       try {
         const list = await platform.saveSync.listCloudSlots();
         setCloudSlots(list);
       } catch {
-        /* ignore */
+        setSlotReadFailed(true);
       }
     }
     if (hasShared) {
@@ -216,10 +219,10 @@ function PlatformCloudSlotsSection({ onSaveChanged, session }) {
 
   if (!hasManualCloud && !hasShared) return null;
 
-  const slotByIndex = new Map(cloudSlots.map((s) => [s.slot, s]));
+  const slotByIndex = new Map((cloudSlots ?? []).map((s) => [s.slot, s]));
 
   async function saveToCloudSlot(slot) {
-    if (busySlot || !platform?.saveSync?.pushCloudSlot) return;
+    if (busySlot || !cloudSlots || !platform?.saveSync?.pushCloudSlot) return;
     playClick();
     setBusySlot(`save:${slot}`);
     setNote("");
@@ -247,6 +250,12 @@ function PlatformCloudSlotsSection({ onSaveChanged, session }) {
     setNote("");
     try {
       const res = await platform.saveSync.pullCloudSlot(slot);
+      if (res.status !== "ok" && res.status !== "empty") {
+        setCloudSlots(null);
+        setSlotReadFailed(true);
+        return;
+      }
+      await reloadCloud();
       if (res.status === "ok" && res.envelope?.memoryCode) {
         await importLocalMemoryCard(res.envelope.memoryCode);
         await onSaveChanged?.();
@@ -291,51 +300,62 @@ function PlatformCloudSlotsSection({ onSaveChanged, session }) {
             <Cloud size={16} />
             <strong>{t("平台云端记忆卡（3 个跨设备手动槽）")}</strong>
           </header>
-          <div className="gi-cloud-slots-grid">
-            {[1, 2, 3].map((slot) => {
-              const info = slotByIndex.get(slot);
-              return (
-                <div key={slot} className="gi-cloud-slot-card">
-                  <div className="gi-cloud-slot-meta">
-                    <strong>{t("云端槽位 #{n}", { n: slot })}</strong>
-                    {info ? (
-                      <span>
-                        {t("收录 {u} · 异画 {a} · 立体 {s}", {
-                          u: info.summary.uniqueCards,
-                          a: info.summary.altCards,
-                          s: info.summary.stereoCards,
-                        })}
-                      </span>
-                    ) : (
-                      <span>{t("空闲槽位")}</span>
-                    )}
-                  </div>
-                  <div className="gi-cloud-slot-btns">
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={Boolean(busySlot)}
-                      onClick={() => void saveToCloudSlot(slot)}
-                    >
-                      <CloudUpload size={13} />
-                      <span>{busySlot === `save:${slot}` ? t("写入中…") : t("存入")}</span>
-                    </button>
-                    {info && (
+          {slotReadFailed ? (
+            <div>
+              <p className="scs-note" role="alert">{t("未能核对云端槽位，已暂停写入。")}</p>
+              <button type="button" className="secondary scs-btn" onClick={() => void reloadCloud()}>
+                {t("重新读取云端槽位")}
+              </button>
+            </div>
+          ) : !cloudSlots ? (
+            <p className="scs-note" role="status">{t("正在读取云端槽位…")}</p>
+          ) : (
+            <div className="gi-cloud-slots-grid">
+              {[1, 2, 3].map((slot) => {
+                const info = slotByIndex.get(slot);
+                return (
+                  <div key={slot} className="gi-cloud-slot-card">
+                    <div className="gi-cloud-slot-meta">
+                      <strong>{t("云端槽位 #{n}", { n: slot })}</strong>
+                      {info ? (
+                        <span>
+                          {t("收录 {u} · 异画 {a} · 立体 {s}", {
+                            u: info.summary.uniqueCards,
+                            a: info.summary.altCards,
+                            s: info.summary.stereoCards,
+                          })}
+                        </span>
+                      ) : (
+                        <span>{t("空闲槽位")}</span>
+                      )}
+                    </div>
+                    <div className="gi-cloud-slot-btns">
                       <button
                         type="button"
-                        className="gold-btn"
+                        className="secondary"
                         disabled={Boolean(busySlot)}
-                        onClick={() => void loadFromCloudSlot(slot)}
+                        onClick={() => void saveToCloudSlot(slot)}
                       >
-                        <CloudDownload size={13} />
-                        <span>{busySlot === `load:${slot}` ? t("读取中…") : t("读取")}</span>
+                        <CloudUpload size={13} />
+                        <span>{busySlot === `save:${slot}` ? t("写入中…") : t("存入")}</span>
                       </button>
-                    )}
+                      {info && (
+                        <button
+                          type="button"
+                          className="gold-btn"
+                          disabled={Boolean(busySlot)}
+                          onClick={() => void loadFromCloudSlot(slot)}
+                        >
+                          <CloudDownload size={13} />
+                          <span>{busySlot === `load:${slot}` ? t("读取中…") : t("读取")}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </>
       )}
 

@@ -124,6 +124,7 @@ import {
   peekLocalProgress,
   subscribeGameMutations,
 } from "./storage/game-api";
+import { createCloudProgress } from "./storage/cloud-progress.js";
 import { autoSlotDue, writeAutoSlot } from "./storage/memory-slots";
 import { noteRarePullForBackup, readBackupMeta } from "./storage/save-archive";
 import AdminDashboard from "./components/AdminDashboard";
@@ -1738,160 +1739,62 @@ function Game({ fromTitle }) {
   }, [platform, session?.extensions]);
 
   // Background audio suspension + bidirectional cloud sync lifecycle
-  const cloudInitDoneRef = useRef(false);
-  const cloudReadyRef = useRef(false);
-  const remoteOwnerRef = useRef(null);
+  const progress = useMemo(() => {
+    if (!platform?.capabilities.cloudSync || !platform.saveSync) return null;
+    return createCloudProgress({
+      sync: platform.saveSync,
+      capture: captureLocalSnapshot,
+      restore: importLocalMemoryCard,
+      refresh,
+      startFresh: ({ profileId, revision, localCommitId }) => api("auth/guest", {
+        method: "POST", body: { newCloudAccount: true, expectedLocal: { profileId, revision, localCommitId } },
+      }),
+    });
+  }, [platform, refresh]);
+
   useEffect(() => {
     if (!platform) return undefined;
+    let queuedReason = null;
+    let timer;
+    const flush = (reason) => {
+      clearTimeout(timer);
+      queuedReason = null;
+      if (progress?.allowed(reason)) void progress.run(reason).catch(() => {});
+    };
     const offHide = platform.lifecycle.onHide(() => {
       suspendAudioForBackground();
-      if (cloudReadyRef.current && platform.capabilities.cloudSync && platform.saveSync) {
-        captureLocalSnapshot()
-          .then((snap) => (snap ? platform.saveSync?.push(snap, "background") : null))
-          .catch(() => {});
-      }
+      flush("background");
     });
-    const offMut = platform.capabilities.cloudSync && platform.saveSync
-      ? subscribeGameMutations(({ route }) => {
-          // Startup and automatic restore must never overwrite an unread cloud save.
-          if (!cloudReadyRef.current || route === "local/resume" || route === "intro/register") return;
-          const isMilestone =
-            route === "starter/open" ||
-            route.startsWith("platform/offers/") ||
-            route.startsWith("platform/vouchers/") ||
-            route.startsWith("packs/") ||
-            route === "memory_card/import";
-          captureLocalSnapshot()
-            .then((snap) => (snap ? platform.saveSync?.push(snap, isMilestone ? "milestone" : "periodic") : null))
-            .catch(() => {});
-        })
-      : () => {};
+    const offMut = progress ? subscribeGameMutations(({ route }) => {
+      if (route === "local/resume" || route === "intro/register") return;
+      const isMilestone = route === "starter/open" || route.startsWith("platform/offers/") ||
+        route.startsWith("platform/vouchers/") || route.startsWith("packs/") || route === "memory_card/import";
+      const reason = isMilestone ? "milestone" : "periodic";
+      if (!progress.allowed(reason)) return;
+      if (!queuedReason) timer = setTimeout(() => flush(queuedReason), 350);
+      if (!queuedReason || isMilestone) queuedReason = reason;
+    }) : () => {};
     return () => {
+      clearTimeout(timer);
       offHide();
       offMut();
     };
-  }, [platform]);
+  }, [platform, progress]);
 
-  // One-shot startup cloud pull & conflict resolution (never silent-wipes local progress!)
   useEffect(() => {
-    if (init !== "ready" || !platform?.capabilities.cloudSync || !platform.saveSync || cloudInitDoneRef.current) return;
-    cloudInitDoneRef.current = true;
-    let cancelled = false;
-    (async () => {
-      try {
-        const [localSnap, remoteRes] = await Promise.all([
-          captureLocalSnapshot(),
-          platform.saveSync.pull(),
-        ]);
-        if (cancelled) return;
-        remoteOwnerRef.current = remoteRes.ownerTag ?? null;
-        if (remoteRes.status !== "ok" || !remoteRes.envelope) {
-          if (remoteRes.status === "empty") {
-            cloudReadyRef.current = true;
-            const localHas = Boolean(
-              localSnap &&
-              (localSnap.summary.uniqueCards > 0 || localSnap.summary.totalOpenings > 0 || localSnap.summary.coins > 0),
-            );
-            if (remoteRes.accountSwitched && localHas && localSnap) {
-              // Switched to a brand-new Bilibili account on the same device: NEVER auto-push old account save!
-              platform.saveSync.setConflict?.({
-                local: localSnap,
-                remote: null,
-                reason: "account_switched",
-                detectedAt: Date.now(),
-              });
-            } else if (localHas && localSnap) {
-              void platform.saveSync.push(localSnap, "milestone");
-            }
-          }
-          return;
-        }
-        const remote = remoteRes.envelope;
-        const localHasProgress = Boolean(
-          localSnap &&
-          (localSnap.summary.uniqueCards > 0 || localSnap.summary.totalOpenings > 0 || localSnap.summary.coins > 0),
-        );
-        if (!localHasProgress) {
-          await importLocalMemoryCard(remote.memoryCode);
-          platform.saveSync.acknowledgeCloudOwner?.(remoteRes.ownerTag ?? null);
-          cloudReadyRef.current = true;
-          if (!cancelled) await refresh();
-          return;
-        }
-        cloudReadyRef.current = true;
-        if (remoteRes.accountSwitched && localSnap) {
-          platform.saveSync.setConflict?.({
-            local: localSnap,
-            remote,
-            reason: "account_switched",
-            detectedAt: Date.now(),
-          });
-          return;
-        }
-        if (localSnap && remoteRes.lastWrittenHere &&
-            remote.profileId === localSnap.profileId.slice(0, 32) && localSnap.revision >= remote.revision) {
-          if (localSnap.revision > remote.revision) await platform.saveSync.push(localSnap, "milestone");
-          return;
-        }
-        if (localSnap && localSnap.sha256.slice(0, 8) === remote.sha256.slice(0, 8)) {
-          return; // Exact match
-        }
-        if (localSnap && remote.revision > localSnap.revision && remote.summary.uniqueCards >= localSnap.summary.uniqueCards) {
-          // Safe monotonic fast-forward (still records rollback slot inside importLocalMemoryCard)
-          cloudReadyRef.current = false;
-          await importLocalMemoryCard(remote.memoryCode);
-          platform.saveSync.acknowledgeCloudOwner?.(remoteRes.ownerTag ?? null);
-          cloudReadyRef.current = true;
-          if (!cancelled) await refresh();
-          return;
-        }
-        if (localSnap) {
-          platform.saveSync.setConflict?.({
-            local: localSnap,
-            remote,
-            reason: "diverged",
-            detectedAt: Date.now(),
-          });
-        }
-      } catch {
-        /* never disrupt gameplay on cloud sync error */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [init, platform, refresh]);
+    if (init !== "ready" || !progress) return;
+    let current = true;
+    // A deferred start lets a StrictMode remount cancel its obsolete probe.
+    void Promise.resolve().then(() => current && progress.run("startup", () => current)).catch(() => {});
+    return () => { current = false; };
+  }, [init, progress]);
 
-  const handleManualCloudSync = useCallback(async () => {
-    if (!platform?.saveSync) return;
-    const snap = await captureLocalSnapshot();
-    if (snap) {
-      await platform.saveSync.push(snap, "manual");
-    }
-  }, [platform]);
-
-  const handleUseRemoteCloudSave = useCallback(async (remoteEnvelope) => {
-    if (!remoteEnvelope?.memoryCode) return;
-    await importLocalMemoryCard(remoteEnvelope.memoryCode);
-    platform?.saveSync?.acknowledgeCloudOwner?.(remoteOwnerRef.current);
-    platform?.saveSync?.setConflict?.(null);
-    await refresh();
-  }, [platform, refresh]);
-
-  const handleKeepLocalCloudSave = useCallback(async (localEnvelope) => {
-    if (localEnvelope && platform?.saveSync) {
-      const result = await platform.saveSync.push(localEnvelope, "manual");
-      if (result.status !== "ok") throw new Error(t("暂时无法完成云同步，请稍后再试。"));
-      platform.saveSync.setConflict?.(null);
-    }
-  }, [platform, t]);
-
-  const handleStartFreshForNewAccount = useCallback(async () => {
-    await api("auth/guest", { method: "POST", body: { acceptFreshCard: true } });
-    platform?.saveSync?.acknowledgeCloudOwner?.();
-    platform?.saveSync?.setConflict?.(null);
-    await refresh();
-  }, [platform, refresh]);
+  const handleCompareCloudProgress = useCallback(() => progress.run("compare"), [progress]);
+  const handleRecheckCloudProgress = useCallback(() => progress.run("recheck"), [progress]);
+  const handleManualCloudSync = useCallback(() => progress.run("manual"), [progress]);
+  const handleUseRemoteCloudSave = useCallback(() => progress.run("remote"), [progress]);
+  const handleKeepLocalCloudSave = useCallback(() => progress.run("local"), [progress]);
+  const handleStartFreshForNewAccount = useCallback(() => progress.run("fresh"), [progress]);
 
   const handleClaimPlatformOffer = useCallback(async (offer) => {
     if (!platform || !offer) return null;
@@ -1956,12 +1859,6 @@ function Game({ fromTitle }) {
     const storyDone = Array.isArray(bs.storyEvents?.completed) ? bs.storyEvents.completed.length : 0;
     return seriesCount * 50 + gmCount * 100 + mapAch * 40 + trialsCleared * 35 + storyDone * 25;
   }, [session?.bookState]);
-
-  const aiPlayerSummary = useMemo(() => {
-    if (!session) return "";
-    const deckCount = Array.isArray(session.bookState?.deck) ? session.bookState.deck.length : 0;
-    return `收录${ownedCardIds.size}种卡（异画${altCardIds.size}、立体全幅${stereoUnlocked.size}），金币${Number(session.coins || 0)}，奇运${Number(session.luck || 0)}，Book!已放${deckCount}张卡，风险骰子连胜${diceStreakMetric}。`;
-  }, [altCardIds.size, diceStreakMetric, ownedCardIds.size, session, stereoUnlocked.size]);
 
   useEffect(() => {
     if (init !== "ready" || !capabilities.leaderboard || !platform?.leaderboard || !session) return;
@@ -2394,12 +2291,12 @@ function Game({ fromTitle }) {
                 {(unreadNotices.length > 0 || adjustmentNotices.length > 0) && <span className="gi-unread-tag" aria-hidden="true">{t("新")}</span>}
               </a>
 
-              {(capabilities.creatorPerks || capabilities.leaderboard || capabilities.aiChat) && (
+              {(capabilities.creatorPerks || capabilities.leaderboard) && (
                 <button
                   type="button"
                   className="hud-icon-btn hud-perks-btn"
-                  aria-label={capabilities.creatorPerks ? t("福利与充电支援") : t("全服排行榜")}
-                  title={capabilities.creatorPerks ? t("三连与充电福利 · 全服榜单 · AI 店长") : t("全服排行榜")}
+                  aria-label={capabilities.creatorPerks ? t("登岛福利") : t("全服排行榜")}
+                  title={capabilities.creatorPerks ? t("登岛福利 · 全服榜单") : t("全服排行榜")}
                   disabled={Boolean(busy)}
                   onClick={() => {
                     playClick();
@@ -3209,6 +3106,8 @@ function Game({ fromTitle }) {
         ) : !opening && saveSyncStatus.conflict ? (
           <CloudSyncConflictDialog
             conflict={saveSyncStatus.conflict}
+            onCompareCloudProgress={handleRecheckCloudProgress}
+            onPauseSync={progress?.pause}
             onUseRemote={handleUseRemoteCloudSave}
             onKeepLocal={handleKeepLocalCloudSave}
             onStartFreshForNewAccount={handleStartFreshForNewAccount}
@@ -3216,7 +3115,6 @@ function Game({ fromTitle }) {
         ) : !opening && modal?.type === "perks" ? (
           <PlatformPerksModal
             initialTab={modal.tab || "perks"}
-            playerContextSummary={aiPlayerSummary}
             onClaimOffer={handleClaimPlatformOffer}
             onOpenVoucher={handleOpenPlatformVoucher}
             onClose={close}
@@ -3230,7 +3128,8 @@ function Game({ fromTitle }) {
             contacts={capabilities.allowExternalLinks ? getCommunityItems(lang, { groupOnly: true }) : []}
             onSaveChanged={init === "ready" ? refresh : async () => setAttempt((n) => n + 1)}
             onBackupUpdated={setBackupMeta}
-            onManualCloudSync={capabilities.cloudSync ? handleManualCloudSync : null}
+            onManualCloudSync={progress ? handleManualCloudSync : null}
+            onCompareCloudProgress={progress ? handleCompareCloudProgress : null}
             onClose={close}
           />
         ) : standaloneTools && !opening && modal?.type === "auth" && session ? (

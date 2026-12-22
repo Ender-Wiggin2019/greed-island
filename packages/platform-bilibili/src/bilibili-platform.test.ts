@@ -299,7 +299,7 @@ test("Bilibili leaderboard deduplicates submits, inputSafety blocks rejected/rat
   assert.equal(rlText.rateLimited, true);
 });
 
-test("Bilibili platform detects same-device account switching, supports shared storage, and handles llmChat", async () => {
+test("Bilibili platform detects same-device account switching and supports shared storage", async () => {
   const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
   const sharedId = "st_7f3a9c2e8b1d4g5h";
   const platform = createBilibiliPlatform({
@@ -309,7 +309,7 @@ test("Bilibili platform detects same-device account switching, supports shared s
   });
   await platform.init();
   assert.equal(platform.capabilities.sharedCloudSync, true);
-  assert.equal(platform.capabilities.aiChat, true);
+  assert.equal(platform.capabilities.aiChat, false);
 
   // Account A pushes save (writes gi_owner tag)
   const envA = {
@@ -351,22 +351,6 @@ test("Bilibili platform detects same-device account switching, supports shared s
   await platform.sharedStorage!.remove(["__reserved", "bad key", "gi_unique_cards"]);
   assert.equal((await platform.sharedStorage!.readAll()).gi_unique_cards, undefined);
 
-  // AI Shopkeeper chat works and surfaces content_rejected properly
-  const reply = await platform.ai!.chat({
-    messages: [
-      { role: "system", content: "你是店长" },
-      { role: "user", content: "怎么搭配卡组？" },
-    ],
-  });
-  assert.match(reply.content, /玛莎多拉店长建议/);
-
-  await assert.rejects(
-    () =>
-      platform.ai!.chat({
-        messages: [{ role: "user", content: "包含违禁词的问题" }],
-      }),
-    (err: { llmCode?: string }) => err?.llmCode === "content_rejected",
-  );
 });
 
 test("checkInputSafety distinguishes not_logged_in and unsupported from rejected and unavailable", async () => {

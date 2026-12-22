@@ -796,8 +796,9 @@ function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) 
 
 export function createLocalGameApi({
   cards = bundledCards,
-  store = createSnapshotStore(LOCAL_SCOPE, { sealed: true }),
-  legacyStore = createSnapshotStore(LEGACY_V1_SCOPE, { readOnly: true }),
+  storageTimeoutMs = 0,
+  store = createSnapshotStore(LOCAL_SCOPE, { sealed: true, storageTimeoutMs }),
+  legacyStore = createSnapshotStore(LEGACY_V1_SCOPE, { readOnly: true, storageTimeoutMs }),
   activationLookup = lookupLocalActivationCode,
   now = Date.now,
   random = Math.random,
@@ -929,6 +930,15 @@ export function createLocalGameApi({
 
   async function saveState(state, { force = false } = {}) {
     state.revision = (state.revision ?? 0) + 1;
+    // A local commit is stable across exports. GI2 export time and charges
+    // can change the encoded bytes without a new play action.
+    if (getPlatformNickname && activeProfile(state)) {
+      const profile = activeProfile(state);
+      profile.toyCommitId = randomId();
+      if (state.revision === 1 && isUnstartedBookGuest(profile)) {
+        profile.toyEmptyBook = sha256Hex(JSON.stringify(profile.bookState));
+      }
+    }
     const write = await store.put(state, { force });
     // A local opening mutates the in-memory object before the API builds its
     // response. Do not report success when neither the IDB row nor the
@@ -943,13 +953,26 @@ export function createLocalGameApi({
     }
   }
 
+  function assertLocalVersion(state, expected) {
+    const profile = state && activeProfile(state);
+    if (!profile || profile.id !== expected.profileId || state.revision !== expected.revision ||
+        (profile.toyCommitId ?? null) !== (expected.localCommitId ?? null)) {
+      throw new GameApiError("本机进度刚刚发生变化，请重新对比后再选择。", {
+        code: "SAVE_CHANGED", status: 409,
+      });
+    }
+  }
+
   async function transaction(operation) {
     return withScopeLock(LOCAL_SCOPE, async () => {
       const { state, wasMigrated } = await loadState();
       const result = await operation(state, { wasMigrated });
-      if (result?.state) await saveState(result.state, { force: Boolean(result.force) });
+      if (result?.state) {
+        await saveState(result.state, { force: Boolean(result.force) });
+        if (result.includeCommit) result.value.savedCommitId = activeProfile(result.state)?.toyCommitId;
+      }
       return result?.value ?? result;
-    });
+    }, { waitTimeoutMs: storageTimeoutMs });
   }
 
   function collectionView(current) {
@@ -1166,6 +1189,20 @@ export function createLocalGameApi({
     }
     if (method === "POST" && route === "auth/guest") {
       const body = bodyObject(options.body);
+      if (getPlatformNickname && body.newCloudAccount === true && body.expectedLocal) {
+        return transaction(async (state) => {
+          assertLocalVersion(state, body.expectedLocal);
+          await store.saveRollback(state);
+          const backup = await store.getRollback();
+          assertLocalVersion(backup, body.expectedLocal);
+          const fresh = emptyStoreState(nowMs(now));
+          fresh.revision = state.revision;
+          const guest = activeProfile(fresh);
+          sessionView(guest, nowMs(now), true);
+          guest.toyEmptyBook = sha256Hex(JSON.stringify(guest.bookState));
+          return { state: fresh, force: true, value: { created: true } };
+        });
+      }
       return currentSession({ create: true, acceptFreshCard: body.acceptFreshCard === true });
     }
 
@@ -2116,7 +2153,8 @@ export function createLocalGameApi({
       };
     });
 
-  call.importMemoryCard = async (rawPayload) => {
+  call.importMemoryCard = async (rawPayload, options) => {
+    const expectedLocal = options?.expectedLocal;
     const parsed = parseSavePayload(rawPayload);
     if (saveEditionOf(parsed) !== 2) {
       throw new GameApiError(
@@ -2126,6 +2164,7 @@ export function createLocalGameApi({
     }
     return transaction(async (existingState) => {
       const timestamp = nowMs(now);
+      if (expectedLocal) assertLocalVersion(existingState, expectedLocal);
       if (existingState && typeof store.saveRollback === "function") {
         await store.saveRollback(existingState);
       }
@@ -2187,6 +2226,7 @@ export function createLocalGameApi({
       return {
         state: nextState,
         force: true,
+        includeCommit: Boolean(expectedLocal),
         value: {
           kind: parsed.kind,
           summary: parsed.summary,
@@ -2402,6 +2442,13 @@ export function createLocalGameApi({
     const memoryCode = buildMemoryCodeFromLocalState(stateForMemoryCode(state, timestamp), timestamp);
     return {
       profileId: String(profile.id || "default"),
+      ...(getPlatformNickname ? {
+        localCommitId: profile.toyCommitId ?? null,
+        unstarted: isUnstartedBookGuest(profile) && Object.keys(state.profiles).length === 1 &&
+          !profile.luck && !profile.extensions && !profile.paidPacksCountOffset &&
+          profile.toyEmptyBook === sha256Hex(JSON.stringify(profile.bookState)) &&
+          !Object.keys(state.redeemedCodes ?? {}).length && !Object.keys(state.legacyClaims ?? {}).length,
+      } : {}),
       revision: Number.isSafeInteger(state.revision) ? state.revision : 0,
       updatedAt: Number.isFinite(Number(profile.updatedAt)) ? Number(profile.updatedAt) : timestamp,
       format: "gi2",

@@ -14,6 +14,7 @@ import { shouldBlockLeave } from "../utils/leave-guard";
 import CardLanguagePicker from "./CardLanguagePicker";
 import LanguagePill from "./LanguagePill";
 import MemoryCardPanel from "./MemoryCardPanel";
+import CloudProgressDiff from "./CloudProgressDiff";
 import { configureGame, getConfig, quickValidate } from "../storage/game-api";
 import { OPENING_SPEEDS, setOpeningSpeed, useOpeningSpeed } from "../utils/opening-speed";
 import {
@@ -35,6 +36,7 @@ export default function IslandSettings({
   onSaveChanged = null,
   onBackupUpdated = null,
   onManualCloudSync = null,
+  onCompareCloudProgress = null,
   onClose,
 }) {
   const { lang: activeLang, t, tx } = useI18n();
@@ -42,6 +44,9 @@ export default function IslandSettings({
   const platform = usePlatform();
   const syncStatus = useSaveSyncStatus();
   const [syncingNow, setSyncingNow] = useState(false);
+  const [comparingNow, setComparingNow] = useState(false);
+  const [cloudComparison, setCloudComparison] = useState(null);
+  const [syncError, setSyncError] = useState("");
   const lang = propLang || activeLang;
   const communityContacts = contacts || getCommunityItems(lang, { groupOnly: true });
   const [initial] = useState(getConfig);
@@ -168,26 +173,67 @@ export default function IslandSettings({
                         : t("本机已保存")}
               </span>
             </div>
-            {syncStatus.message && <p className="scs-note">{syncStatus.message}</p>}
-            {onManualCloudSync && (
-              <button
-                type="button"
-                className="secondary scs-btn"
-                disabled={syncingNow}
-                onClick={async () => {
-                  playClick();
-                  setSyncingNow(true);
-                  try {
-                    await onManualCloudSync();
-                  } finally {
-                    setSyncingNow(false);
-                  }
-                }}
-              >
-                <RefreshCw size={14} />
-                <span>{syncingNow ? t("正在同步…") : t("立即同步云端")}</span>
-              </button>
+            {syncError ? <p className="scs-note" role="alert">{syncError}</p>
+              : syncStatus.message && <p className="scs-note">{syncStatus.message}</p>}
+            {onCompareCloudProgress && (
+              <p className="scs-readonly-note">
+                {t("对比进度不会覆盖本机或云端存档。")}
+              </p>
             )}
+            {(onManualCloudSync || onCompareCloudProgress) && (
+              <div className="scs-actions">
+                {onManualCloudSync && (
+                  <button
+                    type="button"
+                    className="secondary scs-btn"
+                    disabled={syncingNow || comparingNow || syncStatus.state === "pulling" || syncStatus.state === "pushing"}
+                    onClick={async () => {
+                      playClick();
+                      setSyncError("");
+                      setCloudComparison(null);
+                      setSyncingNow(true);
+                      try {
+                        await onManualCloudSync();
+                      } catch (err) {
+                        setSyncError(err?.message || t("云同步未完成，请重新进入游戏后核对进度。"));
+                      } finally {
+                        setSyncingNow(false);
+                      }
+                    }}
+                  >
+                    <RefreshCw size={14} />
+                    <span>{syncingNow ? t("正在同步…") : t("立即同步云端")}</span>
+                  </button>
+                )}
+                {onCompareCloudProgress && (
+                  <button
+                    type="button"
+                    className="secondary scs-btn"
+                    disabled={syncingNow || comparingNow || syncStatus.state === "pulling" || syncStatus.state === "pushing"}
+                    onClick={async () => {
+                      playClick();
+                      setSyncError("");
+                      // A failed recheck must never leave an older comparison looking current.
+                      setCloudComparison(null);
+                      setComparingNow(true);
+                      try {
+                        const next = await onCompareCloudProgress();
+                        if (!next) throw new Error(t("未取得可用的进度对比，请稍后重试。"));
+                        setCloudComparison(next);
+                      } catch (err) {
+                        setCloudComparison(null);
+                        setSyncError(err?.message || t("进度对比未完成，请稍后重试。"));
+                      } finally {
+                        setComparingNow(false);
+                      }
+                    }}
+                  >
+                    <span>{comparingNow ? t("正在核对…") : cloudComparison ? t("重新核对") : t("对比进度")}</span>
+                  </button>
+                )}
+              </div>
+            )}
+            {cloudComparison && <CloudProgressDiff comparison={cloudComparison} />}
           </section>
         )}
         {/* Section 1: Core Language & Storage Mode */}

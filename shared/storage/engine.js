@@ -404,7 +404,7 @@ export function createMemorySnapshotStore(initial = null, { readStatus = null } 
   };
 }
 
-export function createSnapshotStore(scope, { sealed = false, readOnly = false } = {}) {
+export function createSnapshotStore(scope, { sealed = false, readOnly = false, storageTimeoutMs = 0 } = {}) {
   const key = String(scope);
   const mirrorKey = mirrorStorageKey(key);
   const rollbackLsKey = rollbackStorageKey(key);
@@ -436,6 +436,26 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
     });
   }
 
+  // Some embedded browsers open the database but never deliver a request or
+  // transaction completion event. Cancel the actual transaction before letting
+  // the caller retry, so a delayed response cannot issue a second write.
+  function waitForIdb(tx, pending) {
+    if (!(storageTimeoutMs > 0)) return pending;
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const error = Object.assign(new Error("本机存档响应超时，请重新打开游戏后再试。"), {
+          code: "STORAGE_TIMEOUT", status: 503,
+        });
+        reject(error);
+        try { tx.abort(); } catch { /* already finished */ }
+        try { tx.db.close(); } catch { /* detached database */ }
+        resetOpenDatabase();
+      }, storageTimeoutMs);
+    });
+    return Promise.race([pending, deadline]).finally(() => clearTimeout(timer));
+  }
+
   async function writeIdbPrimary(database, value, { force = false, allowRetry = true } = {}) {
     if (!database) return { ok: false, blocked: false, current: null };
     try {
@@ -444,7 +464,7 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
         : [SNAPSHOT_STORE];
       const tx = database.transaction(stores, "readwrite");
       const primaryStore = tx.objectStore(SNAPSHOT_STORE);
-      const previousRow = await idbRequest(primaryStore.get(key)).catch(() => null);
+      const previousRow = await waitForIdb(tx, idbRequest(primaryStore.get(key)).catch(() => null));
       const previous = decodeRow(key, previousRow, sealed).value;
       if (!force && wouldWipeRealProgress(value, previous)) {
         tx.abort();
@@ -452,7 +472,7 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
       }
       if (stores.includes(BACKUP_STORE) && isValidSnapshotObject(previous)) {
         const backupStore = tx.objectStore(BACKUP_STORE);
-        const existingBackupRow = await idbRequest(backupStore.get(key)).catch(() => null);
+        const existingBackupRow = await waitForIdb(tx, idbRequest(backupStore.get(key)).catch(() => null));
         const existingBackup = decodeRow(key, existingBackupRow, sealed).value;
         // Never push a real save out of BACKUP_STORE with an empty guest snapshot
         if (!wouldWipeRealProgress(previous, existingBackup)) {
@@ -460,7 +480,7 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
         }
       }
       primaryStore.put(encodeRow(key, value, sealed));
-      await idbTxDone(tx);
+      await waitForIdb(tx, idbTxDone(tx));
       return { ok: true, blocked: false, current: null };
     } catch (err) {
       if (allowRetry && (err?.name === "InvalidStateError" || err?.name === "TransactionInactiveError")) {
@@ -486,13 +506,14 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
     try {
       const hasBackup = database.objectStoreNames.contains(BACKUP_STORE);
       const tx = database.transaction(hasBackup ? [SNAPSHOT_STORE, BACKUP_STORE] : [SNAPSHOT_STORE], "readonly");
-      const primaryRow = await idbRequest(tx.objectStore(SNAPSHOT_STORE).get(key));
+      const primaryRow = await waitForIdb(tx, idbRequest(tx.objectStore(SNAPSHOT_STORE).get(key)));
       let backupRow = null;
       let backupReadFailed = false;
       if (hasBackup) {
         try {
-          backupRow = await idbRequest(tx.objectStore(BACKUP_STORE).get(key));
-        } catch {
+          backupRow = await waitForIdb(tx, idbRequest(tx.objectStore(BACKUP_STORE).get(key)));
+        } catch (err) {
+          if (err?.code === "STORAGE_TIMEOUT") throw err;
           // A failed backup read is a storage read failure, not an empty
           // backup. Preserve any valid primary, but surface the failure so a
           // missing primary cannot be replaced with a blank save.
@@ -512,6 +533,8 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
         tampered,
       };
     } catch (err) {
+      // Never run a purchase against an unknown, potentially stale mirror.
+      if (err?.code === "STORAGE_TIMEOUT") throw err;
       if (allowRetry && (err?.name === "InvalidStateError" || err?.name === "TransactionInactiveError" || err?.name === "UnknownError")) {
         resetOpenDatabase();
         return readIdbSnapshots(false);
@@ -656,7 +679,7 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
         if (database.objectStoreNames.contains(BACKUP_STORE)) stores.push(BACKUP_STORE);
         const tx = database.transaction(stores, "readwrite");
         for (const s of stores) tx.objectStore(s).delete(key);
-        await idbTxDone(tx);
+        await waitForIdb(tx, idbTxDone(tx));
       } catch {
         /* best effort */
       }
@@ -677,7 +700,7 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
       try {
         const tx = database.transaction(ROLLBACK_STORE, "readwrite");
         tx.objectStore(ROLLBACK_STORE).put(encodeRow(key, value, sealed));
-        await idbTxDone(tx);
+        await waitForIdb(tx, idbTxDone(tx));
       } catch {
         /* localStorage & memory copy already saved */
       }
@@ -689,7 +712,7 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
     if (database && database.objectStoreNames.contains(ROLLBACK_STORE)) {
       try {
         const tx = database.transaction(ROLLBACK_STORE, "readonly");
-        const row = decodeRow(key, await idbRequest(tx.objectStore(ROLLBACK_STORE).get(key)), sealed).value;
+        const row = decodeRow(key, await waitForIdb(tx, idbRequest(tx.objectStore(ROLLBACK_STORE).get(key))), sealed).value;
         if (isValidSnapshotObject(row)) return clone(row);
       } catch {
         /* fall back to mirror/memory */
@@ -709,7 +732,7 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
       try {
         const tx = database.transaction(ROLLBACK_STORE, "readwrite");
         tx.objectStore(ROLLBACK_STORE).delete(key);
-        await idbTxDone(tx);
+        await waitForIdb(tx, idbTxDone(tx));
       } catch {
         /* best effort */
       }
@@ -821,11 +844,40 @@ export async function probeStorageDurability() {
   return result;
 }
 
-export async function withScopeLock(scope, operation) {
+export async function withScopeLock(scope, operation, { waitTimeoutMs = 0 } = {}) {
   const key = String(scope);
   const locks = globalThis.navigator?.locks;
+  if (!(waitTimeoutMs > 0)) return requestScopeLock(locks, key, operation);
+
+  // Bound acquisition only. Racing an already running purchase against a UI
+  // timer could return an error and then debit the player after they retry.
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  let expired = false;
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      expired = true;
+      reject(Object.assign(new Error("本机存档正忙，请关闭其他游戏窗口后重试。"), {
+        code: "STORAGE_BUSY", status: 503,
+      }));
+      controller?.abort();
+    }, waitTimeoutMs);
+  });
+  const acquired = requestScopeLock(locks, key, (...args) => {
+    clearTimeout(timer);
+    if (expired) return; // Older WebViews may ignore AbortSignal.
+    return operation(...args);
+  }, controller?.signal);
+  try {
+    return await Promise.race([acquired, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function requestScopeLock(locks, key, operation, signal) {
   if (locks?.request) {
-    return locks.request(`greed-island:${key}`, { mode: "exclusive" }, operation);
+    return locks.request(`greed-island:${key}`, { mode: "exclusive", ...(signal ? { signal } : {}) }, operation);
   }
   const previous = scopeQueues.get(key) ?? Promise.resolve();
   let release;

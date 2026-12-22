@@ -88,6 +88,7 @@ async function bootstrapBilibiliToy() {
   const backend = createLocalBackend({
     scope: "local:v2",
     lockLocalMode: true,
+    storageTimeoutMs: 6000,
     getPlatformNickname: () => platform.identity?.getCachedProfile()?.nickname,
   });
 

@@ -23,7 +23,7 @@ import {
 
 export { createLocalGameApi, bundledLocalApi, subscribeGameMutations };
 
-export function createLocalBackend({ scope = "local:v2", lockLocalMode = true, customStore = null, getPlatformNickname = null } = {}) {
+export function createLocalBackend({ scope = "local:v2", lockLocalMode = true, customStore = null, getPlatformNickname = null, storageTimeoutMs = 0 } = {}) {
   if (lockLocalMode) {
     try {
       configureGame({ mode: "local", confirm: true });
@@ -33,9 +33,9 @@ export function createLocalBackend({ scope = "local:v2", lockLocalMode = true, c
   }
 
   let instance = bundledLocalApi;
-  if (customStore || scope !== "local:v2" || getPlatformNickname) {
-    const store = customStore ?? createSnapshotStore(scope, { sealed: scope === "local:v2" });
-    instance = createLocalGameApi({ store, getPlatformNickname });
+  if (customStore || scope !== "local:v2" || getPlatformNickname || storageTimeoutMs > 0) {
+    const store = customStore ?? createSnapshotStore(scope, { sealed: scope === "local:v2", storageTimeoutMs });
+    instance = createLocalGameApi({ store, getPlatformNickname, storageTimeoutMs });
     setLocalApiInstance(instance);
   } else {
     setLocalApiInstance(null);
@@ -47,8 +47,8 @@ export function createLocalBackend({ scope = "local:v2", lockLocalMode = true, c
     instance,
     switchScope(nextScope) {
       if (!nextScope || nextScope === scope) return;
-      const store = createSnapshotStore(nextScope);
-      instance = createLocalGameApi({ store, getPlatformNickname });
+      const store = createSnapshotStore(nextScope, { storageTimeoutMs });
+      instance = createLocalGameApi({ store, getPlatformNickname, storageTimeoutMs });
       setLocalApiInstance(instance);
     },
     call: gameApi,

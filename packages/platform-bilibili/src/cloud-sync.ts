@@ -46,12 +46,14 @@ interface CloudMetaRecord {
   c?: number; // coins
   op?: number; // totalOpenings
   name?: string | null;
+  parents?: string[];
 }
 
 export interface BilibiliCloudSyncOptions {
   readonly sdk: ToySdk | null;
   readonly enabled?: boolean;
   readonly deviceId?: string;
+  readonly requestTimeoutMs?: number;
   readonly minPushIntervalMs?: number;
   readonly milestonePushIntervalMs?: number;
   readonly now?: () => number;
@@ -112,6 +114,8 @@ export function packEnvelopeToCloudItems(
     c: envelope.summary?.coins ?? 0,
     op: envelope.summary?.totalOpenings ?? 0,
     name: envelope.summary?.passName ? String(envelope.summary.passName).slice(0, 24) : null,
+    ...(prefix === PRIMARY_PREFIX && envelope.cloudParents?.length
+      ? { parents: envelope.cloudParents.filter((v) => /^[0-9a-f]{64}$/.test(v)).slice(0, 4) } : {}),
   };
   const metaJson = JSON.stringify(meta);
   if (metaJson.length > 1024) {
@@ -131,7 +135,12 @@ export function unpackEnvelopeFromCloudItems(
   verifyHash?: (code: string, expectedSha8: string) => boolean,
 ): { status: "ok"; envelope: SaveSnapshotEnvelope; chunkCount: number } | { status: "empty" | "corrupt"; error?: string } {
   const rawMeta = allItems?.[metaKey(prefix)];
-  if (!rawMeta) return { status: "empty" };
+  if (!rawMeta) {
+    if (rawMeta !== undefined || Object.keys(allItems ?? {}).some(k => k.startsWith(prefix + "_c"))) {
+      return { status: "corrupt", error: "Cloud manifest missing" };
+    }
+    return { status: "empty" };
+  }
   let meta: CloudMetaRecord;
   try {
     meta = JSON.parse(rawMeta) as CloudMetaRecord;
@@ -166,11 +175,13 @@ export function unpackEnvelopeFromCloudItems(
     envelope: {
       profileId: meta.p || "cloud",
       revision: Number.isSafeInteger(meta.rev) ? meta.rev : 0,
-      updatedAt: Number.isFinite(meta.ts) ? meta.ts : Date.now(),
+      updatedAt: Number.isFinite(meta.ts) ? meta.ts : 0,
       format: "gi2",
       memoryCode,
       sha256: meta.sha8,
       deviceId: meta.dev,
+      cloudParents: Array.isArray(meta.parents)
+        ? meta.parents.filter((v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v)).slice(0, 4) : [],
       summary: {
         passName: meta.name ?? null,
         revision: Number.isSafeInteger(meta.rev) ? meta.rev : 0,
@@ -203,6 +214,9 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
   let lastPushedSha = "";
   let lastKnownChunkCount = 0;
   let cachedCloudDump: Record<string, string> | null = null;
+  let pendingRead: Promise<Record<string, string>> | null = null;
+  let checkedSlots: string | null = null;
+  const slotListing = (items: Record<string, string>) => JSON.stringify([1, 2, 3].map(i => items[metaKey("ms" + i)]));
   // Exporting the same game state creates a fresh memory code. Remember the
   // exact metadata we wrote, so a reload can recognize its own cloud copy.
   let lastWrittenMeta = "";
@@ -249,6 +263,51 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
     }
   }
 
+  const writing = new Set<string>();
+  const requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
+
+  // The SDK cannot cancel a dispatched cloud write. Keep the slot reserved
+  // until it really finishes, even after the UI has returned to local play.
+  async function cloudRequest<T>(pending: Promise<T>, writeSlot?: string): Promise<T> {
+    if (writeSlot) {
+      writing.add(writeSlot);
+      const release = () => writing.delete(writeSlot);
+      pending.then(release, release);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("B 站云存档响应超时，请先保留本机进度。")), requestTimeoutMs);
+      });
+      return await Promise.race([pending, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // A settings panel opened during startup shares the same SDK read.
+  // An unavailable or malformed response must never look like three free slots.
+  async function readCloudItems(): Promise<Record<string, string>> {
+    if (!sdk) throw new Error("云存档暂不可用。");
+    if (pendingRead) return pendingRead;
+    cachedCloudDump = null;
+    pendingRead = cloudRequest(sdk.getCloudStorage()).then((dump) => {
+      if (!dump || typeof dump !== "object" || Array.isArray(dump)) {
+        throw new Error("云存档响应异常，已暂停自动同步。请保留本机进度。");
+      }
+      cachedCloudDump = dump;
+      return dump;
+    }).finally(() => { pendingRead = null; });
+    return pendingRead;
+  }
+
+  function canAutoPush(reason: Exclude<SyncPushReason, "manual">): boolean {
+    if (!enabled || status.conflict || writing.has(PRIMARY_PREFIX) || status.state === "pulling") return false;
+    const t = now();
+    const cooldown = reason === "periodic" ? minPushIntervalMs : milestonePushIntervalMs;
+    return t >= backoffUntil && (lastPushAt === 0 || t - lastPushAt >= cooldown);
+  }
+
   function recordRateLimit(): number {
     const waitMs = BACKOFF_STEPS_MS[Math.min(backoffStep, BACKOFF_STEPS_MS.length - 1)];
     backoffStep = Math.min(backoffStep + 1, BACKOFF_STEPS_MS.length - 1);
@@ -274,8 +333,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
       return { status: "rate_limited", retryAfterMs: backoffUntil - now() };
     }
     try {
-      const dump = useCache && cachedCloudDump ? cachedCloudDump : await sdk.getCloudStorage();
-      cachedCloudDump = dump ?? {};
+      cachedCloudDump = useCache && cachedCloudDump ? cachedCloudDump : await readCloudItems();
       backoffStep = 0;
       const remoteOwner = typeof cachedCloudDump[CLOUD_OWNER_KEY] === "string" && cachedCloudDump[CLOUD_OWNER_KEY]
         ? cachedCloudDump[CLOUD_OWNER_KEY]
@@ -324,20 +382,16 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
     envelope: SaveSnapshotEnvelope,
     reason: SyncPushReason,
   ): Promise<SaveSyncPushResult> {
-    if (!enabled || !sdk) return { status: "skipped" };
+    if (!enabled || !sdk || writing.has(prefix)) return { status: "skipped" };
     const t = now();
     if (t < backoffUntil) {
       return { status: "rate_limited", retryAfterMs: backoffUntil - t };
     }
 
     if (prefix === PRIMARY_PREFIX) {
-      if (status.conflict && reason !== "manual") return { status: "skipped" };
+      if (reason !== "manual" && !canAutoPush(reason)) return { status: "skipped" };
       const digest = envelope.sha256 || hashFn(envelope.memoryCode);
       if (digest === lastPushedSha && reason !== "manual") {
-        return { status: "skipped" };
-      }
-      const cooldown = reason === "manual" ? 0 : (reason === "milestone" || reason === "background" ? milestonePushIntervalMs : minPushIntervalMs);
-      if (lastPushAt > 0 && t - lastPushAt < cooldown) {
         return { status: "skipped" };
       }
     }
@@ -353,11 +407,13 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
 
     if (prefix === PRIMARY_PREFIX) {
       emit({ state: "pushing", message: null });
-      const ownerTag = activeOwnerTag || generateOwnerTag();
+      const ownerTag = reason === "manual" && status.conflict?.reason === "account_switched"
+        ? cachedCloudDump?.[CLOUD_OWNER_KEY] || generateOwnerTag()
+        : activeOwnerTag || generateOwnerTag();
       packed.items[CLOUD_OWNER_KEY] = ownerTag;
     }
     try {
-      await sdk.setCloudStorage(packed.items);
+      await cloudRequest(sdk.setCloudStorage(packed.items), prefix);
       if (prefix === PRIMARY_PREFIX) {
         persistLocalOwnerTag(packed.items[CLOUD_OWNER_KEY]);
         lastWrittenMeta = packed.items[metaKey(PRIMARY_PREFIX)];
@@ -373,7 +429,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
         }
         if (obsolete.length > 0 && typeof sdk.removeCloudStorage === "function") {
           try {
-            await sdk.removeCloudStorage(obsolete);
+            await cloudRequest(sdk.removeCloudStorage(obsolete), prefix);
             if (cachedCloudDump) for (const k of obsolete) delete cachedCloudDump[k];
           } catch {
             // The manifest already limits reads to the new chunk count.
@@ -417,52 +473,60 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
       if (!enabled) return { status: "empty" };
       emit({ state: "pulling", message: null });
       const res = await pullPrefix(PRIMARY_PREFIX, false);
-      if (res.status === "ok" && res.envelope) {
-        emit({
-          state: "synced",
-          lastSyncedAt: now(),
-          lastSyncedRevision: res.envelope.revision,
-          message: null,
-        });
-      } else if (res.status === "empty") {
+      if (res.status === "ok" || res.status === "empty") {
+        // Reading a remote record alone does not establish agreement.
         emit({ state: "idle", message: null });
+      } else if (res.status === "rate_limited") {
+        emit({ state: "rate_limited", retryAfterMs: res.retryAfterMs ?? null, message: "云端请求过于频繁，请稍后再试。" });
+      } else if (res.status === "corrupt") {
+        emit({ state: "error", message: "云存档校验失败，请保留本机进度。" });
       }
       return res;
+    },
+    canAutoPush,
+    markCompared(revision) {
+      emit({ state: "synced", lastSyncedAt: now(), lastSyncedRevision: revision, message: null });
     },
     async push(envelope, reason) {
       return pushPrefix(PRIMARY_PREFIX, envelope, reason);
     },
     async listCloudSlots(): Promise<CloudSlotSummary[]> {
-      if (!enabled || !sdk) return [];
-      const dump = cachedCloudDump ?? (await sdk.getCloudStorage().catch(() => ({})));
-      cachedCloudDump = dump ?? {};
+      if (!enabled || !sdk || now() < backoffUntil) throw new Error("云端槽位暂不可用。");
+      const dump = pendingRead ? await pendingRead : cachedCloudDump ?? await readCloudItems();
+      checkedSlots = null;
       const out: CloudSlotSummary[] = [];
       for (const slot of [1, 2, 3] as const) {
-        const raw = cachedCloudDump[metaKey(slotPrefix(slot))];
-        if (!raw) continue;
+        const raw = dump[metaKey(slotPrefix(slot))];
+        if (raw === undefined) continue;
         try {
           const meta = JSON.parse(raw) as CloudMetaRecord;
-          if (meta && meta.v === 1) {
-            out.push({
-              slot,
-              updatedAt: meta.ts,
-              revision: meta.rev,
-              summary: {
-                uniqueCards: meta.u ?? 0,
-                altCards: meta.alt ?? 0,
-                stereoCards: meta.st ?? 0,
-                coins: meta.c ?? 0,
-                totalOpenings: meta.op ?? 0,
-              },
-            });
+          if (!meta || meta.v !== 1 || !Number.isInteger(meta.n) || meta.n < 1 || meta.n > MAX_CHUNKS_PER_SLOT) {
+            throw new Error("Invalid slot metadata");
           }
+          out.push({
+            slot,
+            updatedAt: meta.ts,
+            revision: meta.rev,
+            summary: {
+              uniqueCards: meta.u ?? 0,
+              altCards: meta.alt ?? 0,
+              stereoCards: meta.st ?? 0,
+              coins: meta.c ?? 0,
+              totalOpenings: meta.op ?? 0,
+            },
+          });
         } catch {
-          /* skip corrupt slot meta */
+          cachedCloudDump = null;
+          throw new Error("云端槽位信息异常，已暂停写入。");
         }
       }
+      checkedSlots = slotListing(dump);
       return out;
     },
     async pushCloudSlot(slot, envelope) {
+      if (!cachedCloudDump || checkedSlots !== slotListing(cachedCloudDump)) {
+        return { status: "error", error: "云端槽位尚未核对或有更新，请重新打开设置再试。" };
+      }
       return pushPrefix(slotPrefix(slot), envelope, "manual");
     },
     async pullCloudSlot(slot) {
@@ -476,7 +540,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
       return () => listeners.delete(listener);
     },
     acknowledgeCloudOwner(ownerTag?: string | null) {
-      persistLocalOwnerTag(ownerTag || generateOwnerTag());
+      persistLocalOwnerTag(ownerTag ?? null);
     },
     setConflict(conflict: SyncConflictInfo | null) {
       emit({

@@ -1,125 +1,109 @@
-import React, { useState } from "react";
-import { Cloud, HardDrive, Sparkles } from "lucide-react";
+import React, { useEffect, useState } from "react";
 import Dialog from "./Dialog";
+import CloudProgressDiff from "./CloudProgressDiff";
 import { playClick } from "../utils/sound";
 import { useI18n } from "../i18n/react.jsx";
 
-function formatTime(ms) {
-  if (!ms) return "—";
-  try {
-    return new Date(ms).toLocaleString();
-  } catch {
-    return "—";
-  }
-}
-
 export default function CloudSyncConflictDialog({
-  conflict,
-  onUseRemote,
-  onKeepLocal,
-  onStartFreshForNewAccount,
+  conflict, onUseRemote, onKeepLocal, onStartFreshForNewAccount, onCompareCloudProgress, onPauseSync,
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(null);
+  const [error, setError] = useState("");
+  const [confirm, setConfirm] = useState(null);
+  const [readFailed, setReadFailed] = useState(false);
+
+  useEffect(() => {
+    setConfirm(null);
+    setReadFailed(false);
+  }, [conflict]);
+
   if (!conflict) return null;
+  const switched = conflict.reason === "account_switched";
+  const choices = {
+    local: {
+      label: switched ? t("将本机进度带入当前账号") : t("保留本机进度"),
+      message: conflict.remote
+        ? t("本机进度将替换当前账号的云存档。原云存档不会保留，请核对后再写入。")
+        : t("本机进度将写入当前账号。请先确认登录的 B 站账号。"),
+      action: t("确认写入云端"), run: onKeepLocal,
+    },
+    remote: {
+      label: t("载入云端进度"),
+      message: t("云端进度将替换本机存档。原本机进度会保存在记忆卡的撤销槽。"),
+      action: t("确认载入云端"), run: onUseRemote,
+    },
+    fresh: {
+      label: t("以全新记忆卡开始"),
+      message: t("将为当前账号新建空白记忆卡。原本机进度会保存在记忆卡的撤销槽。"),
+      action: t("确认开始新旅程"), run: onStartFreshForNewAccount,
+    },
+  };
+  const options = conflict.remote ? ["local", "remote"] : switched ? ["local", "fresh"] : ["local"];
+  const pending = choices[confirm];
 
-  const isAccountSwitched = conflict.reason === "account_switched";
-  const hasRemote = Boolean(conflict.remote);
-
-  async function choose(kind) {
+  async function perform(kind) {
     if (busy) return;
     playClick();
     setBusy(kind);
+    setError("");
     try {
-      if (kind === "remote" && conflict.remote) await onUseRemote(conflict.remote);
-      else if (kind === "fresh" && onStartFreshForNewAccount) await onStartFreshForNewAccount();
-      else await onKeepLocal(conflict.local);
+      if (kind === "compare") await onCompareCloudProgress();
+      else await choices[kind].run();
+    } catch (err) {
+      if (kind === "compare") setReadFailed(true);
+      setError(err?.message || t("未能核对存档，请稍后重试。"));
     } finally {
       setBusy(null);
+      setConfirm(null);
     }
   }
 
   return (
     <Dialog
-      title={isAccountSwitched ? t("检测到 B站账号已切换") : t("发现云端与本机记忆卡进度不同")}
+      title={switched ? t("请核对 B 站账号和存档") : t("本机与云端进度对比")}
       wide
       className="gi-perks-dialog"
     >
       <div className="gi-sync-conflict">
-        <p className="gi-perks-lead">
-          {isAccountSwitched
-            ? t("当前登录的账号与本机上次同步的账号不一致。为防止两个账号的进度串档覆盖，请选择如何处理（旧本机进度会自动存入本地撤销槽，随时可一键找回）。")
-            : t("两份记忆卡存在分叉，请选择要保留的一份。若采用云端进度，本机旧档会自动保存在本地撤销槽中，随时可一键还原。")}
-        </p>
-
-        <div className="gi-conflict-grid">
-          <section className="gi-conflict-card">
-            <header>
-              <HardDrive size={16} />
-              <strong>{t("当前设备（本机存档）")}</strong>
-            </header>
-            <ul>
-              <li>{t("收录卡种：{n}", { n: conflict.local.summary.uniqueCards })}</li>
-              <li>{t("全幅 / 立体：{a} / {s}", { a: conflict.local.summary.altCards, s: conflict.local.summary.stereoCards })}</li>
-              <li>{t("金币：{n}", { n: conflict.local.summary.coins })}</li>
-              <li>{t("更新时间：{t}", { t: formatTime(conflict.local.updatedAt) })}</li>
-            </ul>
-            <button
-              type="button"
-              className="secondary"
-              disabled={Boolean(busy)}
-              onClick={() => choose("local")}
-            >
-              {busy === "local"
-                ? t("正在同步至云端…")
-                : isAccountSwitched
-                  ? t("将本机进度带入当前账号")
-                  : t("保留本机并同步至云端")}
-            </button>
+        {error && <p role="alert" className="gi-perks-feedback">{error}</p>}
+        {!readFailed && busy !== "compare" && <CloudProgressDiff comparison={conflict.comparison} />}
+        {pending ? (
+          <section className="gi-conflict-confirm" role="alertdialog" aria-label={pending.action}>
+            <strong>{pending.label}</strong>
+            <p>{pending.message}</p>
+            <div className="gi-conflict-confirm-actions">
+              <button type="button" className="secondary" disabled={Boolean(busy)} onClick={() => setConfirm(null)}>
+                {t("返回选择")}
+              </button>
+              <button type="button" className="gold-btn" disabled={Boolean(busy)} onClick={() => perform(confirm)}>
+                {busy ? t("正在核对并处理…") : pending.action}
+              </button>
+            </div>
           </section>
-
-          {hasRemote ? (
-            <section className="gi-conflict-card is-cloud">
-              <header>
-                <Cloud size={16} />
-                <strong>{t("当前账号云端记忆卡")}</strong>
-              </header>
-              <ul>
-                <li>{t("收录卡种：{n}", { n: conflict.remote.summary.uniqueCards })}</li>
-                <li>{t("全幅 / 立体：{a} / {s}", { a: conflict.remote.summary.altCards, s: conflict.remote.summary.stereoCards })}</li>
-                <li>{t("金币：{n}", { n: conflict.remote.summary.coins })}</li>
-                <li>{t("更新时间：{t}", { t: formatTime(conflict.remote.updatedAt) })}</li>
-              </ul>
-              <button
-                type="button"
-                className="gold-btn"
-                disabled={Boolean(busy)}
-                onClick={() => choose("remote")}
-              >
-                {busy === "remote" ? t("正在载入云端…") : t("载入该账号云端存档")}
+        ) : (
+          <>
+            <p className="gi-perks-lead">{t("自动同步已暂停。确认前会再次核对两端存档。")}</p>
+            {!readFailed && busy !== "compare" && (
+              <div className="gi-conflict-grid">
+                {options.map(kind => (
+                  <button key={kind} type="button" className="secondary scs-btn"
+                    disabled={Boolean(busy)} onClick={() => { playClick(); setError(""); setConfirm(kind); }}>
+                    {choices[kind].label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="gi-conflict-compare-actions">
+              <button type="button" className="secondary scs-btn" disabled={Boolean(busy)} onClick={() => perform("compare")}>
+                {busy ? t("正在重新核对…") : t("重新核对")}
               </button>
-            </section>
-          ) : (
-            <section className="gi-conflict-card is-cloud">
-              <header>
-                <Sparkles size={16} />
-                <strong>{t("当前账号暂无云端存档")}</strong>
-              </header>
-              <ul>
-                <li>{t("云端为空，这是一个尚未开启旅程的新账号。")}</li>
-                <li>{t("开启全新登岛旅程后，旧设备的存档仍保留在本地撤销槽中。")}</li>
-              </ul>
-              <button
-                type="button"
-                className="gold-btn"
-                disabled={Boolean(busy)}
-                onClick={() => choose("fresh")}
-              >
-                {busy === "fresh" ? t("正在准备新记忆卡…") : t("以全新记忆卡开始")}
+              <button type="button" className="secondary scs-btn" disabled={Boolean(busy)} onClick={onPauseSync}>
+                {t("暂不同步，继续玩本机存档")}
               </button>
-            </section>
-          )}
-        </div>
+            </div>
+          </>
+        )}
       </div>
     </Dialog>
   );
