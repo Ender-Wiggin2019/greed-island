@@ -10,6 +10,10 @@ registerDict({
   // BookStage, Binder Model, BookCover, BookDeckDock, BookDraftControls,
   // BookCascade, BinderPager, SlotBadges, CardInspector, CardPickerGrid
   // =========================================================================
+  "未读新卡": { ja: "未確認の新しいカード", en: "Unread new card" },
+  "Book! 有未查看的新卡": { ja: "Book! に未確認の新しいカードがあります", en: "Book! has unread cards" },
+  "Book! 有空余出战格": { ja: "Book! に空きスロットがあります", en: "Book! has open slots" },
+  "查看 Book!": { ja: "Book! を見る", en: "View Book!" },
   "Book! 出战页": { ja: "Book! バトルページ", en: "Book! Battle Page" },
   "出战页": { ja: "バトルページ", en: "Battle Page" },
   "出战格": { ja: "バトルスロット", en: "Battle Slots" },

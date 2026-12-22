@@ -1489,10 +1489,18 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   font: 400 12px/1 var(--font-display);
   box-shadow: var(--pop-1);
 }
-.gb-ribbon.is-new-guide {
-  background: var(--sun);
-  color: var(--ink-900);
-  font-weight: 700;
+.gb-sleeve .book-card-unread-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  z-index: 16;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  border: 2px solid var(--cream);
+  border-radius: 50%;
+  background: var(--coral);
+  box-shadow: 0 1px 2px var(--ink-900);
 }
 .gb-copies {
   position: absolute;

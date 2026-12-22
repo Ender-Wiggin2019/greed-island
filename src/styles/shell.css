@@ -164,8 +164,20 @@ main {
   text-align: center;
 }
 
-/* "Something to do here" marker on a tab (journey ready, free pack, a card
-   waiting for Book!). A sun sticker with a "!" — never a meaningless count. */
+.book-entry-dot {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--cream);
+  border-radius: 50%;
+  background: var(--coral);
+  box-shadow: 0 1px 2px var(--ink-900);
+  pointer-events: none;
+  z-index: 2;
+}
+/* The other tabs keep their existing action marker. */
 .nav-alert {
   position: absolute;
   top: -5px;

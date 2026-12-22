@@ -25,7 +25,7 @@ export interface BookStageProps {
   guideNewCardIds?: string[];
   focusCardId?: string | null;
   onConsumeFocusCard?: () => void;
-  onDismissNewBookGuide?: () => void;
+  onReadNewBookCard?: (cardId: string) => void;
   onSever?: (cardId: string, on: boolean) => Promise<unknown> | void;
   onTutorialBack?: () => void;
 }

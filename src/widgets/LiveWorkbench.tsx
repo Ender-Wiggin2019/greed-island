@@ -52,12 +52,9 @@ export interface LiveWorkbenchProps {
     nextInMs?: number;
   } | null;
   tutorialStep?: string;
-  newBookCards?: Array<{ id: string; name: string }>;
-  bookHasEmptySpace?: boolean;
+  bookAlert?: string;
   onInteract: (payload: WidgetInteractionPayload, source?: HTMLElement | null) => Promise<{ widget?: WidgetInteractionResult } | null>;
   onOpenBook?: () => void;
-  onOpenBookCard?: (cardId: string) => void;
-  onDismissNewBookGuide?: () => void;
   onOpenSpells?: () => void;
   onOpenDiceStage?: () => void;
   onInspectCard?: (cardId: string) => void;
@@ -78,12 +75,9 @@ export default function LiveWorkbench({
   spellCount = 0,
   dice = null,
   tutorialStep = "done",
-  newBookCards = [],
-  bookHasEmptySpace = false,
+  bookAlert = "",
   onInteract,
   onOpenBook,
-  onOpenBookCard,
-  onDismissNewBookGuide,
   onOpenSpells,
   onOpenDiceStage,
   onInspectCard,
@@ -381,13 +375,10 @@ export default function LiveWorkbench({
         deckCapacity={deckCapacity}
         cooldownRemainingMs={0}
         attentionCount={attentionCount}
-        newBookCards={newBookCards}
-        bookHasEmptySpace={bookHasEmptySpace}
+        bookAlert={bookAlert}
         now={now}
         onSelectBuff={handleBuffClick}
         onOpenBook={onOpenBook}
-        onOpenBookCard={onOpenBookCard}
-        onDismissNewBookGuide={onDismissNewBookGuide}
         onOpenSpells={onOpenSpells}
         spellCount={spellCount}
       >
