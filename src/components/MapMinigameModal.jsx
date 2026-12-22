@@ -162,7 +162,7 @@ export default function MapMinigameModal({
         ...(match?.shieldAvailable
           ? [{ id: "safe_roll", title: "携圣骑士护符掷骰", subtitle: "若掷出 20 号大凶面，护符将代为挡灾一次" }]
           : []),
-        { id: "bold_roll", title: "纯胆识孤注一掷", subtitle: "二十面体 1–19 为大吉，20 为大凶" },
+        { id: "bold_roll", title: "直接掷骰", subtitle: "二十面体 1–19 为大吉，20 为大凶" },
       ];
     }
     const q = resolveLimeiroQuizQuestion(match?.questionIds, round);
@@ -257,7 +257,7 @@ export default function MapMinigameModal({
     if (siteId === "dorias_casino") {
       return {
         eyebrow: `第 ${round} / ${totalRounds} 掷 · 二十面风险骰`,
-        text: "里克奇将沉甸甸的暗红二十面体推到你手边：「只要连掷三回大吉，今夜暗室最珍贵的头彩就归你！」",
+        text: "里克奇把骰子推到你手边：「连着掷出三次大吉，我就把暗室里的秘宝交给你。」",
         tell: match?.shieldAvailable
           ? "圣骑士护符（1/1）正闪烁微光，可为你抵挡一次大凶。"
           : "护符已消耗——接下来每一掷都将直面十九面大吉与一面大凶。",

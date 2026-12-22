@@ -438,7 +438,7 @@ registerDict({
   "猜拳大赛 · 进阶赛": { ja: "ジャンケン大会 · 上級", en: "Rock Paper Scissors · Advanced" },
   "躲避球 · 宗师赛": { ja: "ドッジボール · 達人", en: "Dodgeball · Master" },
   "躲避球 · 进阶赛": { ja: "ドッジボール · 上級", en: "Dodgeball · Advanced" },
-  "多利亚斯 · 风险骰台通关": { ja: "ドリアス · リスキーダイスをクリア", en: "Dorias · Clear Risky Dice" },
+  "多利亚斯 · 连续掷出三次大吉": { ja: "ドリアス · 3回連続で大吉を出す", en: "Dorias · Roll Great Luck three times in a row" },
   "集齐 99 张指定卡 · 利梅罗城堡满分问答": {
     ja: "指定カード99種コンプ · リーメイロ城クイズ全問正解",
     en: "Collect all 99 specified cards · Ace the Limeiro Castle Quiz",
@@ -600,11 +600,11 @@ registerDict({
   "{msg}（今日奇运共鸣：+{delta}）": { ja: "{msg}（本日の奇運共鳴：+{delta}）", en: "{msg} (Daily Fortune resonance: +{delta})" },
   "{msg}（奇运已达满格，下一包必现大吉）": { ja: "{msg}（奇運が満タンです。次のパックは大吉確定）", en: "{msg} (Fortune is full—next pack triggers Great Luck)" },
   "主动秘宝 · 亲手掷出风险骰子": { ja: "アクティブ秘宝 · リスキーダイスを振る", en: "Active Relic · Roll the Risky Dice" },
-  "进入多利亚斯赌台 ↗": { ja: "ドリアスの賭場へ ↗", en: "Enter Dorias Casino ↗" },
+  "前往多利亚斯 ↗": { ja: "ドリアスへ ↗", en: "Go to Dorias ↗" },
   "19 大吉 / 1 大凶": { ja: "19 大吉 / 1 大凶", en: "19 Lucky / 1 Misfortune" },
-  "先将「025 风险骰子」放入 Book! 生效，即可在此或工作台进入多利亚斯赌台掷骰。": {
-    ja: "先に「025 リスキーダイス」を Book! に配置すると、ここかワークベンチからドリアスの賭場へ入れます。",
-    en: "Place \"025 Risky Dice\" in Book! first to enter the Dorias casino table from here or the Workbench.",
+  "将「025 风险骰子」放进 Book! 出战页，就能从这里或工作台前往多利亚斯。": {
+    ja: "「025 リスキーダイス」を Book! の出撃ページに入れると、ここか作業台からドリアスに行けます。",
+    en: "Add 025 Risky Dice to your active Book! pages to visit Dorias from here or the Workbench.",
   },
   "趣味遗物互动 · 拨动心度计表盘": { ja: "遺物インタラクト · 心度計の針を回す", en: "Relic Toy · Turn the Mood Clock Dial" },
   "当前：{hour} · {label}": { ja: "現在：{hour} · {label}", en: "Now: {hour} · {label}" },
@@ -821,9 +821,9 @@ registerDict({
     ja: "一歩踏み出すたび、次の島の奇遇がぐっと近づいてくる。",
     en: "Every footstep draws the next island encounter closer.",
   },
-  "多利亚斯老赌客的口头禅：好运总是成双而来。": {
-    ja: "ドリアスの古参博徒の口癖——幸運はいつも二つ揃ってやって来る。",
-    en: "Old Dorias gamblers say it best: good fortune always arrives in pairs.",
+  "多利亚斯的老猎人常说，好运总是成双而来。": {
+    ja: "ドリアスのベテランハンターいわく、幸運はいつも二つ一緒にやってくる。",
+    en: "Veteran Hunters in Dorias say good luck always comes in pairs.",
   },
   "开库时先累加底金，最后再乘倍率。垫底金的卡放左边。": {
     ja: "収穫時はまずベースを加算し、最後に倍率を掛けます。ベース加算系は左側へ。",

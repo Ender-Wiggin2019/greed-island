@@ -249,7 +249,7 @@ export default function CardEasterEgg({
                 onOpenDice();
               }}
             >
-              {t("进入多利亚斯赌台 ↗")}
+              {t("前往多利亚斯 ↗")}
             </button>
           ) : (
             <small>{t("19 大吉 / 1 大凶")}</small>
@@ -267,7 +267,7 @@ export default function CardEasterEgg({
             compact
           />
         ) : (
-          <p className="egg-feedback">{t("先将「025 风险骰子」放入 Book! 生效，即可在此或工作台进入多利亚斯赌台掷骰。")}</p>
+          <p className="egg-feedback">{t("将「025 风险骰子」放进 Book! 出战页，就能从这里或工作台前往多利亚斯。")}</p>
         )}
       </div>
     );

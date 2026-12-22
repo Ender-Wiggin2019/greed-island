@@ -21,7 +21,7 @@ export const ERROR_MESSAGES = Object.freeze({
   PACK_LOCKED: "该主题卡包尚未解锁，请先通过拆包或收集达成解锁条件。",
   POCKET_LOCKED: "请先将 № 022 脱拉A梦放入 Book! 出战活页后再领取腹袋金币。",
   MILESTONE_NOT_ELIGIBLE: "暂未达到该里程碑奖励条件或已领取过。",
-  DICE_LOCKED: "请先将 № 025 风险骰子放入 Book! 出战活页以开启多利亚斯赌台。",
+  DICE_LOCKED: "请先将 № 025 风险骰子放进 Book! 出战页，再前往多利亚斯。",
   DICE_COOLDOWN: "风险骰子正在冷却蓄力中，请稍候再掷。",
   BOOK_OVER_CAPACITY: "Book! 页数不够了：先移出一张卡，或换上「负片」卡。",
   BOOK_INVALID_CARD: "该卡牌无法放入 Book! 出战活页（仅支持已收录的游戏卡牌，且同名限放 1 张）。",

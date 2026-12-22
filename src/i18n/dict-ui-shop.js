@@ -456,9 +456,9 @@ registerDict({
     ja: "Book! に入れると、ワークベンチで幸運ゲージと底運をいつでも確認できます",
     en: "Place in Book! to check your Luck Gauge and floor bonus anytime on the workbench",
   },
-  "放进 Book!，在工作台直接进入 3D 风险骰子赌台": {
-    ja: "Book! に入れると、ワークベンチから3Dリスキーダイス台に挑戦できます",
-    en: "Place in Book! to enter the 3D Risky Dice table straight from the workbench",
+  "放进 Book!，就能在工作台投掷 3D 风险骰子": {
+    ja: "Book! に入れると作業台で3Dリスキーダイスを振れます",
+    en: "Add it to Book! to roll the 3D Risky Dice at the Workbench",
   },
   "把它拖进 Book!，它会为你攒金币": {
     ja: "Book! に入れると、自動でコインを貯めてくれます",
@@ -597,10 +597,6 @@ registerDict({
     en: "Slot in Book! to see hidden Luck Charge and rebound 10% after every reset.",
   },
   "多利亚斯风险骰子": { ja: "ドリアスのリスキーダイス", en: "Dorias Risky Dice" },
-  "已解锁商店「风险骰子」赌台：十九面大吉可助幸运存折快速蓄运，一面大凶则伴随风险。": {
-    ja: "ショップに「リスキーダイス」台を解放。19面の大吉で幸運を急加速、1面の大凶にはリスクが伴います。",
-    en: "Unlocks the Risky Dice table: 19 Great Blessing faces charge luck fast, 1 Great Curse carries danger.",
-  },
   "圣骑士的守护光环": { ja: "聖騎士の守護オーラ", en: "Paladin's Ward Aura" },
   "已激活光环：自动护佑风险骰子免受大凶反噬，且存折清空重置后自动回涌 +5% 初始幸运。": {
     ja: "オーラ発動：リスキーダイスの大凶を自動で防ぎ、通帳リセット後に+5%の初期幸運を還元。",
@@ -651,7 +647,6 @@ registerDict({
   "结局带出": { ja: "クリア持ち帰り", en: "Cleared Trio" },
   "比司吉心愿": { ja: "ビスケの願い", en: "Bisky's Wish" },
   "奇犽的如意算盘": { ja: "キルアの目論見", en: "Killua's Master Plan" },
-  "奇犽的赌局": { ja: "キルアの勝負", en: "Killua at the Casino" },
   "动画名场面": { ja: "アニメ名場面", en: "Iconic Anime Moments" },
   "掌中的梦想": { ja: "手のひらの夢", en: "Dreams in Hand" },
   "掌心伙伴": { ja: "手のひらの相棒", en: "Pocket Companions" },

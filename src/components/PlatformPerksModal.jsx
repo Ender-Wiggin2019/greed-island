@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Bot, Check, ChevronRight, Gift, PackageOpen, Play, RefreshCw, Send, Sparkles, Trophy, Zap } from "lucide-react";
+import { Check, ChevronRight, Gift, PackageOpen, Play, RefreshCw, Sparkles, Trophy, Zap } from "lucide-react";
 import { useCapabilities, useEntitlementStates, usePlatform } from "@gi/runtime-contract/react";
 import Dialog from "./Dialog";
 import { series } from "../game";
@@ -15,12 +15,6 @@ const BOARD_TABS = [
   { key: "achievements", label: "综合成就榜" },
 ];
 
-const AI_QUICK_PROMPTS = [
-  "根据我现在的收藏进度，下一步优先拆哪种卡包最划算？",
-  "Book! 工作台怎么搭配产出秘宝和增幅卡最稳？",
-  "立体全幅包和指定卡试炼怎么最快解锁？",
-];
-
 function formatRewardLine(reward) {
   if (reward.label) return reward.label;
   if (reward.type === "platform_voucher" || reward.type === "free_packs") {
@@ -32,26 +26,8 @@ function formatRewardLine(reward) {
   return "";
 }
 
-function formatLlmError(error, t) {
-  const code = error?.llmCode;
-  switch (code) {
-    case "not_login":
-      return t("请先登录 B站账号后再向玛莎多拉店长提问。");
-    case "no_credential":
-      return t("作者暂未为本 Toy 开启 AI 接口配置。");
-    case "rate_limited":
-    case "up_quota_exceeded":
-      return error?.message || t("提问次数已达上限，请稍后再试。");
-    case "content_rejected":
-      return t("输入内容未通过安全检测，请换个与游戏玩法相关的问法。");
-    default:
-      return error?.message || t("AI 店长暂时忙碌，请稍后再试。");
-  }
-}
-
 export default function PlatformPerksModal({
   initialTab = "perks",
-  playerContextSummary = "",
   onClaimOffer,
   onOpenVoucher,
   onClose,
@@ -59,24 +35,20 @@ export default function PlatformPerksModal({
   const { t } = useI18n();
   const platform = usePlatform();
   const capabilities = useCapabilities();
-  const allowFreeText = (typeof __GI_TOY_BUILD__ === "undefined" || !__GI_TOY_BUILD__) && capabilities.allowFreeText;
   const offerStates = useEntitlementStates();
 
   const showPerksTab = offerStates.length > 0;
   const showRankTab = Boolean(capabilities.leaderboard && platform?.leaderboard);
-  const showAiTab = Boolean(capabilities.aiChat && platform?.ai);
   const [tab, setTab] = useState(
     initialTab === "rank" && showRankTab
       ? "rank"
-      : initialTab === "ai" && showAiTab
-        ? "ai"
-        : showPerksTab
-          ? "perks"
-          : showRankTab
-            ? "rank"
-            : "ai",
+      : showPerksTab
+        ? "perks"
+        : "rank",
   );
   const [busyId, setBusyId] = useState(null);
+  const [opening, setOpening] = useState({});
+  const [actionHint, setActionHint] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState("");
 
@@ -87,18 +59,6 @@ export default function PlatformPerksModal({
   const [boardData, setBoardData] = useState({ total: null, list: [] });
   const [myRank, setMyRank] = useState(null);
   const [boardError, setBoardError] = useState("");
-
-  // AI Shopkeeper chat state (backed by toy.llmChat)
-  const [aiMessages, setAiMessages] = useState([
-    {
-      role: "assistant",
-      content: "欢迎光临玛莎多拉魔法商店！我是你的卡组与攻略顾问，有关卡包策略、Book! 连携、风险骰子或念对决的问题都可以直接问我。",
-    },
-  ]);
-  const [aiInput, setAiInput] = useState("");
-  const [aiSending, setAiSending] = useState(false);
-  const [aiError, setAiError] = useState("");
-  const [aiHidden, setAiHidden] = useState(false);
 
   useEffect(() => {
     if (tab === "perks" && platform?.entitlements) {
@@ -136,6 +96,7 @@ export default function PlatformPerksModal({
     if (!platform?.entitlements || refreshing) return;
     playClick();
     setRefreshing(true);
+    setActionHint(null);
     setFeedback("");
     try {
       await platform.entitlements.refresh();
@@ -145,16 +106,25 @@ export default function PlatformPerksModal({
     }
   }
 
-  function handleAction(offerId) {
-    if (!platform?.entitlements) return;
+  async function handleAction(offer) {
+    if (!platform?.entitlements || opening[offer.id]) return;
     playClick();
     setFeedback("");
+    setActionHint(null);
+    setOpening((prev) => ({ ...prev, [offer.id]: true }));
     // Must stay synchronous inside click gesture so openChargePanel / navigate are never blocked!
-    platform.entitlements.triggerAction(offerId).then((res) => {
-      if (!res?.launched && res?.error) {
-        setFeedback(res.error);
+    try {
+      const res = await platform.entitlements.triggerAction(offer.id);
+      if (!res?.launched) {
+        setActionHint({ id: offer.id, text: res?.error || t("无法打开，请重试。") });
+      } else if (offer.category === "charge") {
+        setActionHint({ id: offer.id, text: t("已充电但未更新？请刷新资格。") });
       }
-    });
+    } catch {
+      setActionHint({ id: offer.id, text: t("无法打开，请在 B 站 App 内重试。") });
+    } finally {
+      setOpening((prev) => ({ ...prev, [offer.id]: false }));
+    }
   }
 
   async function handleClaim(state) {
@@ -191,54 +161,14 @@ export default function PlatformPerksModal({
     }
   }
 
-  async function handleSendAi(promptOverride = null) {
-    if (!allowFreeText && !AI_QUICK_PROMPTS.includes(promptOverride)) return;
-    const text = String(promptOverride ?? (allowFreeText ? aiInput : "")).trim();
-    if (!text || aiSending || !platform?.ai) return;
-    playClick();
-    setAiError("");
-    const nextHistory = [...aiMessages, { role: "user", content: text }].slice(-10);
-    setAiMessages(nextHistory);
-    if (allowFreeText && promptOverride == null) setAiInput("");
-    setAiSending(true);
-    try {
-      const systemPrompt = [
-        "你是《贪婪之岛 · 玛莎多拉魔法商店》同人集卡游戏的友善店长顾问。",
-        "规则约束：只使用简短清晰的中文回答游戏玩法、卡组连携与集卡建议；严禁输出任何违法违规、敏感、站外引流链接或与游戏无关的内容；回复控制在 180 字以内。",
-        playerContextSummary ? `当前玩家概况：${playerContextSummary}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-      const reply = await platform.ai.chat({
-        messages: [{ role: "system", content: systemPrompt }, ...nextHistory],
-        maxTokens: 384,
-        temperature: 0.7,
-      });
-      setAiMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: reply.content + (reply.finishReason === "length" ? "…" : ""),
-        },
-      ]);
-    } catch (err) {
-      if (err?.llmCode === "no_credential") setAiHidden(true);
-      setAiError(formatLlmError(err, t));
-    } finally {
-      setAiSending(false);
-    }
-  }
-
-  const visibleTabsCount = (showPerksTab ? 1 : 0) + (showRankTab ? 1 : 0) + (showAiTab && !aiHidden ? 1 : 0);
+  const visibleTabsCount = (showPerksTab ? 1 : 0) + (showRankTab ? 1 : 0);
 
   return (
     <Dialog
       title={
         tab === "rank"
           ? t("猎人协会 · 全服排行榜")
-          : tab === "ai"
-            ? t("玛莎多拉 · AI 店长顾问")
-            : t("登岛福利")
+          : t("登岛福利")
       }
       wide
       className="gi-perks-dialog"
@@ -271,18 +201,6 @@ export default function PlatformPerksModal({
                 <span>{t("全服榜单")}</span>
               </button>
             )}
-            {showAiTab && !aiHidden && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "ai"}
-                className={"gi-perks-tab" + (tab === "ai" ? " is-active" : "")}
-                onClick={() => { playClick(); setTab("ai"); }}
-              >
-                <Bot size={15} />
-                <span>{t("AI 店长")}</span>
-              </button>
-            )}
           </div>
         )}
 
@@ -295,14 +213,16 @@ export default function PlatformPerksModal({
                 const available = Object.entries(remainingVouchers ?? {}).find(([, n]) => n > 0);
                 const finished = status === "claimed" && !available;
                 const pending = !available && !finished && offer.condition.kind === "pending";
-                const loading = !pending && (Boolean(busyId) || status === "checking");
+                // A background eligibility check must never block a user-initiated jump.
+                const launching = opening[offer.id] && !available && !canClaim && !finished;
+                const loading = !pending && (Boolean(busyId) || launching);
                 const action = available
                   ? t("拆开赠包（余{n}）", { n: available[1] })
                   : canClaim ? t("立即领取") : finished ? t("已领取") : offer.ctaLabel;
                 const activate = () => {
                   if (available) return handleOpenVoucher(available[0]);
                   if (canClaim) return handleClaim(state);
-                  if (state.canTriggerCta) handleAction(offer.id);
+                  if (state.canTriggerCta) handleAction(offer);
                 };
                 return (
                   <button key={offer.id} type="button" data-offer={offer.id}
@@ -324,13 +244,13 @@ export default function PlatformPerksModal({
                       <span className="gi-gift-desc">{offer.subtitle}</span>
                       <span className="gi-gift-cta">
                         {available ? <PackageOpen size={15} /> : canClaim ? <Gift size={15} /> : null}
-                        {loading ? t("请稍候…") : action}
+                        {launching ? t("正在打开…") : loading ? t("处理中…") : action}
                         {finished ? <Check size={15} /> : !pending && <ChevronRight size={15} strokeWidth={3} />}
                       </span>
                     </span>
-                    <span className="gi-gift-status">
+                    <span className="gi-gift-status" aria-live="polite">
                       {available ? t("已入袋，可直接拆开") : canClaim ? t("已达成，点击领取") :
-                        status === "unavailable" ? t("请在哔哩哔哩内查看资格") : detail}
+                        !finished && actionHint?.id === offer.id ? actionHint.text : detail}
                     </span>
                   </button>
                 );
@@ -415,61 +335,6 @@ export default function PlatformPerksModal({
           </div>
         )}
 
-        {tab === "ai" && showAiTab && !aiHidden && (
-          <div className="gi-ai-body">
-            <div className="gi-ai-quick">
-              {AI_QUICK_PROMPTS.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  className="gi-ai-chip"
-                  disabled={aiSending}
-                  onClick={() => void handleSendAi(q)}
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-
-            <div className="gi-ai-log" role="log" aria-live="polite">
-              {aiMessages.map((m, idx) => (
-                <div key={idx} className={"gi-ai-msg is-" + m.role}>
-                  <span className="gi-ai-role">{m.role === "assistant" ? t("玛莎多拉店长") : t("我")}</span>
-                  <p>{m.content}</p>
-                </div>
-              ))}
-              {aiSending && (
-                <div className="gi-ai-msg is-assistant is-pending">
-                  <span className="gi-ai-role">{t("玛莎多拉店长")}</span>
-                  <p>{t("正在翻阅卡册构思建议…")}</p>
-                </div>
-              )}
-            </div>
-
-            {aiError && <p className="gi-perks-feedback" role="alert">{aiError}</p>}
-
-            {allowFreeText && <form
-              className="gi-ai-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSendAi();
-              }}
-            >
-              <input
-                type="text"
-                value={aiInput}
-                maxLength={240}
-                disabled={aiSending}
-                placeholder={t("问问店长：卡组连携、试炼攻略或开包建议…")}
-                onChange={(e) => setAiInput(e.target.value)}
-              />
-              <button type="submit" className="gold-btn gi-ai-send" disabled={aiSending || !aiInput.trim()}>
-                <Send size={14} />
-                <span>{t("发送")}</span>
-              </button>
-            </form>}
-          </div>
-        )}
       </div>
     </Dialog>
   );

@@ -1071,34 +1071,33 @@ registerDict({
   },
 
   // 16. Dorias Gamble Table
-  "多利亚斯赌台": { ja: "ドリアスの賭け台", en: "Dorias High-Stakes Table" },
-  "多利亚斯的赌台上，庄家推来一枚二十面骰：十九面大吉，一面大凶。": {
-    ja: "ドリアスの賭け台でディーラーが二十面ダイスを滑らせた。19面が大吉、1面が大凶だ。",
-    en: "At a Dorias gaming table, the dealer slides over a twenty-sided die: nineteen Great Luck faces, one Great Curse.",
+  "掌柜递来一枚骰子，十九面大吉，一面大凶。掷出大凶，这一掷花的金币就拿不回来了。": {
+    ja: "ドリアスの店主が二十面ダイスを差し出した。大吉が19面、大凶が1面。大凶が出ると、その回に使ったコインは戻ってこない。",
+    en: "The proprietor in Dorias offers you a die with 19 Great Luck faces and one Great Curse. If you roll Great Curse, you lose the Coins spent on that roll.",
   },
-  "押 25 金币掷一次": { ja: "25 コイン賭けて一度振る", en: "Bet 25 Coins and roll once" },
-  "大吉！庄家推来 45 金币。": { ja: "大吉！ディーラーが 45 コインを押し出してきた。", en: "Great Luck! The dealer pushes 45 Coins your way." },
-  "大凶。押金被收走了。": { ja: "大凶。賭け金は没収された。", en: "Great Curse. The house sweeps your wager." },
+  "花 25 金币掷一次": { ja: "25コインで振る", en: "Roll for 25 Coins" },
+  "大吉！你获得了 45 金币。": { ja: "大吉！45コインを手に入れた。", en: "Great Luck! You get 45 Coins." },
+  "大凶。这一掷消耗了 25 金币。": { ja: "大凶。この1投で25コインを使った。", en: "Great Curse. That roll cost 25 Coins." },
   "看一眼就走": { ja: "眺めるだけで立ち去る", en: "Take a look and walk away" },
   "你摸了摸钱袋，转身离开。": { ja: "財布を軽く押さえ、背を向けて立ち去った。", en: "Patting your coin pouch, you walked away." },
-  "庄家把骰子推回来：要不要押上刚赢的，再掷一次？": {
-    ja: "ディーラーがダイスを差し戻す。「今の勝ち分をそのまま乗せて、もう一振りどうだい？」",
-    en: "The dealer slides the die back: \"Care to let your winnings ride for another roll?\"",
+  "掌柜指了指那 45 金币：「带走，还是用它们再掷一次？」": {
+    ja: "店主は45コインを指さした。「持ち帰るかい？ それとも、もう一度振るかい？」",
+    en: "The proprietor points to the 45 Coins. “Take them with you, or use them for another roll?”",
   },
-  "押 45 金币再掷": { ja: "45 コイン全額乗せて再挑戦", en: "Bet 45 Coins and roll again" },
+  "花 45 金币再掷一次": { ja: "45コインでもう一度振る", en: "Roll again for 45 Coins" },
   "又是大吉！围观的人越来越多。": { ja: "またしても大吉！野次馬がどんどん集まってきた。", en: "Great Luck again! A crowd gathers around the table." },
-  "大凶。刚赢的全吐了回去。": { ja: "大凶。さっき稼いだ分が全部吹き飛んだ。", en: "Great Curse. Everything you just won vanishes." },
-  "见好就收": { ja: "勝ち逃げする", en: "Cash out while ahead" },
-  "你揣着金币离开了赌台。": { ja: "コインを懐に収め、賭け台を後にした。", en: "You pocketed your Coins and stepped away from the table." },
-  "连续大吉。庄家擦了擦汗，示意还能再押一次。": {
-    ja: "連続大吉。ディーラーは額の汗を拭い、まだ張れるぞと合図した。",
-    en: "Back-to-back Great Luck! Wiping his brow, the dealer gestures for one more bet.",
+  "大凶。刚才的 45 金币用完了。": { ja: "大凶。さっきの45コインはなくなった。", en: "Great Curse. The 45 Coins are gone." },
+  "带走金币": { ja: "コインを持ち帰る", en: "Take the Coins" },
+  "你把金币收进口袋，转身离开。": { ja: "コインをポケットにしまい、店を出た。", en: "You pocket the Coins and head out." },
+  "连续两次大吉！掌柜竖起一根手指：「还剩最后一掷，要用这 90 金币试试吗？」": {
+    ja: "2回連続で大吉！ 店主が指を1本立てた。「あと1投。この90コインで振ってみるかい？」",
+    en: "Two Great Luck rolls in a row! The proprietor holds up a finger. “One roll left. Spend those 90 Coins on it?”",
   },
-  "押 90 金币再掷": { ja: "90 コイン張ってもう一度振る", en: "Bet 90 Coins for a third roll" },
-  "三连大吉！全场欢呼。": { ja: "三連大吉！場内から大歓声が沸き上がった。", en: "Triple Great Luck! The whole casino erupts in cheers." },
-  "大凶。先前赢的全没了。": { ja: "大凶。それまでの勝ちがすべて水泡に帰した。", en: "Great Curse. Every last Coin from the streak is gone." },
-  "收手离场": { ja: "ここで手を引く", en: "Walk away a winner" },
-  "你在欢呼声中离开了赌台。": { ja: "歓声に見送られながら賭け台を後にした。", en: "You left the table to a round of cheers." },
+  "花 90 金币掷最后一次": { ja: "90コインで最後の1投", en: "Final roll for 90 Coins" },
+  "三连大吉！四周响起欢呼。": { ja: "3回連続で大吉！ 周りから歓声が上がった。", en: "Three Great Luck rolls in a row! The crowd cheers." },
+  "大凶。最后一掷用掉了 90 金币。": { ja: "大凶。最後の1投で90コインを使った。", en: "Great Curse. The last roll cost 90 Coins." },
+  "收好金币，离开": { ja: "コインを受け取って帰る", en: "Collect the Coins and leave" },
+  "你在欢呼声中走出暗室。": { ja: "歓声に送られ、奥の部屋を出た。", en: "You leave the back room to a round of cheers." },
 
   // 17. Masadora Spell Market
   "玛莎多拉咒语市集": { ja: "マサドラ呪文マーケット", en: "Masadora Spell Market" },

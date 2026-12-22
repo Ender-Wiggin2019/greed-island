@@ -2576,25 +2576,25 @@ const EVENT_LIST = [
 
   /* ---------- 12 daily / gamble / ambush events ---------- */
   {
-    id: "dorias_dice", title: "多利亚斯赌台", kind: "gamble", cardId: "025",
+    id: "dorias_dice", title: "多利亚斯", kind: "gamble", cardId: "025",
     nodes: [
-      { id: "bet", text: "多利亚斯的赌台上，庄家推来一枚二十面骰：十九面大吉，一面大凶。", choices: [
-        { id: "roll", label: "押 25 金币掷一次", cost: { coins: 25 }, best: true, chance: { p: 0.95,
-          win: { coins: 45, next: "again", text: "大吉！庄家推来 45 金币。" },
-          lose: { text: "大凶。押金被收走了。" } } },
+      { id: "bet", text: "掌柜递来一枚骰子，十九面大吉，一面大凶。掷出大凶，这一掷花的金币就拿不回来了。", choices: [
+        { id: "roll", label: "花 25 金币掷一次", cost: { coins: 25 }, best: true, chance: { p: 0.95,
+          win: { coins: 45, next: "again", text: "大吉！你获得了 45 金币。" },
+          lose: { text: "大凶。这一掷消耗了 25 金币。" } } },
         { id: "leave", label: "看一眼就走", gain: { text: "你摸了摸钱袋，转身离开。" } },
       ] },
-      { id: "again", text: "庄家把骰子推回来：要不要押上刚赢的，再掷一次？", choices: [
-        { id: "double", label: "押 45 金币再掷", cost: { coins: 45 }, chance: { p: 0.95,
+      { id: "again", text: "掌柜指了指那 45 金币：「带走，还是用它们再掷一次？」", choices: [
+        { id: "double", label: "花 45 金币再掷一次", cost: { coins: 45 }, chance: { p: 0.95,
           win: { coins: 90, next: "third", text: "又是大吉！围观的人越来越多。" },
-          lose: { text: "大凶。刚赢的全吐了回去。" } } },
-        { id: "stop", label: "见好就收", best: true, gain: { text: "你揣着金币离开了赌台。" } },
+          lose: { text: "大凶。刚才的 45 金币用完了。" } } },
+        { id: "stop", label: "带走金币", best: true, gain: { text: "你把金币收进口袋，转身离开。" } },
       ] },
-      { id: "third", text: "连续大吉。庄家擦了擦汗，示意还能再押一次。", choices: [
-        { id: "all", label: "押 90 金币再掷", cost: { coins: 90 }, chance: { p: 0.95,
-          win: { coins: 180, luck: 5, text: "三连大吉！全场欢呼。" },
-          lose: { text: "大凶。先前赢的全没了。" } } },
-        { id: "stop", label: "收手离场", best: true, gain: { text: "你在欢呼声中离开了赌台。" } },
+      { id: "third", text: "连续两次大吉！掌柜竖起一根手指：「还剩最后一掷，要用这 90 金币试试吗？」", choices: [
+        { id: "all", label: "花 90 金币掷最后一次", cost: { coins: 90 }, chance: { p: 0.95,
+          win: { coins: 180, luck: 5, text: "三连大吉！四周响起欢呼。" },
+          lose: { text: "大凶。最后一掷用掉了 90 金币。" } } },
+        { id: "stop", label: "收好金币，离开", best: true, gain: { text: "你在欢呼声中走出暗室。" } },
       ] },
     ],
   },
@@ -2762,7 +2762,7 @@ const TRAVEL_EVENT_CONTACTS = Object.freeze([
   { eventId: "bisky_training", person: "比司吉", subtitle: "修行笔记 · 加速 Book! 成长", cardId: "037" },
   { eventId: "bounty_notice", person: "绝兹绝拉（酒馆）", subtitle: "悬赏令 · 连胜赏金与保留卡线索", cardId: "1038" },
   { eventId: "spell_market", person: "玛莎多拉摊主", subtitle: "咒语市集 · 折扣购入咒语卡", cardId: "1032" },
-  { eventId: "dorias_dice", person: "多利亚斯庄家", subtitle: "二十面赌台 · 风险骰子对赌", cardId: "025" },
+  { eventId: "dorias_dice", person: "多利亚斯的掌柜", subtitle: "风险骰子 · 三次投掷", cardId: "025" },
   { eventId: "gold_dust_trader", person: "金粉商人", subtitle: "称重收卡 · 领取金粉袋信物", cardId: "046" },
   { eventId: "gold_dust_girl", person: "金粉少女", subtitle: "保留卡奇遇 · 046 金粉少女", cardId: "046" },
   { eventId: "panda_nanny", person: "佣人熊猫", subtitle: "保留卡奇遇 · 099 佣人熊猫", cardId: "099" },

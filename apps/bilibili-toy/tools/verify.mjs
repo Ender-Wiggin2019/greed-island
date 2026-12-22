@@ -53,6 +53,11 @@ const FORBIDDEN_STRINGS = [
   "/api/t/beacon",
   "manifest.webmanifest",
   "gi-prefetch.json",
+  // The Toy intentionally has no AI shopkeeper surface or runtime call.
+  "AI 店长",
+  "玛莎多拉店长",
+  "toy.llmChat",
+  "gi-ai-",
 ];
 
 const STANDALONE_TEXT_CONTROLS = [

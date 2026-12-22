@@ -29,7 +29,7 @@ const SUB_AFFIX_LORE: Readonly<Record<SubAffixId, string>> = Object.freeze({
   capacity: "多留几格余地，醒来时收获也多沉一分。",
   insight: "比司吉常说：同样的修行，开窍之后事半功倍。",
   wander: "每一步落脚，都会把下一场岛屿奇遇拉得更近。",
-  fortune: "多利亚斯老赌客的口头禅：好运总是成双而来。",
+  fortune: "多利亚斯的老猎人常说，好运总是成双而来。",
 });
 
 function toDescriptor(input: SubAffix | SubAffixDescriptor | null | undefined): SubAffixDescriptor | null {

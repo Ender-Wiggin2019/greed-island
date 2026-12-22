@@ -670,7 +670,7 @@ function buildFeltCanvas(size) {
   ring(2.3 * k, k * 0.02, "rgba(255, 210, 63, 0.35)", false);
 
   // Lettering around the band
-  const text = "GREED ISLAND * DORIAS CASINO * RISKY DICE * 19 DAIKICHI * 1 DAIKYO * ";
+  const text = "GREED ISLAND * DORIAS * RISKY DICE * 19 DAIKICHI * 1 DAIKYO * ";
   const glyphs = Array.from(text);
   const rText = (rIn + rOut) / 2;
   ctx.save();

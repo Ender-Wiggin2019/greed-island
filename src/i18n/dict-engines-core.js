@@ -52,7 +52,7 @@ registerDict({
   "放进 Book! 生效": { ja: "Book! 編成で発動", en: "Active in Book!" },
   "光环": { ja: "オーラ", en: "Aura" },
   "主动秘宝": { ja: "発動秘宝", en: "Active Relic" },
-  "解锁商店赌台": { ja: "ショップのダイス台を解放", en: "Unlocks Shop Dice Table" },
+  "前往多利亚斯": { ja: "ドリアスへ", en: "Go to Dorias" },
   "玩法": { ja: "ミニゲーム", en: "Feature" },
   "自动生效 · 无需点击": { ja: "自動発動 · 操作不要", en: "Auto-active · No click needed" },
   "解锁定期补给": { ja: "定期補給を解放", en: "Unlocks Periodic Supply" },
@@ -77,13 +77,13 @@ registerDict({
     ja: "ドリアスのリスキーダイス",
     en: "Dorias Risky Dice",
   },
-  "二十面骰有十九面大吉、一面大凶。获得本卡后解锁商店「风险骰子」赌台，可凭手气为幸运存折快速积攒吉运并偶得金币；若掷出大凶，积存的好运也会随之消散。": {
-    ja: "20面のうち19面が大吉、1面が大凶。入手するとショップの「リスキーダイス」が解放され、幸運通帳へ素早く奇運を貯めつつ稀にコインも得られます。ただし大凶が出ると貯めた幸運は消散します。",
-    en: "Nineteen faces bring Great Luck, one brings a Great Curse. Unlocks the shop's Risky Dice table to build Luck rapidly and occasionally win Coins—rolling Great Curse wipes your stored fortune.",
+  "将风险骰子放进 Book! 出战页，就能前往多利亚斯。十九面「大吉」能积攒奇运并获得金币。若掷出那一面「大凶」，则可能损失奇运。": {
+    ja: "リスキーダイスを Book! の出撃ページに入れるとドリアスに行けます。19面の「大吉」で幸運が貯まり、コインも手に入ります。1面の「大凶」では幸運を失うことがあります。",
+    en: "Place Risky Dice in your active Book! pages to visit Dorias. The 19 Great Luck faces build Luck and award Coins. The single Great Curse face can reduce your Luck.",
   },
-  "已解锁商店「风险骰子」赌台：十九面大吉可助幸运存折快速蓄运，一面大凶则伴随风险。": {
-    ja: "ショップの「リスキーダイス」が解放されました：19面の大吉で幸運通帳を素早く満たせますが、1面の大凶にはリスクが伴います。",
-    en: "Unlocked the Risky Dice table: 19 Great Luck faces charge your Luck Bankbook fast, while 1 Great Curse carries the risk.",
+  "放进 Book! 即可前往多利亚斯。掷出「大吉」积攒奇运，掷出「大凶」则可能损失奇运。": {
+    ja: "Book! に入れてドリアスへ。大吉で幸運が貯まり、大凶で幸運を失うことがあります。",
+    en: "Add it to Book! to visit Dorias. Great Luck builds up Luck, while Great Curse can reduce it.",
   },
   "圣骑士的守护光环": {
     ja: "聖騎士の守護オーラ",

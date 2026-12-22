@@ -35,7 +35,6 @@ export function ToyDevSimulator({
       controller.state.videoActions.get(defaultBvid)?.favorited,
     ),
     rateLimit: controller.state.injectRateLimit,
-    aiEnabled: controller.state.aiEnabled,
     cloudKeys: Object.keys(controller.state.cloudStorage).length,
     lastChargePrice: controller.state.lastChargePanelPrice,
   };
@@ -161,14 +160,6 @@ export function ToyDevSimulator({
             </button>
           ))}
         </div>
-        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <input
-            type="checkbox"
-            checked={snap.aiEnabled}
-            onChange={(e) => controller.setAiEnabled(e.target.checked)}
-          />
-          启用 AI 玛莎多拉店长 (llmChat)
-        </label>
         <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <input
             type="checkbox"

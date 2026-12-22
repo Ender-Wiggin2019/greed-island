@@ -19,7 +19,7 @@ export function artSource(cardId, variant) {
     const hint = {
       antokiba_rps: stereo ? "猜拳大赛 · 宗师赛" : "猜拳大赛 · 进阶赛",
       soufrabi_dodgeball: stereo ? "躲避球 · 宗师赛" : "躲避球 · 进阶赛",
-      dorias_casino: "多利亚斯 · 风险骰台通关",
+      dorias_casino: "多利亚斯 · 连续掷出三次大吉",
       limeiro_quiz: "集齐 99 张指定卡 · 利梅罗城堡满分问答",
     }[site];
     return { kind: "map", hint };

@@ -152,6 +152,32 @@ test("angel_grace awakens standard Full-Art (never stereo_art), disables event p
   assert.ok(view2.choices.some((c) => c.id === "ss_blessing"));
 });
 
+test("Dorias shows the real cost of a first roll and keeps the free Paladin option distinct", () => {
+  const start = (activeDeck: string[], coins: number) => {
+    const ctx = makeCtx({ activeDeck, coins, random: () => 0.99 });
+    const state = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "dorias_triple_dice", ctx });
+    const view = buildJourneyEventView(state, ctx)!;
+    assert.equal(view.title, "多利亚斯");
+    return { ctx, view };
+  };
+  const regular = start(["022"], 15);
+  const first = regular.view.choices.find((choice) => choice.id === "roll_1")!;
+  assert.deepEqual(first.costs, [{ kind: "coins", amount: 15 }]);
+  assert.equal(first.enabled, true);
+  assert.equal(start(["022"], 14).view.choices.find((choice) => choice.id === "roll_1")?.enabled, false);
+  const miss = resolveJourneyEventChoice(regular.ctx.bookState, { choiceId: "roll_1" }, regular.ctx);
+  assert.equal(miss.outcome.delta.coins, -15);
+  assert.equal(miss.ended, true);
+
+  const free = start(["022", "084"], 0);
+  const paladin = free.view.choices.find((choice) => choice.id === "paladin_roll1")!;
+  assert.deepEqual(paladin.costs, []);
+  assert.equal(paladin.enabled, true);
+  const next = resolveJourneyEventChoice(free.ctx.bookState, { choiceId: "paladin_roll1" }, free.ctx);
+  assert.equal(next.outcome.delta.coins, 0);
+  assert.deepEqual(next.event?.choices.map((choice) => choice.label), ["带走金币", "再掷一次"]);
+});
+
 test("multi-step Push-Your-Luck dorias_triple_dice escalates cleanly from coins to affix upgrade to SS affix", () => {
   const ctx = makeCtx({ random: () => 0.1 });
   startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "dorias_triple_dice", ctx });

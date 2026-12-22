@@ -43,6 +43,7 @@ export interface BilibiliEntitlementsOptions {
   readonly navigate?: (target: PlatformNavTarget) => Promise<void>;
   readonly getCachedUserLevel?: () => number | undefined;
   readonly now?: () => number;
+  readonly requestTimeoutMs?: number;
 }
 
 type EvalResult = { status: "eligible" | "locked" | "unauthenticated" | "unavailable"; detail?: string };
@@ -66,7 +67,7 @@ function assertValidMinPriceFen(minPriceFen: number): number {
 }
 
 export function createBilibiliEntitlementService(options: BilibiliEntitlementsOptions): EntitlementService & { dispose(): void } {
-  const sdk = options.sdk;
+  const { sdk, navigate } = options;
   const namespace = options.namespace ?? "bilibili";
   const activeOffers = options.offers.filter((o) => o.enabled !== false);
   const interpreter = createStandardPlatformExtensionInterpreter(namespace);
@@ -81,14 +82,40 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
   let lastChargeBaselinePrice: number | null = null;
   let pendingCheckoutPrice: number | null = null;
   let pendingVideo: OfferDefinition | null = null;
-  let lastRefreshAt = 0;
+  let lastRefreshAt = -Infinity;
   let videoActionAuthError: "unauthenticated" | "unavailable" | null = null;
 
   // Claim & voucher state synced from profile.extensions[namespace]
   let claimedOffers: Record<string, { claimedAt: number }> = {};
   let vouchers: Record<string, number> = {};
-  let checking = false;
   let states: OfferLiveState[] = [];
+  const inFlight = new Map<string, Promise<void>>();
+  const requestTimeoutMs = options.requestTimeoutMs ?? 8000;
+
+  // Call immediately to preserve user activation. Only the winning response may update the caches.
+  async function request<T>(call: () => Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const pending = call();
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error("Toy request timed out"), { type: "timeout" })), requestTimeoutMs);
+      });
+      return await Promise.race([pending, deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function signalKey(leaf: OfferUnlockCondition): string {
+    switch (leaf.kind) {
+      case "bili_charge": return `charge:${leaf.minPriceFen}`;
+      case "bili_video_action": return `video:${leaf.bvid}`;
+      case "bili_tribee_member": return `tribee:${leaf.tribeeId}`;
+      case "bili_follow":
+      case "bili_fan_medal": return "author";
+      default: return "";
+    }
+  }
 
   function periodKeyNow(): string {
     return new Date(now()).toISOString().slice(0, 7);
@@ -168,19 +195,22 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
         }
       }
       const direct = chargeResults.get(price);
-      if (!direct) {
-        return { status: "unavailable", detail: "充电状态暂未获取（预览态不可用）" };
+      if (!direct || direct.status === "unsupported") {
+        return { status: "unavailable", detail: "请在 B 站正式版 Toy 内查看充电资格" };
       }
-      if (direct.status === "ok") {
-        return direct.data?.unlocked
+      if (direct.status === "ok" && typeof direct.data?.unlocked === "boolean") {
+        return direct.data.unlocked
           ? { status: "eligible", detail: "已达成充电档位" }
           : { status: "locked", detail: `需达到 ${(price / 100).toFixed(price % 100 === 0 ? 0 : 2)} 元包月充电档位` };
       }
       if (direct.status === "unauthorized") {
         return { status: "unauthenticated", detail: "请先登录 B站账号" };
       }
+      if (direct.status === "denied") return { status: "unavailable", detail: "未授权读取充电状态，请重新确认授权" };
+      if (direct.status === "timeout") return { status: "unavailable", detail: "充电查询超时，请刷新资格" };
+      if (direct.status === "rate_limited") return { status: "unavailable", detail: "查询频繁，请稍后刷新资格" };
       // unavailable / denied / anything else MUST NEVER unlock paid perks
-      return { status: "unavailable", detail: "暂无法确认充电状态，请稍后再试" };
+      return { status: "unavailable", detail: "未能读取充电状态，请刷新资格" };
     }
 
     if (cond.kind === "bili_user_level") {
@@ -238,7 +268,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
         // A preview has no SDK target. Refreshing other offers must not change it.
         status = "idle";
         detail = offer.condition.detail;
-      } else if (checking) {
+      } else if (collectConditions(offer.condition).some((leaf) => inFlight.has(signalKey(leaf)))) {
         status = "checking";
         detail = "正在校验资格…";
       } else {
@@ -273,7 +303,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
     }
   }
 
-  async function querySignals(targetOffers: readonly OfferDefinition[]): Promise<void> {
+  async function querySignals(targetOffers: readonly OfferDefinition[], reuseCharge = false): Promise<void> {
     if (!sdk) {
       emit();
       return;
@@ -284,24 +314,36 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
     const tribeeIds = new Set<number>();
     const chargePrices = new Set<number>();
 
+    const tasks = new Set<Promise<void>>();
+    function track(keys: string[], work: Promise<void>) {
+      const task = work.finally(() => {
+        for (const key of keys) inFlight.delete(key);
+        emit();
+      });
+      for (const key of keys) inFlight.set(key, task);
+      tasks.add(task);
+    }
+
     for (const leaf of leaves) {
+      const pending = inFlight.get(signalKey(leaf));
+      if (pending) {
+        tasks.add(pending);
+        continue;
+      }
       if (leaf.kind === "bili_follow" || leaf.kind === "bili_fan_medal") needAuthor = true;
       else if (leaf.kind === "bili_video_action" && leaf.bvid) bvids.add(leaf.bvid);
       else if (leaf.kind === "bili_tribee_member" && Number.isInteger(leaf.tribeeId) && leaf.tribeeId > 0) {
         tribeeIds.add(leaf.tribeeId);
       } else if (leaf.kind === "bili_charge") {
-        chargePrices.add(assertValidMinPriceFen(leaf.minPriceFen));
+        if (!reuseCharge || chargeResults.get(leaf.minPriceFen)?.status !== "ok") {
+          chargePrices.add(assertValidMinPriceFen(leaf.minPriceFen));
+        }
       }
     }
 
-    checking = true;
-    emit();
-
-    const tasks: Array<Promise<void>> = [];
-
     if (needAuthor && options.isSupported("getAuthorRelation")) {
-      tasks.push(
-        sdk.getAuthorRelation()
+      track(["author"],
+        request(() => sdk.getAuthorRelation())
           .then((res) => {
             authorRelation = res;
           })
@@ -314,8 +356,8 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
     if (bvids.size > 0 && options.isSupported("getVideoUserActions")) {
       videoActionAuthError = null;
       for (const bvid of bvids) videoActions.delete(bvid);
-      tasks.push(
-        sdk.getVideoUserActions({ videos: [...bvids].map((bvid) => ({ bvid })) })
+      track([...bvids].map((bvid) => `video:${bvid}`),
+        request(() => sdk.getVideoUserActions({ videos: [...bvids].map((bvid) => ({ bvid })) }))
           .then((res) => {
             for (const item of res?.items ?? []) {
               const key = item.bvid || item.ref?.bvid;
@@ -330,8 +372,8 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
 
     if (tribeeIds.size > 0 && options.isSupported("getTribeeMembership")) {
       for (const tribeeId of tribeeIds) {
-        tasks.push(
-          sdk.getTribeeMembership({ tribeeId })
+        track([`tribee:${tribeeId}`],
+          request(() => sdk.getTribeeMembership({ tribeeId }))
             .then((res) => {
               tribeeStatuses.set(tribeeId, res);
             })
@@ -346,36 +388,39 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
       // Query sorted ascending so baseline ends on highest or target tier cleanly
       const sorted = [...chargePrices].sort((a, b) => a - b);
       for (const minPrice of sorted) {
-        tasks.push(
-          sdk.getChargeUnlock({ minPrice })
+        const previous = chargeResults.get(minPrice);
+        track([`charge:${minPrice}`],
+          request(() => sdk.getChargeUnlock({ minPrice }))
             .then((res) => {
+              // A checkout callback may already have supplied newer information.
+              if (chargeResults.get(minPrice) !== previous) return;
               chargeResults.set(minPrice, res);
               lastChargeBaselinePrice = minPrice;
             })
             .catch((err) => {
-              if (isToyRateLimitError(err)) {
-                chargeResults.set(minPrice, { status: "unavailable" });
-              } else {
-                chargeResults.set(minPrice, {
-                  status: isToyUnauthenticatedError(err) ? "unauthorized" : "unavailable",
-                });
-              }
+              if (chargeResults.get(minPrice) !== previous) return;
+              const status = isToyUnauthenticatedError(err) ? "unauthorized"
+                : isToyRateLimitError(err) ? "rate_limited"
+                : err?.type === "user_denied" ? "denied"
+                : err?.type === "unsupported" ? "unsupported"
+                : err?.type === "timeout" ? "timeout" : "unavailable";
+              chargeResults.set(minPrice, { status });
             }),
         );
       }
     }
 
-    await Promise.all(tasks);
-    checking = false;
     emit();
+    await Promise.all(tasks);
   }
 
   // Subscribe once to SDK's built-in onChargeUnlockChange (fires on visibility resume after checkout)
   let offChargeChange: (() => void) | null = null;
-  if (sdk && typeof sdk.onChargeUnlockChange === "function" && options.isSupported("getChargeUnlock")) {
+  const chargeOffers = activeOffers.filter((o) => collectConditions(o.condition).some((c) => c.kind === "bili_charge"));
+  if (chargeOffers.length && sdk && typeof sdk.onChargeUnlockChange === "function" && options.isSupported("getChargeUnlock")) {
     offChargeChange = sdk.onChargeUnlockChange((result) => {
       const targetPrice = pendingCheckoutPrice ?? lastChargeBaselinePrice;
-      if (targetPrice != null && result?.status === "ok") {
+      if (targetPrice != null && result?.status) {
         chargeResults.set(targetPrice, result);
         pendingCheckoutPrice = null;
         emit();
@@ -384,7 +429,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
   }
 
   // Returning from a video or charge panel refreshes only the clicked offer.
-  // A native charge callback clears the pending price before this fallback.
+  // Current SDKs recheck the last queried charge tier themselves on visibilitychange.
   let onVisResume: (() => void) | null = null;
   if (typeof document !== "undefined" && sdk) {
     onVisResume = () => {
@@ -392,23 +437,23 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
       if (pendingVideo) {
         const offer = pendingVideo;
         pendingVideo = null;
-        void querySignals([offer]);
+        // A pre-click query cannot verify an interaction that happened on the video page.
+        const earlierChecks = collectConditions(offer.condition)
+          .map((leaf) => inFlight.get(signalKey(leaf))).filter(Boolean);
+        if (earlierChecks.length) {
+          void Promise.all(earlierChecks).then(() => { if (onVisResume) return querySignals([offer]); });
+        } else {
+          void querySignals([offer]);
+        }
       }
       const pending = pendingCheckoutPrice;
       if (pending == null) return;
       if (!options.isSupported("getChargeUnlock")) return;
       pendingCheckoutPrice = null;
-      sdk.getChargeUnlock({ minPrice: pending })
-        .then((res) => {
-          if (res?.status === "ok") {
-            chargeResults.set(pending, res);
-            lastChargeBaselinePrice = pending;
-            emit();
-          }
-        })
-        .catch(() => {
-          /* ignore transient error */
-        });
+      if (offChargeChange && lastChargeBaselinePrice === pending) return;
+      void querySignals(chargeOffers.filter((offer) =>
+        collectConditions(offer.condition).some((c) => c.kind === "bili_charge" && c.minPriceFen === pending)
+      ));
     };
     document.addEventListener("visibilitychange", onVisResume);
     window.addEventListener("focus", onVisResume);
@@ -422,7 +467,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
       const list = offerIds?.length
         ? activeOffers.filter((o) => offerIds.includes(o.id))
         : activeOffers;
-      await querySignals(list);
+      await querySignals(list, true);
     },
     syncFromExtensions(extensions: MemoryExtensionsMap | null | undefined) {
       const raw = extensions?.[namespace] ?? null;
@@ -448,9 +493,10 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
       const action = offer.ctaAction;
       if (action.type === "bili_charge_panel") {
         if (!sdk || !options.isSupported("openChargePanel")) {
-          if (action.authorMid && options.navigate && options.isSupported("navigate")) {
+          const authorMid = action.authorMid;
+          if (authorMid && navigate && options.isSupported("navigate")) {
             pendingCheckoutPrice = action.minPriceFen;
-            return options.navigate({ type: "space", id: action.authorMid })
+            return request(() => navigate({ type: "space", id: authorMid }))
               .then(() => ({ launched: true }))
               .catch(() => {
                 pendingCheckoutPrice = null;
@@ -461,19 +507,25 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
         }
         const minPrice = assertValidMinPriceFen(action.minPriceFen);
         pendingCheckoutPrice = minPrice;
-        return sdk.openChargePanel({ minPrice })
+        return request(() => sdk.openChargePanel({ minPrice }))
           .then(() => ({ launched: true }))
-          .catch(() => {
+          .catch((err) => {
             pendingCheckoutPrice = null;
-            return { launched: false, error: "暂时无法打开充电面板，请在哔哩哔哩 App 内重试。" };
+            const error = isToyUnauthenticatedError(err) ? "请先登录 B 站账号，再查看充电。"
+              : isToyRateLimitError(err) ? "操作频繁，请稍后再打开充电面板。"
+              : err?.type === "user_denied" ? "未授权打开充电面板，可重新点击查看。"
+              : err?.type === "unsupported" ? "当前环境不支持充电，请在 B 站 App 内打开。"
+              : err?.type === "timeout" ? "充电面板未响应。如已充电，请刷新资格。"
+              : "充电面板暂时无法打开，请在 B 站 App 内重试。";
+            return { launched: false, error };
           });
       }
       if (action.type === "navigate") {
-        if (!options.navigate) {
+        if (!navigate) {
           return Promise.resolve({ launched: false, error: "当前环境暂不支持跳转" });
         }
         if (action.target.type === "video") pendingVideo = offer;
-        return options.navigate(action.target)
+        return request(() => navigate(action.target))
           .then(() => ({ launched: true }))
           .catch(() => {
             pendingVideo = null;

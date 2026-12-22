@@ -337,34 +337,10 @@
   gap: 12px;
 }
 
-.gi-conflict-card {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  border-radius: 12px;
-  border: 2px solid var(--ink-900);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.gi-conflict-card.is-cloud {
-  border-color: var(--sun);
-  background: rgba(255, 210, 63, 0.08);
-}
-
-.gi-conflict-card header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--cream);
-}
-
-.gi-conflict-card ul {
-  margin: 0;
-  padding-left: 18px;
-  display: grid;
-  gap: 4px;
-  font-size: 12.5px;
-  color: rgba(255, 246, 224, 0.85);
+.gi-conflict-grid .scs-btn {
+  justify-self: stretch;
+  justify-content: center;
+  min-height: 42px;
 }
 
 .export-qr-box {
@@ -393,95 +369,6 @@
 
 .hud-perks-btn {
   position: relative;
-}
-
-/* AI Shopkeeper Chat (toy.llmChat) */
-.gi-ai-body {
-  display: grid;
-  gap: 10px;
-}
-
-.gi-ai-quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.gi-ai-chip {
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(36, 200, 192, 0.42);
-  background: rgba(36, 200, 192, 0.12);
-  color: var(--sea-hi);
-  font-size: 11.5px;
-  cursor: pointer;
-  text-align: left;
-}
-
-.gi-ai-log {
-  display: grid;
-  gap: 8px;
-  max-height: 290px;
-  overflow: auto;
-  padding: 10px;
-  border-radius: 12px;
-  background: rgba(10, 6, 30, 0.55);
-  border: 1px solid rgba(255, 246, 224, 0.12);
-}
-
-.gi-ai-msg {
-  display: grid;
-  gap: 3px;
-  padding: 8px 11px;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.gi-ai-msg.is-assistant {
-  background: rgba(45, 32, 117, 0.72);
-  color: var(--cream);
-}
-
-.gi-ai-msg.is-user {
-  background: rgba(255, 210, 63, 0.16);
-  color: var(--sun-hi);
-  justify-self: end;
-}
-
-.gi-ai-role {
-  font-size: 11px;
-  font-weight: 700;
-  opacity: 0.78;
-}
-
-.gi-ai-msg p {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-.gi-ai-form {
-  display: flex;
-  gap: 8px;
-}
-
-.gi-ai-form input {
-  flex: 1;
-  min-width: 0;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 2px solid var(--ink-900);
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--cream);
-  font-size: 13px;
-}
-
-.gi-ai-send {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 14px;
-  font-size: 13px;
 }
 
 /* Cloud 3-Slots & Shared Storage inside MemoryCardPanel */
@@ -562,4 +449,309 @@
   color: var(--sun-hi);
   font-size: 12.5px;
   cursor: pointer;
+}
+
+/* Read-only cloud progress comparison. Keep the source cards and metric rows
+   narrow enough to remain readable inside a phone-sized native dialog. */
+.scs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.scs-readonly-note {
+  margin: 0;
+  color: rgba(255, 246, 224, 0.68);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.gi-progress-diff {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 2px solid var(--ink-900);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(42, 30, 110, 0.92), rgba(34, 24, 92, 0.86));
+  color: var(--cream);
+}
+
+.gi-progress-diff-judgment {
+  min-width: 0;
+  padding: 10px 12px;
+  border-left: 4px solid var(--sun);
+  border-radius: 8px;
+  background: rgba(255, 210, 63, 0.12);
+}
+
+.gi-progress-diff-judgment.is-same {
+  border-left-color: var(--leaf);
+  background: rgba(107, 211, 90, 0.12);
+}
+
+.gi-progress-diff-judgment.is-local-newer {
+  border-left-color: var(--sea);
+  background: rgba(36, 200, 192, 0.12);
+}
+
+.gi-progress-diff-judgment.is-cloud-newer {
+  border-left-color: var(--coral);
+  background: rgba(255, 93, 93, 0.12);
+}
+
+.gi-progress-diff-judgment.is-diverged,
+.gi-progress-diff-judgment.is-unknown,
+.gi-progress-diff-judgment.is-account-switched {
+  border-left-color: var(--sun);
+  background: rgba(255, 210, 63, 0.12);
+}
+
+.gi-progress-diff-judgment.is-empty {
+  border-left-color: var(--sky);
+  background: rgba(74, 179, 255, 0.12);
+}
+
+.gi-progress-diff-judgment-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gi-progress-diff-judgment-label .gi-eyebrow {
+  color: var(--sun-hi);
+  font-size: 11px;
+}
+
+.gi-progress-diff-judgment-label strong {
+  font: 400 18px/1.2 var(--font-display);
+  color: var(--cream);
+}
+
+.gi-progress-diff-judgment p {
+  margin: 4px 0 0;
+  color: rgba(255, 246, 224, 0.88);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.gi-progress-diff-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+  color: rgba(255, 246, 224, 0.68);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.gi-progress-diff-evidence span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.gi-progress-diff-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.gi-progress-diff-source {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 246, 224, 0.18);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.gi-progress-diff-source.is-cloud {
+  border-color: rgba(255, 210, 63, 0.42);
+  background: rgba(255, 210, 63, 0.09);
+}
+
+.gi-progress-diff-source.is-empty {
+  border-style: dashed;
+}
+
+.gi-progress-diff-source header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gi-progress-diff-source header strong {
+  min-width: 0;
+  color: var(--cream);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.gi-progress-diff-source-tag {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 246, 224, 0.72);
+  font-size: 10px;
+}
+
+.gi-progress-diff-source p {
+  margin: 0;
+  color: rgba(255, 246, 224, 0.72);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.gi-progress-diff-metrics {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 246, 224, 0.16);
+  border-radius: 9px;
+}
+
+.gi-progress-diff-metric-head,
+.gi-progress-diff-metric-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 1.1fr) repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  align-items: center;
+}
+
+.gi-progress-diff-metric-head {
+  padding: 7px 9px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 246, 224, 0.68);
+  font-size: 10.5px;
+}
+
+.gi-progress-diff-metric-head span:not(:first-child) {
+  text-align: right;
+}
+
+.gi-progress-diff-metric-row {
+  padding: 8px 9px;
+  border-top: 1px solid rgba(255, 246, 224, 0.1);
+  font-size: 12px;
+}
+
+.gi-progress-diff-metric-label {
+  min-width: 0;
+  color: var(--cream);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.gi-progress-diff-metric-cell {
+  min-width: 0;
+  color: rgba(255, 246, 224, 0.9);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.gi-progress-diff-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gi-progress-diff-metric-cell .gi-coins {
+  justify-content: flex-end;
+}
+
+.gi-progress-diff-empty {
+  color: rgba(255, 246, 224, 0.48);
+}
+
+.gi-progress-diff-delta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.gi-progress-diff-delta.is-cloud { color: var(--sun-hi); }
+.gi-progress-diff-delta.is-local { color: var(--sea-hi); }
+.gi-progress-diff-delta.is-same { color: var(--leaf-hi); }
+
+.gi-conflict-compare-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.gi-conflict-confirm {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 2px solid var(--sun);
+  border-radius: 10px;
+  background: rgba(255, 210, 63, 0.12);
+}
+
+.gi-conflict-confirm > strong {
+  color: var(--cream);
+  font: 400 17px/1.25 var(--font-display);
+}
+
+.gi-conflict-confirm > p {
+  margin: 0;
+  color: rgba(255, 246, 224, 0.86);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.gi-conflict-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .scs-actions,
+  .gi-conflict-confirm-actions,
+  .gi-conflict-compare-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scs-actions .scs-btn,
+  .gi-conflict-confirm-actions button,
+  .gi-conflict-compare-actions button {
+    width: 100%;
+  }
+
+  .gi-progress-diff { gap: 7px; padding: 8px; }
+  .gi-progress-diff-source { padding: 6px; }
+  .gi-progress-diff-source-tag { display: none; }
+  .gi-progress-diff-source header strong { font-size: 12px; }
+  .gi-progress-diff-metric-head,
+  .gi-progress-diff-metric-row {
+    grid-template-columns: minmax(46px, 1fr) repeat(2, minmax(0, .95fr)) minmax(0, 1.4fr);
+    gap: 3px;
+    padding: 7px 4px;
+    font-size: 11px;
+  }
+  .gi-progress-diff-delta { flex-wrap: wrap; gap: 2px; }
+  .gi-progress-diff-number,
+  .gi-progress-diff-delta { white-space: normal; overflow-wrap: anywhere; }
+  .gi-conflict-grid { grid-template-columns: 1fr; gap: 7px; }
+  .gi-sync-conflict { gap: 9px; }
 }

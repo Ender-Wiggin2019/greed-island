@@ -289,7 +289,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
     stopChargeVisuals();
     if (rollingRef.current) return;
     if (charges <= 0) {
-      setError(t("筹码回补中，下一枚还需 {time}", { time: formatDiceTime(dice?.nextInMs || 0) }));
+      setError(t("投掷次数已用完，{time} 后恢复 1 次", { time: formatDiceTime(dice?.nextInMs || 0) }));
       return;
     }
     rollingRef.current = true;
@@ -696,7 +696,7 @@ export function RiskDiceToy({
               : ctrl.charging
                 ? ctrl.chargeFull ? t("念已满 · 松手掷出") : t("练 · 蓄念中")
                 : safeDice.charges <= 0
-                  ? t("筹码回补中 · {time}", { time: formatDiceTime(safeDice.nextInMs) })
+                  ? t("下次投掷 · {time}", { time: formatDiceTime(safeDice.nextInMs) })
                   : t("掷出风险骰子")}
           </span>
           <span className="dorias-ren-meter" aria-hidden="true"><i /></span>
@@ -709,7 +709,7 @@ export function RiskDiceToy({
 }
 
 /* ============================================================================
- * FULL-VIEWPORT 多利亚斯赌台 · № 025
+ * FULL-VIEWPORT 多利亚斯 · № 025
  * The stage borrows the G.I. card itself: header plates (number · name ·
  * rank-limit), a black card body with a cream picture-window rule around the
  * felt, and a cream description panel in a crimson marbled border as console.
@@ -796,8 +796,8 @@ export default function RiskDiceStage({
     throwTitle = ctrl.chargeFull ? t("念已满 · 松手掷出") : t("练 · 蓄念中");
     throwHint = t("蓄得越久，骰子飞得越高");
   } else if (outOfCharges) {
-    throwTitle = t("筹码回补中 · {time}", { time: formatDiceTime(safeDice.nextInMs) });
-    throwHint = t("每 {mins} 分钟回补 1 枚筹码", { mins: cooldownMins });
+    throwTitle = t("下次投掷 · {time}", { time: formatDiceTime(safeDice.nextInMs) });
+    throwHint = t("每 {mins} 分钟恢复 1 次", { mins: cooldownMins });
   } else if (summary.isMaxLuck) {
     throwTitle = t("大吉已满 · 仍可试运");
   }
@@ -814,14 +814,14 @@ export default function RiskDiceStage({
         .join(" ")}
       role="dialog"
       aria-modal="true"
-      aria-label={t("多利亚斯赌台 · № 025 风险骰子")}
+      aria-label={t("多利亚斯 · № 025 风险骰子")}
     >
       <div className="dorias-backdrop" aria-hidden="true" />
       <div className="dorias-spotlight" aria-hidden="true" />
 
       <header className="dorias-topbar">
         <div className="dorias-title-block">
-          <span className="dorias-eyebrow">{t("DORIAS CASINO · 多利亚斯赌台")}</span>
+          <span className="dorias-eyebrow">{t("多利亚斯")}</span>
           <h2 className="gi-plate-row" aria-label={`№ 025 ${plateName} ${plateSub} ${CARD_PLATE.rankLimit}`}>
             <span className="gi-plate is-num" aria-hidden="true">{CARD_PLATE.number}</span>
             <span className="gi-plate is-name" aria-hidden="true">
@@ -863,7 +863,7 @@ export default function RiskDiceStage({
             }}
           >
             <X size={16} />
-            <span>{t("离开赌台")}</span>
+            <span>{t("返回")}</span>
           </button>
         </div>
       </header>
@@ -925,7 +925,7 @@ export default function RiskDiceStage({
       <footer className="dorias-console">
         <div className="dorias-charge-panel">
           <div className="dorias-cp-head">
-            <span className="dorias-cp-label">{t("掷骰筹码")}</span>
+            <span className="dorias-cp-label">{t("投掷次数")}</span>
             <strong className="dorias-cp-ratio">
               {safeDice.charges}<small>/{safeDice.maxCharges}</small>
             </strong>
@@ -942,7 +942,7 @@ export default function RiskDiceStage({
           </div>
           <DiceChargePips dice={safeDice} />
           <small className="dorias-cp-rule">
-            {t("每 {mins} 分钟回补 1 枚 · 上限 {max} 枚", { mins: cooldownMins, max: safeDice.maxCharges })}
+            {t("每 {mins} 分钟恢复 1 次 · 上限 {max} 次", { mins: cooldownMins, max: safeDice.maxCharges })}
           </small>
         </div>
 

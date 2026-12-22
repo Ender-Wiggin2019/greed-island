@@ -1774,11 +1774,11 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
     },
   },
 
-  /* 6. 多利亚斯暗室 · 命运骰台 */
+  /* 6. 多利亚斯 */
   {
     id: "dorias_triple_dice",
-    title: "多利亚斯暗室 · 命运骰台",
-    subtitle: "悬赏都市 · 地下赌坊",
+    title: "多利亚斯",
+    subtitle: "悬赏都市 · 暗室里的骰声",
     tier: "rare",
     nature: "fortune",
     mood: "casino",
@@ -1800,11 +1800,11 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
 
       if (state.node === "roll2") {
         return {
-          narration: "第一掷稳稳停在「大吉」！桌面筹码叮当翻高，庄家含笑把黑曜石骰子推回你面前：「现在收手离桌，还是押上筹码再掷第二骰？」",
+          narration: "「大吉！」金币叮叮当当地落进盘子。掌柜把骰子推了回来：「再掷出大吉，就能升级卡牌词条。要是大凶，这盘金币可就拿不到了。」",
           choices: [
             {
               id: "cash_1",
-              label: "见好就收，兑现桌面筹码离场",
+              label: "带走金币",
               costs: [],
               rewards: [],
               chance: null,
@@ -1815,7 +1815,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
             },
             {
               id: "roll_2",
-              label: "推回筹码，再掷第二骰",
+              label: "再掷一次",
               costs: [],
               rewards: [],
               chance: null,
@@ -1830,11 +1830,11 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
 
       if (state.node === "roll3") {
         return {
-          narration: "二连「大吉」！暗室灯火骤然转为绯金，四周猎人屏住呼吸。庄家收起笑容：「带走眼前这份厚礼，还是孤注一掷挑战最后这第三骰？」",
+          narration: "又是「大吉」！掌柜翻开你的卡册：「现在就能升级一个词条。最后一掷若是大吉，就能拿到 SS 词条。要是大凶，这次升级可就没了。」",
           choices: [
             {
               id: "cash_2",
-              label: "就此收手，兑现二连胜厚礼",
+              label: "选一张卡升级词条",
               costs: [],
               rewards: [],
               chance: null,
@@ -1843,12 +1843,12 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
               reason: null,
               recommended: false,
               targetMode: upgCands.length > 0 ? "upgradable_affix" : "deckable_card",
-              targetPrompt: "你要让哪张卡承接二连胜奖赏？",
+              targetPrompt: "想升级哪张卡的词条？",
               targetCandidates: upgCands.length > 0 ? upgCands : deckCands,
             },
             {
               id: "roll_3",
-              label: "孤注一掷，掷出终极第三骰！",
+              label: "掷出最后一骰",
               costs: [],
               rewards: [],
               chance: null,
@@ -1857,7 +1857,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
               reason: null,
               recommended: markBest,
               targetMode: "deckable_card",
-              targetPrompt: "若终极一掷成真，你想将大奖倾注在哪张卡上？",
+              targetPrompt: "如果掷出「大吉」，要把 SS 词条给哪张卡？",
               targetCandidates: deckCands,
             },
           ],
@@ -1868,7 +1868,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (hasPaladin) {
         choices.push({
           id: "paladin_roll1",
-          label: "轻触胸前的圣骑士首饰，空手拿起骰子先掷一局",
+          label: "用圣骑士的首饰，免费掷出大吉",
           costs: [],
           rewards: [],
           chance: null,
@@ -1880,7 +1880,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       } else {
         choices.push({
           id: "roll_1",
-          label: "坐上绿绒赌桌，押注掷出第一骰",
+          label: "掷出第一骰",
           costs: [{ kind: "coins", amount: 15 }],
           rewards: [],
           chance: null,
@@ -1892,7 +1892,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       }
       choices.push({
         id: "leave_table",
-        label: "冷眼旁观片刻，转身离开暗室",
+        label: "看看热闹，转身离开",
         costs: [],
         rewards: [],
         chance: null,
@@ -1902,7 +1902,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         recommended: false,
       });
       return {
-        narration: "悬赏都市多利亚斯的绿绒赌台上，黑曜石二十面骰泛着冷光——十九面大吉，一面大凶。庄家敲了敲桌沿：「连掷越深，彩头越惊人，敢不敢上桌？」",
+        narration: "一枚黑曜石骰子沿着绿绒桌面滚到你手边。掌柜伸出三根手指：「最多掷三次。每掷出一次大吉，你都能带着奖励离开。掷出大凶，就可能空手而归。」",
         choices,
       };
     },
@@ -1911,25 +1911,25 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         if (choiceId === "leave_table") {
           const coins = scaleRewardCoins(12, ctx);
           delta.coins += coins;
-          delta.text = `你冷静转身离桌，在暗室门边拾起他人遗落的 ${coins} 金币。`;
+          delta.text = `走到暗室门口，你捡到了 ${coins} 金币。`;
           return { won: true, stamp: "冷静离场", nextNode: null };
         }
         if (choiceId === "paladin_roll1") {
-          delta.text = "胸前的「圣骑士的首饰」微光一闪，黑曜石骰子竟免押金稳稳停在「大吉」！庄家脸色微变，只得邀你继续。";
+          delta.text = "胸前的「圣骑士的首饰」微光一闪，骰子稳稳停在「大吉」。这一掷没有消耗金币。";
           return { won: true, stamp: "大吉", nextNode: "roll2" };
         }
         delta.coins -= 15;
         if (ctx.random() < 0.9) {
-          delta.text = "清脆一响——「大吉」！桌面筹码瞬间翻高，庄家示意还能继续押上。";
+          delta.text = "骰子撞到桌沿，翻了个身。「大吉」！";
           return { won: true, stamp: "大吉", nextNode: "roll2" };
         }
         if (hasActiveCard(ctx, "073") || ctx.mods?.hasDarkJade) {
           const windfall = scaleRewardCoins(38, ctx);
           delta.coins += windfall;
-          delta.text = `暗红「大凶」落下瞬间，怀中的「黑暗翡翠」将厄运转嫁给了庄家，反倒为你赢回 ${windfall} 金币！`;
+          delta.text = `「大凶」刚一出现，怀里的「黑暗翡翠」就亮了起来。厄运化作了 ${windfall} 金币！`;
           return { won: true, stamp: "厄运转嫁", nextNode: null };
         }
-        delta.text = "咔哒——竟翻出了那唯一的「大凶」！15 金币押注被庄家笑着收走。";
+        delta.text = "咔哒，骷髅朝上。「大凶」！这一掷消耗了 15 金币，没能拿到奖励。";
         return { won: false, stamp: "大凶", nextNode: null };
       }
 
@@ -1937,21 +1937,21 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         if (choiceId === "cash_1") {
           const coins = scaleRewardCoins(40, ctx);
           delta.coins += coins;
-          delta.text = `你爽快收手，揣着翻倍赢来的 ${coins} 金币大步走出暗室。`;
+          delta.text = `你收好盘里的 ${coins} 金币，走出暗室。`;
           return { won: true, stamp: "见好就收", nextNode: null };
         }
         if (ctx.random() < 0.8) {
-          delta.text = "又是「大吉」！彩头从金币一举升格为珍稀词条厚礼，全场都在等你决定是否掷第三骰！";
+          delta.text = "第二次「大吉」！你可以升级一张卡的词条了。";
           return { won: true, stamp: "二连大吉", nextNode: "roll3" };
         }
         if (hasActiveCard(ctx, "073") || ctx.mods?.hasDarkJade) {
           const windfall = scaleRewardCoins(32, ctx);
           delta.coins += windfall;
-          delta.text = `第二骰翻出大凶！怀中的「黑暗翡翠」幽光一闪化解灾祸，反赚 ${windfall} 金币！`;
+          delta.text = `第二骰是「大凶」。好在「黑暗翡翠」化解了厄运，你获得了 ${windfall} 金币！`;
           return { won: true, stamp: "厄运转嫁", nextNode: null };
         }
-        delta.text = "第二骰停在暗红「大凶」，桌面筹码瞬间归零。";
-        return { won: false, stamp: "大凶吐回", nextNode: null };
+        delta.text = "第二骰落在「大凶」。盘里的金币消失了。";
+        return { won: false, stamp: "大凶", nextNode: null };
       }
 
       // roll3
@@ -1960,8 +1960,8 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         const tid = resolveTargetCard(ctx, upgCands.length > 0 ? "upgradable_affix" : "deckable_card", targetCardId);
         const res = tid ? applyUpgradeAffix(ctx, delta, tid, 1) : null;
         delta.text = res
-          ? `你仿佛听见身后传来双马尾师父「见好就收！」的喝止，果断按住骰盅！「${res.cardName}」的词条永久跃升至【${res.affix.short}】！`
-          : "你果断按住骰盅，稳稳收下二连胜厚礼！";
+          ? `你合上骰盅。「${res.cardName}」的词条永久升级为【${res.affix.short}】！`
+          : "你放下骰子，收好卡册。";
         return { won: true, stamp: "大胜收官", nextNode: null };
       }
 
@@ -1979,7 +1979,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         return { won: true, stamp: "圣骑士保底", nextNode: null };
       }
       delta.coins += 10;
-      delta.text = "终极第三骰翻出「大凶」，全场叹息——庄家敬你的胆色，递来 10 金币安慰筹码。";
+      delta.text = "最后一骰是「大凶」。没能升级词条，掌柜递给你 10 金币作为安慰。";
       return { won: false, stamp: "终极失手", nextNode: null };
     },
   },

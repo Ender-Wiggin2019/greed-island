@@ -1142,6 +1142,7 @@ export default function Opening({
     error: "",
   };
   const assetsReady = !opening.preview && assets.status === "ready";
+  const showToyConfirmation = opening.preview && typeof __GI_TOY_BUILD__ !== "undefined" && __GI_TOY_BUILD__;
   const [slowArt, setSlowArt] = useState(false);
   useEffect(() => {
     if (step !== "charging" || assets.status !== "loading") {
@@ -2678,7 +2679,7 @@ export default function Opening({
   const milestoneHint = isMilestonePassbook
     ? t("放进 Book!，在工作台随时翻看奇运积蓄与底运")
     : isMilestoneDice
-      ? t("放进 Book!，在工作台直接进入 3D 风险骰子赌台")
+      ? t("放进 Book!，就能在工作台投掷 3D 风险骰子")
       : "";
   const placeInBook = (cardId = null) => {
     // Settle the opening (clears its recovery record, credits held coins),
@@ -3615,11 +3616,11 @@ export default function Opening({
               </div>
             </div>
 
-            {step === "charging" && slowArt && assets.status === "loading" && (
+            {step === "charging" && (showToyConfirmation || slowArt) && assets.status === "loading" && (
               <div className="opening-asset-readiness" role="status">
                 <strong>{opening.preview ? t("正在确认开包…") : t("已保存开包结果，正在载入卡面")}</strong>
                 {!opening.preview && <span>{assets.loaded} / {assets.total}</span>}
-                <div className="readiness-progress"><i style={{ transform: `scaleX(${assetProgress})` }} /></div>
+                {!showToyConfirmation && <div className="readiness-progress"><i style={{ transform: `scaleX(${assetProgress})` }} /></div>}
               </div>
             )}
             {step === "charging" && assets.status === "error" && (

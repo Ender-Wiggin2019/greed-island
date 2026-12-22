@@ -1,9 +1,8 @@
 /* ============================================================================
- * BILIBILI TOY IDENTITY, INPUT SAFETY, NAVIGATION & LLM ADAPTERS
+ * BILIBILI TOY IDENTITY, INPUT SAFETY & NAVIGATION
  * ============================================================================ */
 
 import type {
-  AiChatAdapter,
   IdentityAdapter,
   InputSafetyResult,
   PlatformNavTarget,
@@ -21,7 +20,6 @@ function utf8ByteLength(text: string): number {
   }
   return unescape(encodeURIComponent(text)).length;
 }
-
 export function createBilibiliIdentityAdapter(options: {
   sdk: ToySdk | null;
   isSupported: (ability: string) => boolean;
@@ -115,7 +113,6 @@ export function createBilibiliIdentityAdapter(options: {
     },
   };
 }
-
 export function createBilibiliNavigationAdapter(options: {
   sdk: ToySdk | null;
   isSupported: (ability: string) => boolean;
@@ -145,30 +142,6 @@ export function createBilibiliNavigationAdapter(options: {
         }
         throw err;
       }
-    },
-  };
-}
-
-export function createBilibiliAiAdapter(options: {
-  sdk: ToySdk | null;
-  isSupported: (ability: string) => boolean;
-}): AiChatAdapter {
-  const { sdk, isSupported } = options;
-  return {
-    async chat(req) {
-      if (!sdk || !isSupported("llmChat") || typeof sdk.llmChat !== "function") {
-        throw new Error("当前环境暂不支持 AI 对话");
-      }
-      const res = await sdk.llmChat({
-        messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
-        ...(req.maxTokens !== undefined ? { maxTokens: Math.max(1, Math.min(2048, Math.floor(req.maxTokens))) } : {}),
-        ...(req.temperature !== undefined ? { temperature: Math.max(0, Math.min(2, req.temperature)) } : {}),
-      });
-      return {
-        content: res.content,
-        finishReason: res.finishReason,
-        usage: res.usage,
-      };
     },
   };
 }

@@ -268,10 +268,10 @@ registerDict({
     en: "Open a completed chapter to trigger a bonus Island Event at once",
   },
   "风险骰子": { ja: "リスキーダイス", en: "Risky Dice" },
-  "进入赌台": { ja: "カジノ卓へ", en: "Casino Table" },
-  "进多利亚斯赌台掷骰，赌一把奇运": {
-    ja: "ドリアスのカジノ卓でダイスを振り、奇運を賭ける",
-    en: "Step up to the Dorias Casino Table and roll for high-stakes Luck",
+  "掷骰子": { ja: "ダイスを振る", en: "Roll the die" },
+  "去多利亚斯掷骰，积攒奇运": {
+    ja: "ドリアスでダイスを振って幸運を貯める",
+    en: "Roll the die in Dorias to build up Luck",
   },
   "万用通行回数券": { ja: "顔パス回数券", en: "Book of V.I.P. Passes" },
   "通行回数券": { ja: "顔パス回数券", en: "V.I.P. Passes" },
@@ -936,7 +936,7 @@ registerDict({
   "泡汤中": { ja: "入浴中", en: "Active" },
   "已领": { ja: "受取済", en: "Claimed" },
   "0–7 点": { ja: "0–7時", en: "0–7 AM" },
-  "筹码回补中": { ja: "ダイス回数を回復中", en: "Recharging rolls..." },
+  "投掷次数恢复中": { ja: "回数を回復中", en: "Rolls replenishing" },
   "独自出战，储量上限提高": { ja: "単独編成中 · 保管上限アップ", en: "Slotted solo—storage cap increased" },
   "存满了，快领取": { ja: "満タンです！受け取りましょう", en: "Full! Claim your Coins now" },
   "正在攒第一份": { ja: "最初の 1 回分を蓄積中", en: "Accruing first batch..." },
@@ -1883,18 +1883,18 @@ registerDict({
     en: "Nineteen faces of Great Blessing, one of Great Curse. What if you rolled Great Blessing right before asking the Genie?",
   },
 
-  "奇犽的赌局": { ja: "キルアの賭け", en: "Killua's Casino Run" },
-  "在多利亚斯的赌场，奇犽把好运押在了老虎机上。": {
-    ja: "懸賞都市ドリアスのカジノで、キルアはスロットマシンに運を懸けた。",
-    en: "At the Dorias casino, Killua put his luck on the line at the slot machines.",
+  "奇犽的好运": { ja: "キルアの幸運", en: "Killua’s Lucky Day" },
+  "在多利亚斯，奇犽想试试风险骰子究竟有多灵。": {
+    ja: "ドリアスでキルアは、リスキーダイスの効き目を試してみた。",
+    en: "In Dorias, Killua decided to see what Risky Dice could do.",
   },
-  "奇犽掷出大吉，老虎机送上头奖。直到身旁有人掷出大凶，他才想起这枚骰子的另一面。": {
-    ja: "大吉を出して大当たりを引き当てたキルア。しかし隣で誰かが大凶を出した瞬間、このダイスの恐ろしさを思い知る。",
-    en: "Killua rolled Great Blessing and hit the jackpot—until a bystander rolled Great Curse, revealing the die's darker side.",
+  "奇犽掷出了大吉。直到身旁有人掷出大凶，他才想起这枚骰子的另一面。": {
+    ja: "大吉を出したキルアは、隣の人が大凶を出したとき、ダイスのもう一つの面を思い出した。",
+    en: "Killua rolled Great Luck. Only when someone beside him rolled Great Curse did he remember the other side of the die.",
   },
-  "一把好运气，换来七种颜色。奇犽在赌场赢到的头奖就是这颗彩虹钻石。": {
-    ja: "ひと振りの幸運が七色の輝きに変わる。キルアがカジノで射止めた特賞がこのレインボーダイヤだ。",
-    en: "One streak of luck turned into seven dazzling colors—the Rainbow Diamond jackpot Killua won at the casino.",
+  "一份好运，七种颜色。奇犽在多利亚斯得到的正是这颗彩虹钻石。": {
+    ja: "一つの幸運、七つの色。キルアがドリアスで手に入れたのが、このレインボーダイヤだ。",
+    en: "One lucky roll, seven colors. This is the Rainbow Diamond Killua got in Dorias.",
   },
 
   "动画名场面": { ja: "アニメ名シーン集", en: "Iconic Anime Moments" },
@@ -1906,9 +1906,9 @@ registerDict({
     ja: "第66話 · ハンター試験に合格して戻ったキルアと合流し、三人でキングホワイトオオクワガタを探す。",
     en: "Ep. 66 · Fresh back with his Hunter License, Killua rejoins Gon and Bisky to hunt the King White Stag Beetle.",
   },
-  "第 66 集 · 奇犽在赌场尝到了大吉的甜头，也亲眼看到了大凶的代价。": {
-    ja: "第66話 · カジノで大吉の甘美さを味わったキルアは、同時に大凶の代償も目の当たりにする。",
-    en: "Ep. 66 · Killua tastes the thrill of a Great Blessing at the casino—and witnesses the steep price of a Great Curse.",
+  "第 66 集 · 奇犽在多利亚斯尝到了大吉的甜头，也亲眼看到了大凶的代价。": {
+    ja: "第66話 · ドリアスでキルアは大吉の恩恵を味わい、大凶の代償も目の当たりにした。",
+    en: "Episode 66 · In Dorias, Killua enjoyed Great Luck and saw the cost of Great Curse firsthand.",
   },
   "第 71 集 · 拿下躲避球的最后一分，大家终于赢得了「一坪的海岸线」。": {
     ja: "第71話 · ドッジボールの最後の一点を制し、ついに「一坪の海岸線」を勝ち取る。",
@@ -2076,10 +2076,10 @@ registerDict({
     en: "Three cards at once mixing regular Specified Slots and Island items.",
   },
   "奇运包": { ja: "フォーチュンパック", en: "Fortune Pack" },
-  "赌运宝石": { ja: "奇運＆宝石", en: "Luck & Gems" },
-  "赌运道具、命运宝石与高倍率增幅秘宝。": {
-    ja: "奇運アイテム・運命の宝石・高倍率ブースト秘宝を厳選収録。",
-    en: "Curated fortune relics, fateful gems, and high-multiplier boosters.",
+  "奇运宝石": { ja: "奇運＆宝石", en: "Luck & Gems" },
+  "奇运道具、命运宝石与高倍率增幅秘宝。": {
+    ja: "幸運アイテム、運命の宝石、高倍率の強化秘宝。",
+    en: "Lucky items, fate gems and powerful multiplier relics.",
   },
   "咒语包": { ja: "呪文パック", en: "Spell Pack" },
   "一次性咒语": { ja: "使い切り呪文", en: "Single-Use Spells" },
@@ -2168,9 +2168,9 @@ registerDict({
     ja: "マイルストーン条件をまだ満たしていないか、すでに受取済みです。",
     en: "Milestone requirement not yet met, or this reward has already been claimed.",
   },
-  "请先将 № 025 风险骰子放入 Book! 出战活页以开启多利亚斯赌台。": {
-    ja: "ドリアスのカジノ卓を開くには、先に № 025 リスキーダイスを Book! の編成ページに入れてください。",
-    en: "Place № 025 Risky Dice into your Book! Active Pages to open the Dorias Casino Table.",
+  "请先将 № 025 风险骰子放进 Book! 出战页，再前往多利亚斯。": {
+    ja: "ドリアスに行くには、まず № 025 リスキーダイスを Book! の出撃ページに入れてください。",
+    en: "Place No. 025 Risky Dice in your active Book! pages before visiting Dorias.",
   },
   "风险骰子正在冷却蓄力中，请稍候再掷。": {
     ja: "リスキーダイスはただいま回数回復中です。少し待ってから振ってください。",

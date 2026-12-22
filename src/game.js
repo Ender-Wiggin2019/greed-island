@@ -44,8 +44,8 @@ export const series = {
   dorias: {
     title: "奇运包",
     en: "FORTUNE PACK",
-    tag: "赌运宝石",
-    desc: "赌运道具、命运宝石与高倍率增幅秘宝。",
+    tag: "奇运宝石",
+    desc: "奇运道具、命运宝石与高倍率增幅秘宝。",
   },
   spell: {
     title: "咒语包",

@@ -14,14 +14,14 @@
 
 建议选择游戏分类、深色展示主题。确认页面地址和可见范围后再发布。封面和图标各自独立上传。游戏使用预设美术和卡牌，没有开放自由绘制。
 
-## 新视频发布时怎么开三连福利
+## 当前福利配置
 
-当前包预留了三连横幅。右上角的「登岛福利」照常展示奖励，第一张显示「敬请期待」。在填入 BV 号前，游戏不会查视频、跳转或发三连券。第二张包月充电福利独立运行。
+「登岛福利」已指向[本次宣传视频](https://www.bilibili.com/video/BV1oESwzrEkU/)。`triple.bvid` 同时用于视频跳转和互动查询。[包月充电后台](https://member.bilibili.com/platform/allowance/upower-manage/home) 已确认开通 6 元和 30 元档。充电礼已按原先的 6 元门槛启用。
 
-1. 拿到新视频的 BV 号后，打开 [benefits.config.json](./benefits.config.json)，将 `triple.bvid` 的空字符串换成视频链接中从 BV 开始的 12 个字符。只填 BV 号，保留双引号。相同发布账号换视频时无需改 `charge.authorMid`，也不需要写入登录凭证。
-2. 在仓库根目录运行 `npm run check:toy`，核对日志中「三连福利目标视频」后的 BV 号。若仍是「仅展示预告」，请检查文件是否已保存，以及构建变量是否有覆盖。
-3. 用 `dist/bilibili-toy/submit/` 中的新 ZIP 投稿。若预告版已发布，选择更新原 Toy，预览并提交更新。若希望首版直接开放，拿到 BV 号后再打包首版。视频需对玩家可见且投稿账号有查询权限。相同 BV 号只需在配置中保存一次。
-4. 若希望视频页也能进入游戏，在视频过审后另行把视频绑定到 Toy。[官方视频绑定说明](https://github.com/bilibili/toy/blob/main/skills/toy/SKILL.md#6-视频绑定是即时生效不走预览审核)描述了视频页入口。这项操作不会改动游戏包中的 BV 号。
+1. 更换视频时在 [benefits.config.json](./benefits.config.json) 中只填 BV 号。使用同一发布账号时无需修改 `charge.authorMid`。
+2. 运行 `npm run check:toy`，核对日志中的「三连福利目标视频」。若显示「仅展示预告」，请检查配置及环境变量。
+3. 在原 Toy 更新页选择新 ZIP，预览后提交更新。视频需对玩家可见且投稿账号有查询权限。
+4. 从视频页进入游戏的入口由[视频绑定](https://github.com/bilibili/toy/blob/main/skills/toy/SKILL.md#6-视频绑定是即时生效不走预览审核)单独管理，绑定不会改动包中的 BV 号。
 
 ## 两个福利横幅
 
@@ -30,7 +30,7 @@
 | 配置项 | 当前值和交互 |
 |---|---|
 | `triple` | `enabled = true` 且 `bvid = ""` 时显示预告，预告文字由 `pendingLabel` 和 `pendingStatus` 控制。填入 BV 号重打后，点击经 `toy.navigate` 打开视频，返回时用 `getVideoUserActions` 核对点赞、投币和收藏。每份存档可领 3 个指定包 `pure_slot` 一次，更换视频不会重置已领取记录。 |
-| `charge` | `minPriceFen = 600` 表示包月充电门槛 6 元，沿用原配置，尚未核实实际档位。点击调用 `openChargePanel`。不支持面板但允许导航时，打开 [UP 主空间](https://space.bilibili.com/12411973/)（`authorMid`）。通过 `getChargeUnlock` 和 `onChargeUnlockChange` 查询资格。赠 1 个立体全幅包 `stereo_art`。当前 `repeatable = once`，改为 `monthly` 时按 UTC 自然月记录。 |
+| `charge` | `minPriceFen = 600` 表示包月充电门槛 6 元，对应已开通的 6 元档位。点击调用 `openChargePanel`。不支持面板但允许导航时，打开 [UP 主空间](https://space.bilibili.com/12411973/)（`authorMid`）。按 [B 站 SDK 文档](https://www.bilibili.com/toy/publish/sdk) 用 `getChargeUnlock` 查询资格，优先复用 `onChargeUnlockChange` 回调。只有平台明确返回已解锁才可领取。查询和跳转超时均可重试。赠 1 个立体全幅包 `stereo_art`。当前 `repeatable = once`，改为 `monthly` 时按 UTC 自然月记录。 |
 
 - 两个横幅均可单独设置 `enabled`，文案使用 `title`、`subtitle`、`actionLabel`，充电说明内的 `{yuan}` 自动替换为金额。卡包由 `packId`、`packName`、`count` 和 `art` 定义。数量为 1 至 99，素材使用项目中的 `/art/shop-v3/*.webp`。
 - 兼容构建变量 `VITE_BILI_PROMO_BVID` 和 `VITE_BILI_CHARGE_MIN_PRICE_FEN`，非空时优先于 JSON。需要跨 Toy 共享存档时另配 `VITE_BILI_SHARED_STORAGE_ID`。
@@ -47,8 +47,8 @@
 ## 提交前仍需确认
 
 - [ ] 依照 [开发者 FAQ](https://www.bilibili.com/opus/1241171666570051585) 和 [投稿指南](https://www.bilibili.com/toy/publish/guide) 检查发布账号最新的后缀白名单、内容要求及能力权限。确认对作品名称、角色、卡面、图标、音乐和字体等拥有发布与充电福利所需的使用权。
-- [ ] 核实当前投稿账号有权查询所选视频的互动状态，包月充电已开通并有匹配档位。若账号不同，一并调整视频和 `authorMid`。未经核实请先用受限测试链接验收。
+- [ ] 核实当前投稿账号有权查询所选视频的互动状态。启用充电前确认包月充电已开通并有匹配档位。若账号不同，一并调整视频和 `authorMid`。未经核实请先用受限测试链接验收。
 - [ ] 按 [SDK 文档](https://www.bilibili.com/toy/publish/sdk) 用真实 App 和网页检查右上角礼物入口、横竖屏安全区、跳转返回、未达标和已达标账号、领取与开包。用已有资格的测试账号即可，避免为验收产生真实扣款。
-- [ ] 验证真实云存档、换号冲突、手动槽位、排行榜、相册分享、二维码。AI 店长需要发布台配置，按实际需要开启。默认版依赖平台 SDK，若改用外部服务，先确认已授权精确主机名。
+- [ ] 验证真实云存档、换号冲突、手动槽位、排行榜、相册分享、二维码。默认版依赖平台 SDK，若改用外部服务，先确认已授权精确主机名。
 
 本地检查不能替代平台权限核验、内容审核或真机验证。

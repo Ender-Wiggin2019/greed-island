@@ -69,7 +69,7 @@ function anchorPointOf(el) {
 const KIND_LABEL = {
   reserved: "原作剧情",
   daily: "岛屿奇遇",
-  gamble: "命运赌局",
+  gamble: "奇运一掷",
   ambush: "意外遭遇",
   story: "主线篇章",
 };

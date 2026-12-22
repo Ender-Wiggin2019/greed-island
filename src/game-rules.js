@@ -103,8 +103,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     badge: "玩法",
     shortChip: "025 风险骰子",
     title: "多利亚斯风险骰子",
-    summary: "二十面骰有十九面大吉、一面大凶。放入 Book! 出战后解锁商店「风险骰子」赌台，可凭手气为幸运存折快速积攒吉运并偶得金币；若掷出大凶，积存的好运也会随之消散。",
-    unlockNotice: "放进 Book! 解锁商店「风险骰子」赌台：十九面大吉可助幸运存折快速蓄运，一面大凶则伴随风险。",
+    summary: "将风险骰子放进 Book! 出战页，就能前往多利亚斯。十九面「大吉」能积攒奇运并获得金币。若掷出那一面「大凶」，则可能损失奇运。",
+    unlockNotice: "放进 Book! 即可前往多利亚斯。掷出「大吉」积攒奇运，掷出「大凶」则可能损失奇运。",
     tone: "obsidian",
   }),
   [PALADIN_CARD_ID]: Object.freeze({

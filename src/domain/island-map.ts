@@ -372,26 +372,26 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
   {
     id: "dorias_casino",
     name: "多利亚斯",
-    region: "悬赏赌坊",
-    subtitle: "命运风险骰台 · 三连大吉试胆",
-    description: "二十面体风险骰子在紫红赌桌上泛着寒光。十九面大吉、一面大凶——携带一次圣骑士护符，连续掷出三轮大吉即可清台夺魁。",
+    region: "悬赏都市",
+    subtitle: "风险骰子 · 三连大吉",
+    description: "暗室里传来骰子滚动的声音。连续掷出三次「大吉」即可通关，圣骑士护符能替你挡下一次「大凶」。",
     artCardId: "025",
     xPct: 72,
     yPct: 78,
     status: "minigame",
     minigameKind: "risk_dice",
     unlockEventId: "dorias_triple_dice",
-    unlockEventTitle: "多利亚斯暗室 · 命运骰台",
+    unlockEventTitle: "多利亚斯",
     achievementId: "dorias_lucky_roller",
     achievementLabel: "十九面天选者",
     rewardCardId: "025",
     rewardStereo: true,
     rewardMapExclusive: true,
-    rewardSummary: "多利亚斯暗室头彩（通关后揭晓）",
+    rewardSummary: "暗室里的秘宝（通关后揭晓）",
     badgeLabel: "骰子小游戏",
-    actionLabel: "落座挑战三连风险骰",
+    actionLabel: "拿起风险骰子",
     accent: "coral",
-    canonNote: "十九面大吉换取惊人奇运、一面大凶倾覆一切，是多利亚斯暗室里最扣人心弦的经典赌局。",
+    canonNote: "风险骰子有十九面「大吉」。奇犽在多利亚斯亲眼见过，剩下那一面「大凶」有多危险。",
   },
   {
     id: "limeiro_quiz",
@@ -529,7 +529,7 @@ export const ISLAND_MAP_ACHIEVEMENTS: readonly IslandMapAchievementSpec[] = Obje
     id: "dorias_lucky_roller",
     glyphKind: "dice",
     label: "十九面天选者",
-    detail: "在多利亚斯风险骰台连掷三轮大吉清台通关",
+    detail: "在多利亚斯连续掷出三次「大吉」",
     siteId: "dorias_casino",
     rewardCardId: "025",
     rewardStereo: true,
@@ -2268,7 +2268,7 @@ export function playMapMinigameStep(
     const face = Math.floor(r * 20) + 1;
     const isCurse = face === 20;
     const stageLabel = `第 ${match.round} 掷`;
-    const choiceLabel = useShield ? "携护符掷骰" : "纯胆识掷骰";
+    const choiceLabel = useShield ? "携护符掷骰" : "直接掷骰";
     if (!isCurse) {
       passedRound = true;
       roundLog = {
@@ -2277,7 +2277,7 @@ export function playMapMinigameStep(
         choiceLabel,
         outcome: "win",
         rollValue: face,
-        detail: `二十面体停在「大吉 · ${face} 号面」！满堂喝彩，筹码节节攀升！`,
+        detail: `骰子停在第 ${face} 面。「大吉」！四周响起一片喝彩。`,
       };
     } else if (useShield) {
       match.shieldAvailable = false;
@@ -2298,7 +2298,7 @@ export function playMapMinigameStep(
         choiceLabel,
         outcome: "lose",
         rollValue: 20,
-        detail: "紫黑骷髅「大凶」翻面！筹码清零，里克奇耸耸肩：「二十面骰子就是这么刺激，再来一局？」",
+        detail: "骷髅朝上，是「大凶」。这次连掷中断了。里克奇把骰子推回来：「再来一回？」",
       };
     }
   } else {

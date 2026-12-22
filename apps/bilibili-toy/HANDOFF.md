@@ -61,7 +61,8 @@ npm run build:toy && npm run verify:toy
 ### 2.2 福利配置和联调
 
 - 右上角礼物图标打开「登岛福利」。两个横幅的开关、文案、卡图、奖励、宣传视频和包月充电门槛都在 [benefits.config.json](./benefits.config.json)。改动后运行 `npm run check:toy`。
-- 当前 `triple.enabled` 为 true，`triple.bvid` 留空，仅展示「敬请期待」，不查询或跳转到旧视频。拿到新视频 BV 号后填入该字段，运行 `npm run check:toy` 并上传新 ZIP。视频页挂 Toy 入口需另外绑定。包月沿用 600 分门槛，UID 12411973 是面板不可用时的空间跳转目标。投稿前核实权限和档位。
+- 三连福利已配置 [宣传视频 BV1oESwzrEkU](https://www.bilibili.com/video/BV1oESwzrEkU/)，每份存档可领一次，奖励 3 个指定包。视频页挂 Toy 入口需另行绑定。
+- [创作中心](https://member.bilibili.com/platform/allowance/upower-manage/home) 已显示 6 元和 30 元两个包月档位，充电礼已启用。门槛为 600 分，空间跳转目标为 UID 12411973。
 - 平台 SDK 检测资格，游戏本地接口发券。当前 Toy 壳锁定本地模式，独立服务端账户级发券没有接入。详见 [投稿核对表](./DEPLOY_CHECKLIST.md)。
 - 直接投稿用 `dist/bilibili-toy/submit/` 的 ZIP、JPG 和主图标。完整备选目录如下。
 
@@ -127,7 +128,7 @@ npm run build:toy && npm run verify:toy
 2. **记忆码 `extensions` 扩展协议**（`src/storage/memory-code-codec.js` / `memory-code.js` / `save-archive.js`）
    - 写入加密防篡改 `overflowDoc.x`，按平台命名空间（如 `bilibili`）隔离；无扩展时 0 字节开销。未知命名空间随存档保留。
 3. **全套端内 UI**
-   - `src/components/PlatformPerksModal.jsx`：**登岛福利** + **全服榜单**（5 榜 × 日/周/月/总榜）+ **AI 店长**（`toy.llmChat` 多轮对话）
+   - `src/components/PlatformPerksModal.jsx`：**登岛福利** + **全服榜单**（5 榜 × 日/周/月/总榜）
    - `src/components/MemoryCardPanel.jsx` & `src/components/CloudSyncConflictDialog.jsx`：自动分片云存档 + **3 个云端手动槽位（`ms1..ms3`）** + 跨 Toy 共享存档 + 切号/冲突安全护栏
    - `src/components/ImageShareModal.jsx`：Canvas 自动底部合成官方 `getQrCode` 二维码海报 + `saveImageToAlbum` / `sharePicture`（<1.85 MB 压缩护栏）/ `share`，已剔除 X.com 分享
    - `src/components/FirstArrival.jsx`：可选择系统预设昵称或填入 B 站昵称，头像由系统分配。
@@ -140,7 +141,7 @@ npm run build:toy && npm run verify:toy
 ```bash
 cd /Users/oushuohuang/Documents/贪婪之岛/greed-island-bilibili-toy
 
-# 本地启动 Bilibili Toy + 悬浮 Toy 模拟器（无需 B 站真机即可调三连/充电/安全区/云存储/AI）
+# 本地启动 Bilibili Toy + 悬浮 Toy 模拟器（无需 B 站真机即可调三连/充电/安全区/云存储）
 npm run dev:toy
 
 # 完整验证并重新打包 Bilibili Toy（架构门禁 + TS 类型 + 项目单测 + 压缩打包 + 7 项合规闸门）
@@ -173,3 +174,13 @@ npm run build:self-host
    - `minPrice` 单位必须是**分**（6 元 = `600`），且 `openChargePanel` / `navigate` 只能在用户点击事件中调用；`onChargeUnlockChange` 回调中禁止 `location.reload()`。
 3. **V1 字节锁不可破坏**：`shared/pwa/assets.js` 与 `shared/ui/help.css` 被 v1 共享，严禁引入任何 v2/Book! 标识符（`npm run build:release` 会校验）。
 4. **UI 规范**：严禁使用 Unicode Emoji 充当 UI 图标，统一使用 `lucide-react` 或项目原生 SVG/插画资产。
+
+## 存档核对与卡顿保护
+
+「游戏设置与记忆卡」中的「对比进度」会重新读取云端与本机，展示各自保存时间、版本、卡种、全幅异画、立体卡、金币和开包记录。核对操作不会向云端写入游戏进度。记忆码导入会重建本机档案和部分开包记录，所以跨设备的版本数字和手札长度只供参考。
+
+- 确认上传或载入成功后，设备保留最近一次确认的本机版本标识和云端内容摘要。主存档元数据最多保留四个上游版本摘要，用于识别另一台设备延续的进度。没有额外的玩家信息上传接口。
+- 本机独自前进且原云档仍在时可自动备份。云端更新、两端分叉、切号或无法判断时，已有游戏进度的设备需要人工选择。选定后再次读取两端，若数据改变则停止替换。本机载入以本地存档锁内的版本校验为准。新设备只有在本机确认为未开始的游客时才自动恢复。
+- 后台按普通操作 60 秒、重要操作 15 秒的最小上传间隔预检，连续操作合并 350 毫秒。只在满足条件时核对、打包。启动的能力和容器探测共用 1.5 秒等待预算，首次 SDK 脚本下载不计入。云端请求等候 10 秒。未返回的写入占用对应云槽，直到 SDK 明确回应或重新打开页面。
+- Toy 的本机锁等待和单次 IndexedDB 操作各有 6 秒保护，已取得锁的结算不会因锁等待计时器被截断。手动云槽未成功读取前暂停写入。读不到云端时先保留本机进度，避免清缓存或重建记忆卡。
+- 平台读写分为两次调用。最后一次核对结束到实际写入之间，仍可能有另一台设备提交进度。请避免多台设备同时操作同一存档。

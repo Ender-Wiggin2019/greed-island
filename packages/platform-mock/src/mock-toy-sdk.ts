@@ -32,7 +32,6 @@ export interface MockToyState {
   videoActions: Map<string, { liked: boolean; coinCount: number; favorited: boolean }>;
   cloudStorage: Record<string, string>;
   sharedStorage: Record<string, Record<string, string>>;
-  aiEnabled: boolean;
   boards: Map<number, ToyRankItem[]>;
   injectRateLimit: boolean;
   rejectSafetyWords: string[];
@@ -82,7 +81,6 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
     videoActions: new Map(initial.videoActions ?? []),
     cloudStorage: { ...(initial.cloudStorage ?? {}) },
     sharedStorage: { ...(initial.sharedStorage ?? {}) },
-    aiEnabled: initial.aiEnabled ?? true,
     boards: new Map(initial.boards ?? []),
     injectRateLimit: initial.injectRateLimit ?? false,
     rejectSafetyWords: initial.rejectSafetyWords ?? ["违禁词", "badword"],
@@ -137,7 +135,7 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
   const sdk: ToySdk = {
     async isSupport(ability: string) {
       if (state.env === "web" && APP_ONLY_ABILITIES.has(ability)) return false;
-      if (ability === "getIdentityToken") return false;
+      if (ability === "getIdentityToken" || ability === "llmChat") return false;
       return true;
     },
 
@@ -373,35 +371,6 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
       notifyState();
     },
 
-    async llmChat(req) {
-      if (!state.loggedIn) {
-        const err = makeToyError("llm_error", "登录后才能和玛莎多拉店长对话");
-        err.llmCode = "not_login";
-        throw err;
-      }
-      if (!state.aiEnabled) {
-        const err = makeToyError("llm_error", "作者暂未开启 AI 顾问功能");
-        err.llmCode = "no_credential";
-        throw err;
-      }
-      if (state.injectRateLimit) {
-        const err = makeToyError("llm_error", "提问太快啦，请稍后再试");
-        err.llmCode = "rate_limited";
-        throw err;
-      }
-      const lastUser = [...(req.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? "";
-      if (state.rejectSafetyWords.some((w) => lastUser.includes(w))) {
-        const err = makeToyError("llm_error", "输入内容未通过安全审核，请换个说法");
-        err.llmCode = "content_rejected";
-        throw err;
-      }
-      return {
-        content: `【玛莎多拉店长建议】收到你的提问「${lastUser.slice(0, 28)}」：建议优先将 022 脱拉A梦与高倍率产出秘宝放进 Book! 前排页，配合 013 幸运存折攒满奇运后再开稀有/全幅包；如果已领三连指定包与充电全幅动画包，记得立即在福利面板拆封！`,
-        finishReason: "stop",
-        usage: { inputTokens: Math.max(16, lastUser.length), outputTokens: 78 },
-      };
-    },
-
     async submitScore(req) {
       checkLogin();
       checkRateLimit();
@@ -535,10 +504,6 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
     },
     setLoggedIn(loggedIn: boolean) {
       state.loggedIn = loggedIn;
-      notifyState();
-    },
-    setAiEnabled(enabled: boolean) {
-      state.aiEnabled = enabled;
       notifyState();
     },
     /** Simulates switching to a different Bilibili account on the same phone */
