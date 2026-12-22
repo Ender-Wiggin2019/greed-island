@@ -44,7 +44,7 @@ import {
 import { BOOK_MAX_PAGES } from "../domain/book-limits.ts";
 import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
 import { evaluateBookPipeline } from "../domain/book-pipeline.ts";
-import { evaluateActiveBuffs, ticketDiscount } from "../domain/widgets-engine.ts";
+import { evaluateActiveBuffs, supportsPrimaryBoost, ticketDiscount } from "../domain/widgets-engine.ts";
 import { hasCardTag } from "../domain/card-tags.ts";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { STARTER_CARD_ID } from "../game-rules";
@@ -291,7 +291,7 @@ function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted
   const tier = getRarityTier(card);
   const showDock = !slot.overflow && (growth || vault);
   // Boosts (own affixes + cards to the left) read as a plain "+N%" instead of the engine multiplier.
-  const boostPct = pipeSlot && pipeSlot.effectiveMult > 1.05 ? Math.round((pipeSlot.effectiveMult - 1) * 100) : 0;
+  const boostPct = pipeSlot?.active && supportsPrimaryBoost(pipeSlot.mimicCardId ?? pipeSlot.cardId) && pipeSlot.effectiveMult > 1 ? Math.round((pipeSlot.effectiveMult - 1) * 100) : 0;
   return (
     <div
       className={[
@@ -669,7 +669,7 @@ export default function BookStage({
     [altCardIds, book?.v5Affixes, bookState?.activeOverlays, bookState?.cardExp, bookState?.cushionTargetId, bookState?.widgets, evalDeck, now],
   );
   // Match the live store, including position-dependent boosts, while previewing a draft.
-  const { pipeline, shopDiscountPct } = useMemo(
+  const { pipeline, shopDiscountPct, altPrimaryBoost } = useMemo(
     () => evaluateActiveBuffs(
       { ...bookState, deck: previewDeck, v5Affixes: book?.v5Affixes ?? bookState?.v5Affixes },
       { basePages: deckEval.baseSlots, now, altCardIds, ownedCardIds, walletCoins: coins },
@@ -749,13 +749,14 @@ export default function BookStage({
         cardAffixes,
         v5Affixes,
         cardExp: bookState?.cardExp || {},
+        altPrimaryBoost,
         affixStacks: bookState?.affixStacks || {},
         gmUnlocked: bookState?.gmUnlocked || [],
         catalogUnlocked: bookState?.catalogUnlocked || [],
         catalogAltUnlocked: bookState?.catalogAltUnlocked || [],
         consumables: bookState?.consumables || {},
       }),
-    [bookState?.affixStacks, bookState?.cardExp, bookState?.catalogAltUnlocked, bookState?.catalogUnlocked, bookState?.consumables, bookState?.gmUnlocked, cardAffixes, cards, deck, owned, v5Affixes],
+    [altPrimaryBoost, bookState?.affixStacks, bookState?.cardExp, bookState?.catalogAltUnlocked, bookState?.catalogUnlocked, bookState?.consumables, bookState?.gmUnlocked, cardAffixes, cards, deck, owned, v5Affixes],
   );
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const unreadBookCardIds = useMemo(
@@ -1743,7 +1744,7 @@ export default function BookStage({
 
   /* ---------- 生效中: what the placed cards give, in player words ---------- */
   const passives = [];
-  const discountPct = Math.max(deckEval.discountPct, shopDiscountPct);
+  const discountPct = shopDiscountPct;
   if (discountPct > 0) passives.push({ id: "discount", tone: "leaf", text: t("卡包降价 {pct}%", { pct: discountPct }) });
   if (deckEval.vaultSpeed > 1) passives.push({ id: "speed", tone: "sun", text: t("金库加速 ×{n}", { n: fmtNum(deckEval.vaultSpeed) }) });
   if (deckEval.altMult > 1) passives.push({ id: "alt", tone: "pink", text: t("异画率 ×{n}", { n: fmtNum(deckEval.altMult) }) });

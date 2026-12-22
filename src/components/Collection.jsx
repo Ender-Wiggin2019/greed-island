@@ -204,6 +204,7 @@ export function CardDetail({
   const primarySummary = getPrimaryAffixView(card, {
     exp: book?.cardExp?.[card.id] || 0,
     hasAltArt: hasAltAppearance,
+    altBoost: book?.altPrimaryBoost,
   });
   const displayDesc = resolveCardDisplayDescription(card);
   const isSpell = card.type === "spell";

@@ -419,6 +419,36 @@ function Game({ fromTitle }) {
     return () => clearInterval(tick);
   }, [Boolean(session)]);
 
+  // One transition per real background window, never on the 30 s balance poll.
+  // Serialize quick hide/show pairs so a slow write cannot reopen a settled window.
+  const visibilityQueue = useRef(Promise.resolve());
+  const hasOfflineBonus = session?.book?.deck?.some(id => id === "026" || id === "047");
+  const pendingOffline = Boolean(session?.book?.offlineAccrual?.offlineSince);
+  useEffect(() => {
+    if (init !== "ready" || !session?.user?.id || (!hasOfflineBonus && !pendingOffline)) return;
+    const id = session.user.id;
+    let cancelled = false;
+    function reportVisibility() {
+      const phase = document.hidden ? "hidden" : "visible";
+      const seq = syncSeq.current;
+      visibilityQueue.current = visibilityQueue.current.then(async () => {
+        if (lastIdentity.current !== id) return;
+        const result = await api("book/offline", { method: "POST", body: { phase } });
+        if (!cancelled && phase === "visible" && result.changed && !document.hidden &&
+          id === lastIdentity.current && seq === syncSeq.current && result.session?.user?.id === id) {
+          ++syncSeq.current;
+          acceptSession(result.session);
+        }
+      }).catch(() => { /* A saved window can be settled on the next resume. */ });
+    }
+    if (document.hidden || pendingOffline) reportVisibility();
+    document.addEventListener("visibilitychange", reportVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", reportVisibility);
+    };
+  }, [init, session?.user?.id, hasOfflineBonus, pendingOffline, acceptSession]);
+
   const nextPocket = session?.pocket?.nextChargeAt
     ? stamp(session.pocket.nextChargeAt)
     : null;

@@ -6,7 +6,7 @@ import { GrowthRules } from "../GrowthReport";
 import { CoinText } from "../CoinText";
 import { SubAffixRow } from "../SubAffixUI.tsx";
 import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
-import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
+import { getPrimaryAffixView, supportsPrimaryBoost } from "../../domain/widgets-engine.ts";
 import { hasCardTag } from "../../domain/card-tags.ts";
 import { cardAttributes } from "../../domain/card-attributes.ts";
 import { CardAttribute, CardKeywords } from "../CardKeywords";
@@ -102,7 +102,9 @@ export default function CardInspector({
   );
   const aquamarineHint = inDeck && card.id === "074" && !slot?.overflow && pipeline
     ? link
-      ? `${tx(link.label)} → ${cardNameById(link.toCardId, link.toCardId)}`
+      ? supportsPrimaryBoost(pipeline.slots[deckIndex + 1]?.mimicCardId ?? link.toCardId)
+        ? `${tx(link.label)} → ${cardNameById(link.toCardId, link.toCardId)}`
+        : t("右侧卡牌的效果固定，不受数值增幅影响")
       : !pipeline.slots.slice(0, deckIndex).some((entry) => entry.active)
         ? t("左侧至少放 1 张出战卡，才能产生增幅")
         : t("右侧紧邻的格子需要一张生效中的卡")

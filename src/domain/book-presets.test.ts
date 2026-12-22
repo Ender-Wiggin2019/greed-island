@@ -125,3 +125,94 @@ test("commitBookPresetDraft preserves speed-multiplied elapsed time for removed 
   assert.equal(bookState.widgets["017"].custom?.pausedElapsedMs, 90 * 60_000);
   assert.equal(bookState.widgets["017"].custom?.isPaused, true);
 });
+
+test("short-cycle removal banks old-deck speed and the real storage cap", () => {
+  const now = 30_000_000;
+  const bookState = {
+    deck: ["062", "022"],
+    activePresetId: "preset_1" as const,
+    presets: createDefaultPresets(["062", "022"]),
+    widgets: {
+      "022": { cardId: "022", charges: 0, accrualAt: now - 6 * 150_000 },
+    } as Record<string, WidgetStateEntry>,
+  };
+
+  // 062 makes 022 run every 150 s. The old hard-coded 300 s interval would
+  // bank only 3 here; the old deck actually earned 6, capped by the real 4-slot
+  // capacity supplied by the active 099/sub-affix pipeline.
+  commitBookPresetDraft(
+    bookState,
+    { presetId: "preset_2", deck: ["062"], now },
+    { shortCycleByCardId: { "022": { oldIntervalMs: 150_000, maxCharges: 4 } } },
+  );
+  assert.equal(bookState.widgets["022"].charges, 4);
+  assert.equal(bookState.widgets["022"].accrualAt, now);
+});
+
+test("short-cycle fish and wine bank with supplied old intervals, while unload stops future growth", () => {
+  const now = 40_000_000;
+  const bookState = {
+    deck: ["008", "006"],
+    activePresetId: "preset_1" as const,
+    presets: createDefaultPresets(["008", "006"]),
+    widgets: {
+      "008": { cardId: "008", custom: { fishCount: 2 }, accrualAt: now - 6 * 120_000 },
+      "006": { cardId: "006", charges: 1, accrualAt: now - 5 * 120_000 },
+    } as Record<string, WidgetStateEntry>,
+  };
+
+  commitBookPresetDraft(
+    bookState,
+    { presetId: "preset_2", deck: [], now },
+    {
+      shortCycleByCardId: {
+        "008": { oldIntervalMs: 120_000, maxCustomValue: 24, customGrowthPerCycle: 2 },
+        "006": { oldIntervalMs: 120_000, maxCharges: 6 },
+      },
+    },
+  );
+  assert.equal(bookState.widgets["008"].custom?.fishCount, 14);
+  assert.equal(bookState.widgets["008"].accrualAt, now);
+  assert.equal(bookState.widgets["006"].charges, 6);
+  assert.equal(bookState.widgets["006"].accrualAt, now);
+
+  // Re-adding later must not replay the time spent off Book!.
+  const later = now + 10 * 120_000;
+  commitBookPresetDraft(bookState, { presetId: "preset_1", deck: ["008", "006"], now: later }, {
+    shortCycleByCardId: {
+      "008": { oldIntervalMs: 120_000, maxCustomValue: 24, customGrowthPerCycle: 2 },
+      "006": { oldIntervalMs: 120_000, maxCharges: 6 },
+    },
+  });
+  assert.equal(bookState.widgets["008"].custom?.fishCount, 14);
+  assert.equal(bookState.widgets["008"].accrualAt, later);
+  assert.equal(bookState.widgets["006"].charges, 6);
+  assert.equal(bookState.widgets["006"].accrualAt, later);
+});
+
+test("kept short-cycle cards checkpoint old speed on reorder and carry fractional progress into the new interval", () => {
+  const now = 50_000_000;
+  const bookState = {
+    deck: ["062", "022"],
+    activePresetId: "preset_1" as const,
+    presets: createDefaultPresets(["062", "022"]),
+    widgets: {
+      "022": { cardId: "022", charges: 0, accrualAt: now - 210_000 },
+    } as Record<string, WidgetStateEntry>,
+  };
+
+  // Old interval 150 s: one full cycle + 60 s remainder. Reordering moves
+  // 022 before 062 (new interval 300 s), so the 60 s old fraction becomes
+  // 120 s of the new cycle instead of replaying all 210 s at the slower speed.
+  commitBookPresetDraft(
+    bookState,
+    { presetId: "preset_2", deck: ["022", "062"], now },
+    {
+      shortCycleByCardId: {
+        "022": { oldIntervalMs: 150_000, nextIntervalMs: 300_000, maxCharges: 3 },
+      },
+    },
+  );
+  assert.equal(bookState.widgets["022"].charges, 1);
+  assert.equal(bookState.widgets["022"].accrualAt, now - 120_000);
+});

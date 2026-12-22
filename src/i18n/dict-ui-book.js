@@ -11,6 +11,8 @@ registerDict({
   // BookCascade, BinderPager, SlotBadges, CardInspector, CardPickerGrid
   // =========================================================================
   "左侧至少放 1 张出战卡，才能产生增幅": { ja: "効果を強化するには左側にカードを 1 枚以上置いてください", en: "Put at least one active card to the left to generate a boost." },
+  "右侧卡牌的效果固定，不受数值增幅影响": { ja: "右隣の効果は固定で、数値強化は適用されません", en: "The card to the right has a fixed effect and cannot be amplified." },
+  "全幅异画 · 双副词条槽": { ja: "フルアート · サブ効果枠 2 個", en: "Full Art · Two Sub-Affix Slots" },
   "右侧紧邻的格子需要一张生效中的卡": { ja: "右隣に有効なカードを置いてください", en: "Place an active card immediately to the right." },
   "这张票减价 {pct}%": { ja: "この券の割引率 {pct}%", en: "This ticket saves {pct}%" },
   "这张票减价 {base}% → {pct}%": { ja: "この券の割引率 {base}% → {pct}%", en: "Ticket discount {base}% → {pct}%" },

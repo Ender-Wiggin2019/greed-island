@@ -8,6 +8,7 @@ import { isFullArtPack, isStereoPack } from "./Pack";
 import { fullArtTypeName, series } from "../game";
 import {
   LUCK_PASSBOOK_CARD_ID,
+  MAX_LUCK,
   eligibleCards as getPackCards,
   summarizePackOdds,
 } from "../game-rules";
@@ -97,8 +98,8 @@ export default function PoolDialog({
     return remaining.filter((card) => !blocked.has(String(card.id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, severedKey]);
-  const packOdds = useMemo(() => summarizePackOdds(eligibleCards, pack, recorded ? luck : 0),
-    [eligibleCards, pack, recorded, luck]);
+  const packOdds = useMemo(() => summarizePackOdds(eligibleCards, pack, luck),
+    [eligibleCards, pack, luck]);
   const mayHoldReserved = pack?.filter !== "spell" && (!pack.cardType || pack.cardType === "slot");
   const discoveredCount = recorded ? pool.length - remaining.length : eligibleCards.filter(
     (card) => ownedCardIds?.has(card.id) || owned.has(card.id + "-normal") || owned.has(card.id + "-alt"),
@@ -185,12 +186,18 @@ export default function PoolDialog({
         {recorded && remaining.length > 0 && eligibleCards.length === 0 && (
           <p className="pool-info">{t("014 断缘之剪已屏蔽剩余卡牌，请先复原一张。")}</p>
         )}
+        {!recorded && packOdds.length > 0 && (
+          <p className="pool-info">
+            {t("下方为计入当前幸运值的单张基础概率，不含保底和其他加成。")}
+            {luck >= MAX_LUCK && <strong>{t("幸运已满，本包至少有一张 A 级以上或全幅异画。")}</strong>}
+          </p>
+        )}
         {packOdds.length > 0 && (
           <div className="pool-odds-strip" aria-label={t("稀有度出现概率")}>
             {packOdds.map((o) => (
               <span key={o.id} className={"pool-odd-pill tier-" + o.id}>
                 <b>{tx(o.label)}</b>
-                <em>{(o.prob * 100).toFixed(1)}%</em>
+                <em>{(o.prob * 100).toFixed(o.prob < 0.01 ? 2 : 1)}%</em>
               </span>
             ))}
           </div>

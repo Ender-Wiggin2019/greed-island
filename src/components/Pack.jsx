@@ -1,5 +1,7 @@
 import React, { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { effectiveRateForPack } from "../domain/pack-pricing.js";
+export { effectiveRateForPack };
 import { Eye, Layers3, Sparkles, X } from "lucide-react";
 import { useI18n } from "../i18n/react.jsx";
 import { fullArtTypeName, series } from "../game";
@@ -590,20 +592,6 @@ function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
 }
 
 /* ---------- Counter ---------- */
-
-/** Exact per-pack discount rate matching backend `drawShopPack` (base + 018 streak + reserved_discount, max 80%). */
-export function effectiveRateForPack(packId, discountRate = 0, streakDiscount = null, activeTempBuffs = null) {
-  const base = Math.max(0, Number(discountRate) || 0);
-  const streak = streakDiscount && streakDiscount.packId === packId ? Math.max(0, Number(streakDiscount.pct) || 0) / 100 : 0;
-  const reserved = Array.isArray(activeTempBuffs)
-    ? activeTempBuffs.find((b) => b?.kind === "reserved_discount" && b.packId === packId && (b.chargesLeft ?? 1) > 0)
-    : null;
-  const reservedRate = reserved ? Math.max(0, Number(reserved.value) || 0) / 100 : 0;
-  const deckRate = streakDiscount?.packId === packId
-    ? streakDiscount.deckRate ?? Math.min(0.3, base + streak)
-    : 0;
-  return Math.min(0.8, Math.max(base, reservedRate, deckRate));
-}
 
 export default function PackCounter({
   packs,

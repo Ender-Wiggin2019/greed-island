@@ -17,6 +17,8 @@
  *  - Zero Unicode emoji, zero currency letter "J", zero legacy Balatro/crystal jargon.
  * ============================================================================ */
 
+import { levelValue } from "./card-level-values.ts";
+import { bestPackCoupon } from "./pack-pricing.js";
 import type {
   ActiveBuffAccent,
   ActiveBuffBadge,
@@ -203,7 +205,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "072": manifest({ cardId: "072", title: "疯狂博士整形机", shortTitle: "博士整形机", category: "shop_forge", mode: "stage", maxLevel: 3, accent: "violet", icon: "forge", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "手术", effectLine: "为 1 张卡重洗副词条（偶尔会手术失手）" }),
   "091": manifest({ cardId: "091", title: "模型王", shortTitle: "模型王", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "forge", isTimedOutput: false, cooldownMs: 0, actionLabel: "对决生效", effectLine: "对决每回合可连施 2 张咒语" }),
   "097": manifest({ cardId: "097", title: "3D相机", shortTitle: "3D 相机", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sea", icon: "camera", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "拍照", effectLine: "拍下 1 张短周期秘宝，立刻复现一笔金币收益" }),
-  "102": manifest({ cardId: "102", title: "兑换券", shortTitle: "兑换券", category: "shop_forge", mode: "half_tile", maxLevel: 1, accent: "sun", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑现", effectLine: "全店 92 折；持有并接连使用多张，或许会引来天使的气息" }),
+  "102": manifest({ cardId: "102", title: "兑换券", shortTitle: "兑换券", category: "shop_forge", mode: "half_tile", maxLevel: 1, accent: "sun", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑现", effectLine: "买包基础减价 8%，持有并接连使用多张，或许会引来天使的气息" }),
 
   /* ---------- Treasury & Work Output ---------- */
   "022": manifest({ cardId: "022", title: "脱拉A梦", shortTitle: "脱拉A梦", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "四次元口袋定时攒金币，最多存 3 份" }),
@@ -250,7 +252,7 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "000": "全书出战卡的主效果与副词条同步提升 1 阶",
   "001": "右侧所有【生物】系卡牌的主效果翻倍",
   "002": "Book! 容量额外增加 4 页",
-  "010": "旅途中邂逅稀有奇遇与限定卡线索的概率翻倍",
+  "010": "旅途中更易遇到好事，稀有和传说故事的抽取权重 ×1.8",
   "011": "提高正面福缘概率与事件奖励，并标出最优选项",
   "016": "按出战未满级卡数加速全书成长，右侧首卡满级再 +20%",
   "018": "连买同款卡包逐次叠加额外折扣（最高减 20%）",
@@ -287,7 +289,7 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "094": "对决偷牌优先锁定最稀有卡（Lv.3 起单次偷 2 张）",
   "095": "对决开局展开暗幕，旅途中可隐身绕开不想打的拦截。节奏对决每段第 5 招前额外回 1 格念气，每段限一次",
   "101": "岛屿旅途进度条满格门槛降低 20%",
-  "110": "商店永久额外 88 折，支配者问答大会享 1 次皇家豁免",
+  "110": "买包基础减价 12%，支配者问答大会享 1 次皇家豁免",
   "263": `感恩村民：每次岛屿奇遇赠送 ${VILLAGER_JOURNEY_COINS} 金币`,
   "266": "买包基础减价 6%，增幅会提高减价比例，四舍五入到整数百分比",
   "598": "按出战其他【生物】数，开局控住对手并震落金币（≥2 只翻开暗牌）",
@@ -336,6 +338,22 @@ export const BOOK_CARD_IMPLEMENTATION_MAP: Readonly<Record<string, string>> = Ob
     }),
   ),
 );
+
+// A multiplier can travel through the pipeline even when the receiving card
+// only grants a fixed permission, page count, or battle rule. Those cards
+// must never advertise a percentage that has no effect on the outcome.
+const SCALABLE_PRIMARY = new Set([
+  "001", "004", "006", "008", "009", "011", "013", "015", "016", "018",
+  "020", "022", "026", "027", "031", "040", "046", "047", "048", "049",
+  "050", "051", "052", "053", "054", "056", "058", "060", "061", "062", "069", "074",
+  "076", "077", "078", "081", "089", "093", "096", "097", "098", "099",
+  "101", "102", "110", "263", "266", "585", "7018", "unnumbered-antique-clock",
+  "unnumbered-non-beckoning-cat", "unnumbered-holy-golden-flag",
+]);
+
+export function supportsPrimaryBoost(cardId: string): boolean {
+  return SCALABLE_PRIMARY.has(cardId);
+}
 
 export function getPrimaryAffixView(
   card: { id: string; name: string; type?: string; rank?: string; gameRank?: string } | null | undefined,
@@ -388,7 +406,8 @@ export function getPrimaryAffixView(
     progress: lv.progress,
     maxed: lv.maxed,
     hasAltArt,
-    altBoostLabel: hasAltArt ? `全幅异画 · 主效果 +${boostPct}% · 双副词条槽` : null,
+    altBoostLabel: !hasAltArt ? null : supportsPrimaryBoost(cid)
+      ? `全幅异画 · 主效果 +${boostPct}% · 双副词条槽` : "全幅异画 · 双副词条槽",
   };
 }
 
@@ -640,7 +659,7 @@ export function evaluateSleepClockStatus(
   const today = localDateKey(now);
   const clock = bookState.sleepClock;
   const lv = cardLevelOf(bookState, "020").level;
-  const coins = Math.round(lerpLevel(60, 180, lv, 5));
+  const coins = Math.round(levelValue("020", lv));
 
   if (clock?.lastClaimDay === today) {
     return { eligible: false, alreadyClaimedToday: true, coins, statusLine: "今日安眠金已领" };
@@ -701,6 +720,8 @@ export interface EvaluatedBuffModifiers {
   pipeline: BookPipelineResult;
   auraLinks: BookAuraLink[];
   badges: ActiveBuffBadge[];
+  catalogCount: number;
+  cardDiscountPct: number;
   shopDiscountPct: number;
   altMult: number;
   altBurstMult: number;
@@ -770,15 +791,16 @@ export interface EvaluatedBuffModifiers {
   seeIntent: boolean;
   growthExpMult: number;
   villagerCount: number;
+  villagerCoinUnits: number;
   kitonCount: number;
 }
 
 export function ticketDiscount(slot: Pick<BookPipelineSlotResult, "cardId" | "mimicCardId" | "effectiveMult" | "effectiveLevel" | "active">) {
   const id = slot.mimicCardId ?? slot.cardId;
-  if (!slot.active || (id !== "266" && id !== "027")) return null;
+  if (!slot.active || !["266", "027", "102", "110"].includes(id)) return null;
   // Amplify the amount saved, not the remaining price. Round once, as for 027.
-  const basePct = id === "266" ? 6 : [5, 7, 10, 12, 15][Math.min(4, Math.max(0, slot.effectiveLevel - 1))];
-  const pct = Math.min(id === "266" ? 50 : 25, Math.round(basePct * slot.effectiveMult));
+  const basePct = id === "266" ? 6 : id === "102" ? 8 : id === "110" ? 12 : [5, 7, 10, 12, 15][Math.min(4, Math.max(0, slot.effectiveLevel - 1))];
+  const pct = Math.min(id === "027" ? 25 : 50, Math.round(basePct * slot.effectiveMult));
   return { basePct, pct };
 }
 
@@ -828,6 +850,7 @@ export function evaluateActiveBuffs(
   let offlineSpeedMult = 1;
   let eggAutoSpeedMult = 1;
   let treasuryCoinMult = 1;
+  let treasuryPenalty = 1;
   let bluePlanetTreasuryBonus = 0;
   let mermaidTreasuryBonus = 0;
   let unownedWeightMult = 1;
@@ -882,11 +905,15 @@ export function evaluateActiveBuffs(
   let seeIntent = false;
   let growthExpMult = 1;
   let villagerCount = 0;
+  let villagerCoinUnits = 0;
   let kitonCount = 0;
 
   // Count active creatures & unmaxed cards for synergy cards (053/598/016)
   const activeSlots = pipeline.slots.filter((s) => s.active);
   const creatureCount = activeSlots.filter((s) => hasCardTag(s.cardId, "creature")).length;
+  // Sold and consumed cards still count as discoveries. Hidden GM entries do not.
+  const catalog = new Set([...ownedSet, ...(bookState.catalogUnlocked || [])]);
+  for (const id of catalog) if (getCatalogCard(id)?.type === "gm") catalog.delete(id);
   const unmaxedCount = activeSlots.filter((s) => !cardLevelOf(bookState, s.cardId).maxed).length;
 
   for (const slot of activeSlots) {
@@ -917,14 +944,14 @@ export function evaluateActiveBuffs(
         badges.push({ id: `buff-${cardId}`, cardId, label: "支配者祝福 · 全书 +1 阶", detail: "全书出战卡主效果与副词条同步提升 1 阶", accent: "sun", icon: "stamp" });
         break;
       case "001":
-        badges.push({ id: `buff-${cardId}`, cardId, label: `密林 · 生物 ×${Number((1 + mult).toFixed(2))}`, detail: "一坪的密林：右侧【生物】卡牌效果翻倍", accent: "leaf", icon: "tree" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: `密林 · 生物 ×${Number((1 + Math.min(2, mult)).toFixed(2))}`, detail: "一坪的密林：右侧【生物】卡牌效果翻倍", accent: "leaf", icon: "tree" });
         break;
       case "002":
         badges.push({ id: `buff-${cardId}`, cardId, label: "海岸线 · 容量 +4 页", detail: "一坪的海岸线：Book! 容量额外 +4 页", accent: "sea", icon: "pond" });
         break;
       case "010":
         eventPositiveBias += 0.15;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "黄金旅游书 · 奇遇翻倍", detail: "旅途稀有奇遇与保留卡线索概率翻倍", accent: "sun", icon: "dictionary" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: "黄金旅游书 · 稀有故事权重 ×1.8", detail: PASSIVE_PRIMARY_EFFECTS["010"], accent: "sun", icon: "dictionary" });
         break;
       case "011": {
         const rewardPct = Math.round(lerpLevel(15, 50, lv, 5) * mult);
@@ -945,9 +972,12 @@ export function evaluateActiveBuffs(
         break;
       }
       case "016": {
-        if (unmaxedCount > 0) {
-          growthExpMult += unmaxedCount * 0.25 * mult;
-          badges.push({ id: `buff-${cardId}`, cardId, label: `妖精王 · 成长 +${Math.round(unmaxedCount * 25 * mult)}%`, detail: "按出战未满级卡数加速全书成长", accent: "leaf", icon: "bell" });
+        const adjacent = pipeline.slots[slot.index + 1];
+        const rightMaxed = adjacent?.active && cardLevelOf(bookState, adjacent.cardId).maxed;
+        const bonus = (unmaxedCount * 0.25 + (rightMaxed ? 0.2 : 0)) * mult;
+        if (bonus > 0) {
+          growthExpMult += bonus;
+          badges.push({ id: `buff-${cardId}`, cardId, label: `妖精王 · 成长 +${Math.round(bonus * 100)}%`, detail: PASSIVE_PRIMARY_EFFECTS["016"], accent: "leaf", icon: "bell" });
         }
         break;
       }
@@ -976,12 +1006,12 @@ export function evaluateActiveBuffs(
       case "026":
         widgetSpeedMult += 0.15 * mult;
         offlineSpeedMult += 0.5 * mult;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "小矮人 · 离线 +50%", detail: "七个工作小矮人：离线挂机提速 +50%，在线 +15%", accent: "leaf", icon: "bell" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: `小矮人 · 离线 +${Math.round(50 * mult)}%`, detail: `七个工作小矮人：离线挂机提速 +${Math.round(50 * mult)}%，在线 +${Math.round(15 * mult)}%`, accent: "leaf", icon: "bell" });
         break;
       case "027": {
         const { pct } = ticketDiscount(slot)!;
         shopDiscountPct += pct;
-        badges.push({ id: `buff-${cardId}`, cardId, label: `通行券 · 全店 ${100 - pct} 折`, detail: `万用通行回数券：全店常驻降价 ${pct}%`, accent: "leaf", icon: "ticket" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: `通行券 · 减价 ${pct}%`, detail: `万用通行回数券：全店常驻降价 ${pct}%`, accent: "leaf", icon: "ticket" });
         break;
       }
       case "028":
@@ -995,12 +1025,11 @@ export function evaluateActiveBuffs(
       case "047": {
         const speedBonus = Math.min(0.5, 0.35 * mult);
         widgetSpeedMult += speedBonus;
-        offlineSpeedMult += 0.5 * mult;
         badges.push({ id: `buff-${cardId}`, cardId, label: `睡眠少女 · 产速 +${Math.round(speedBonus * 100)}%`, detail: `定时与长蓄力加速 +${Math.round(speedBonus * 100)}%，离线储格翻倍`, accent: "violet", icon: "watch" });
         break;
       }
       case "048":
-        badges.push({ id: `buff-${cardId}`, cardId, label: `香气少女 · 右2张 +${Math.round(lerpLevel(30, 40, lv, 5) * mult)}%`, detail: "从左往右，使右侧 2 张卡牌数值效果大幅提升", accent: "pink", icon: "spring" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: `香气少女 · 右2张 +${Math.min(200, Math.round(lerpLevel(30, 40, lv, 5) * mult))}%`, detail: "从左往右，使右侧 2 张卡牌数值效果大幅提升", accent: "pink", icon: "spring" });
         break;
       case "049": {
         // Simplified 掌上人鱼: pure passive treasury gold boost (+20%..+28%, amplified by 001 up to +80%!)
@@ -1044,11 +1073,11 @@ export function evaluateActiveBuffs(
         break;
       }
       case "081": {
-        const dexBlocks = Math.floor(ownedSet.size / 20);
+        const dexBlocks = Math.floor(catalog.size / 20);
         const bonus = Math.min(dexBlocks * 0.06 * mult, BLUE_PLANET_TREASURY_BONUS_CAP - bluePlanetTreasuryBonus);
         bluePlanetTreasuryBonus += bonus;
         treasuryCoinMult += bonus;
-        badges.push({ id: `buff-${cardId}`, cardId, label: `蓝色行星 · 宝石 ×${Number((1 + mult).toFixed(2))}`, detail: `增强右侧【宝石】效果，图鉴产金 +${Math.round(bonus * 100)}%（合计上限 +48%）`, accent: "sky", icon: "pond" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: `蓝色行星 · 宝石 ×${Number((1 + Math.min(2, mult)).toFixed(2))}`, detail: `增强右侧【宝石】效果，图鉴产金 +${Math.round(bonus * 100)}%（合计上限 +48%）`, accent: "sky", icon: "pond" });
         break;
       }
       case "082":
@@ -1105,24 +1134,32 @@ export function evaluateActiveBuffs(
         eventProgressMult += 0.1;
         badges.push({ id: `buff-${cardId}`, cardId, label: "秘密斗篷 · 暗幕 / 必逃", detail: "对决开局展开 2 回合暗幕且 100% 撤离，旅途推进 +10%。节奏对决每段第 5 招前额外回 1 格念气，每段限一次", accent: "violet", icon: "bubble" });
         break;
-      case "099":
-        storageCapBonus += 2;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "熊猫管家 · 存量上限 +2", detail: "定时产出储存上限 +2，点「代领」一键收取并温养奇蛋", accent: "sun", icon: "bell" });
+      case "099": {
+        const extra = Math.round(2 * mult);
+        storageCapBonus += extra;
+        badges.push({ id: `buff-${cardId}`, cardId, label: `熊猫管家 · 存量上限 +${extra}`, detail: `定时产出储存上限 +${extra}，点「代领」一键收取并温养奇蛋`, accent: "sun", icon: "bell" });
         break;
-      case "101":
-        eventGaugeThresholdMult *= 0.8;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "详细地图 · 旅途门槛 -20%", detail: "岛屿旅途所需进度降低 20%", accent: "leaf", icon: "parcel" });
+      }
+      case "101": {
+        // Match the existing minimum gauge size in journeyGaugeMax.
+        const reduction = Math.min(50, Math.round(20 * mult));
+        eventGaugeThresholdMult = Math.max(0.5, eventGaugeThresholdMult * (1 - reduction / 100));
+        badges.push({ id: `buff-${cardId}`, cardId, label: `详细地图 · 旅途门槛 -${reduction}%`, detail: `岛屿旅途所需进度降低 ${reduction}%`, accent: "leaf", icon: "parcel" });
         break;
+      }
       case "102":
-        shopDiscountPct += 8;
+      case "110": {
+        const { pct } = ticketDiscount(slot)!;
+        shopDiscountPct += pct;
+        const invite = behaviorId === "110";
+        if (invite) hasRulerInvite = true;
+        const label = invite ? "支配者邀请" : "兑换券";
+        badges.push({ id: `buff-${cardId}`, cardId, label: `${label} · 减价 ${pct}%`, detail: `${label}：全店卡包减价 ${pct}%` + (invite ? "，利梅罗支配者问答大会享 1 次答错豁免换题" : ""), accent: "sun", icon: "ticket" });
         break;
-      case "110":
-        shopDiscountPct += 12;
-        hasRulerInvite = true;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "支配者邀请 · 88 折", detail: "全店额外 88 折，利梅罗支配者问答大会享 1 次答错豁免换题", accent: "sun", icon: "ticket" });
-        break;
+      }
       case "263":
         villagerCount += 1;
+        villagerCoinUnits += mult;
         break;
       case "266": {
         const { pct } = ticketDiscount(slot)!;
@@ -1134,16 +1171,18 @@ export function evaluateActiveBuffs(
         startWolfWeaken = Math.min(3, startWolfWeaken + Math.max(0, creatureCount - 1));
         break;
       case "7018":
-        kitonCount += 1;
+        kitonCount += mult;
         break;
       case "unnumbered-cursed-statue-of-lady-luck":
         hasCursedStatue = true;
         break;
-      case "unnumbered-non-beckoning-cat":
-        altMult *= Number((1 + 0.45 * mult).toFixed(2));
-        if (!hasBigRock) treasuryCoinMult *= 0.85;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "不招财猫 · 异画 ×1.45", detail: "金币 -15%，全幅异画率 ×1.45", accent: "pink", icon: "spring" });
+      case "unnumbered-non-beckoning-cat": {
+        const factor = Number((1 + 0.45 * mult).toFixed(2));
+        altMult *= factor;
+        if (!hasBigRock) treasuryPenalty *= 0.85;
+        badges.push({ id: `buff-${cardId}`, cardId, label: `不招财猫 · 异画 ×${factor}`, detail: `金币 -15%，全幅异画率 ×${factor}`, accent: "pink", icon: "spring" });
         break;
+      }
       case "unnumbered-holy-golden-flag":
         duelCoinMult += 0.25 * mult;
         eventProgressMult += 0.1;
@@ -1207,6 +1246,7 @@ export function evaluateActiveBuffs(
     }
   }
 
+  const cardDiscountPct = Math.min(50, shopDiscountPct);
   // Legacy activeTempBuffs support (098 silver half-price, 054 butterfly powder, 063 restaurant nutrient)
   const tempBuffs = Array.isArray(bookState.activeTempBuffs) ? bookState.activeTempBuffs : [];
   for (const tb of tempBuffs) {
@@ -1215,16 +1255,12 @@ export function evaluateActiveBuffs(
     badges.push({
       id: tb.id,
       cardId: tb.cardId,
-      label: tb.label,
+      label: (tb.chargesLeft ?? 0) > 1 ? `${tb.label} ×${tb.chargesLeft}` : tb.label,
       detail: tb.detail,
       accent: tb.accent,
       icon: getWidgetManifest(tb.cardId)?.icon || "pouch",
       expiresAt: tb.expiresAt ?? null,
     });
-    if (tb.kind === "half_price_pack") {
-      const pct = Math.max(1, Math.min(80, Number(tb.value) || 50));
-      shopDiscountPct = Math.max(shopDiscountPct, pct);
-    }
     if (tb.kind === "growth_boost") growthExpMult += Number(tb.value) || 0.4;
     if (tb.kind === "speed_boost") widgetSpeedMult += Number(tb.value) || 0.4;
   }
@@ -1237,7 +1273,9 @@ export function evaluateActiveBuffs(
     pipeline,
     auraLinks: pipeline.auraLinks,
     badges,
-    shopDiscountPct: Math.min(50, shopDiscountPct),
+    catalogCount: catalog.size,
+    cardDiscountPct,
+    shopDiscountPct: Math.max(cardDiscountPct, bestPackCoupon(tempBuffs, null, now).pct),
     altMult: Number(altMult.toFixed(3)),
     altBurstMult: Number(altBurstMult.toFixed(3)),
     altPrimaryBoost,
@@ -1252,7 +1290,7 @@ export function evaluateActiveBuffs(
     widgetSpeedMult: Number(widgetSpeedMult.toFixed(3)),
     offlineSpeedMult: Number(offlineSpeedMult.toFixed(3)),
     eggAutoSpeedMult: Number(eggAutoSpeedMult.toFixed(3)),
-    treasuryCoinMult: Number(treasuryCoinMult.toFixed(3)),
+    treasuryCoinMult: Number((treasuryCoinMult * treasuryPenalty).toFixed(3)),
     unownedWeightMult: Number(unownedWeightMult.toFixed(3)),
     extraDrawChance: Number(extraDrawChance.toFixed(3)),
     guaranteedExtraDraw,
@@ -1304,6 +1342,7 @@ export function evaluateActiveBuffs(
     seeIntent,
     growthExpMult: Number(growthExpMult.toFixed(3)),
     villagerCount,
+    villagerCoinUnits: Number(villagerCoinUnits.toFixed(3)),
     kitonCount,
   };
 }
@@ -1427,10 +1466,7 @@ function countPandaReadyTargets(
       if (!m) continue;
       const entry = bookState.widgets?.[cid];
       const subMods = slot.subMods ?? evaluateCardSubAffixMods(bookState.v5Affixes?.[cid] as never, altSet.has(cid));
-      const baseMax = cid === "009" || (cid === "078" && (bookState.deck?.length ?? 0) === 1)
-        ? (cid === "078" ? ECONOMY.sapphireSoloCharges : 6)
-        : 3;
-      const maxCharges = baseMax + subMods.capacityBonus + buffEval.storageCapBonus;
+      const maxCharges = treasuryCapacity(cid, buffEval, entry);
       const effectiveSpeed = buffEval.widgetSpeedMult * (slot.localSpeedMult ?? subMods.hasteMult);
       const interval = Math.max(30_000, Math.round(m.cooldownMs / Math.max(0.5, effectiveSpeed)));
       const anchor = Number(entry?.accrualAt) || now;
@@ -1715,10 +1751,7 @@ export function evaluateWidgetViews(
       if (realCharges < realMax) etaMs = realNextMs;
     } else if (cardId === "022" || cardId === "046" || cardId === "009" || cardId === "069" || cardId === "093" || cardId === "078") {
       // 022 explicitly has fixed 3-slot base cap (removed level cap expansion!)
-      const baseMax = cardId === "009" || (cardId === "078" && (bookState.deck?.length ?? 0) === 1)
-        ? (cardId === "078" ? ECONOMY.sapphireSoloCharges : 6)
-        : 3;
-      maxCharges = baseMax + subMods.capacityBonus + buffEval.storageCapBonus;
+      maxCharges = treasuryCapacity(cardId, buffEval, entry);
       const interval = Math.max(30_000, Math.round(manifestItem.cooldownMs / Math.max(0.5, effectiveSpeed)));
       const anchor = Number(entry.accrualAt) || now;
       const elapsed = Math.max(0, now - anchor);
@@ -1729,21 +1762,21 @@ export function evaluateWidgetViews(
       ready = charges > 0;
       status = ready ? "ready" : "running";
       let unitGold = 18;
-      if (cardId === "022") unitGold = lerpLevel(16, 24, viewEffectiveLevel, 5);
-      else if (cardId === "046") unitGold = lerpLevel(24, 36, viewEffectiveLevel, 5) * (ownedSetView.has("unnumbered-gold-dust-girl-guard") ? 1.2 : 1);
-      else if (cardId === "009") unitGold = lerpLevel(14, 22, viewEffectiveLevel, 5);
+      if (cardId === "022") unitGold = levelValue("022", viewEffectiveLevel);
+      else if (cardId === "046") unitGold = levelValue("046", viewEffectiveLevel) * (ownedSetView.has("unnumbered-gold-dust-girl-guard") ? 1.2 : 1);
+      else if (cardId === "009") unitGold = levelValue("009", viewEffectiveLevel);
       else if (cardId === "069") {
         const nextStacks = Math.min(8, Math.floor(Number(entry.custom?.hairStacks) || 0) + 1);
-        unitGold = lerpLevel(15, 23, viewEffectiveLevel, 5) * (1 + nextStacks * 0.1);
+        unitGold = levelValue("069", viewEffectiveLevel) * (1 + nextStacks * 0.1);
       } else if (cardId === "078") {
         const emptyBonus = 1 + Math.min(ECONOMY.sapphireMaxEmpty, Math.max(0, buffEval.pipeline.emptyPages)) * ECONOMY.sapphireEmpty;
-        unitGold = lerpLevel(22, 34, viewEffectiveLevel, 5) * emptyBonus;
+        unitGold = levelValue("078", viewEffectiveLevel) * emptyBonus;
       } else if (cardId === "093") {
-        const catalogCount = Math.max(0, ownedSetView.size);
+        const catalogCount = buffEval.catalogCount;
         const catalogValue =
           ECONOMY.catalogFirst * Math.min(catalogCount, ECONOMY.catalogBreak) +
           ECONOMY.catalogLater * Math.max(0, catalogCount - ECONOMY.catalogBreak);
-        unitGold = 12 + Math.floor(catalogValue) * lerpLevel(1, 1.32, viewEffectiveLevel, 5);
+        unitGold = 12 + Math.floor(catalogValue) * levelValue("093", viewEffectiveLevel);
       }
       if (charges > 0) {
         rawPreviewCoins = Math.round(charges * unitGold * viewEffMult * buffEval.treasuryCoinMult * previewProcMult);
@@ -1772,7 +1805,7 @@ export function evaluateWidgetViews(
       status = stage >= 2 ? "ready" : "running";
       if (stage >= 1) {
         const ladder = [0, 14, 30, 52, 80, 115, 160];
-        rawPreviewCoins = Math.round(ladder[stage] * lerpLevel(1, 1.36, viewEffectiveLevel, 5) * viewEffMult * buffEval.treasuryCoinMult * previewProcMult);
+        rawPreviewCoins = Math.round(ladder[stage] * levelValue("006", viewEffectiveLevel) * viewEffMult * buffEval.treasuryCoinMult * previewProcMult);
         previewCoins = rawPreviewCoins;
       }
       const wineNote = formatProducerCoinNote(previewCoins, vigorActive);
@@ -1795,7 +1828,7 @@ export function evaluateWidgetViews(
       ready = grown > ECONOMY.pondSeed;
       status = ready ? "ready" : "running";
       if (ready) {
-        const pricePerFish = lerpLevel(7, 11, viewEffectiveLevel, 5) * (ownedSetView.has("1217") ? 1.25 : 1);
+        const pricePerFish = levelValue("008", viewEffectiveLevel) * (ownedSetView.has("1217") ? 1.25 : 1);
         rawPreviewCoins = Math.round((grown - ECONOMY.pondSeed) * pricePerFish * viewEffMult * buffEval.treasuryCoinMult * previewProcMult);
         previewCoins = rawPreviewCoins;
       }
@@ -1951,7 +1984,7 @@ export function evaluateWidgetViews(
           : "随时可以剪";
     } else if (cardId === "056") {
       const lastBig = Math.max(18, Math.floor(Number(bookState.stats?.lastBigCoinGain) || 30));
-      const ratio = lerpLevel(0.5, 0.9, viewEffectiveLevel, 5);
+      const ratio = levelValue("056", viewEffectiveLevel) / 100;
       const baseReplay = Math.min(PHOTO_STUDIO_COIN_CAP, Math.round(lastBig * ratio * viewEffMult));
       rawPreviewCoins = baseReplay * previewProcMult;
       previewCoins = rawPreviewCoins;
@@ -2078,6 +2111,16 @@ function pushTempBuff(
   buff: NonNullable<WidgetEngineBookState["activeTempBuffs"]>[number],
 ): void {
   if (!Array.isArray(bookState.activeTempBuffs)) bookState.activeTempBuffs = [];
+  // Identical non-expiring vouchers stack. Timed effects still refresh their
+  // duration and must never extend an expired voucher's lifetime.
+  if (buff.chargesLeft && !buff.expiresAt) {
+    const previous = bookState.activeTempBuffs.find((b) =>
+      b.id === buff.id && b.kind === buff.kind && !b.expiresAt && b.value === buff.value);
+    if (previous) {
+      previous.chargesLeft = Math.max(0, Math.floor(Number(previous.chargesLeft ?? 1) || 0)) + buff.chargesLeft;
+      return;
+    }
+  }
   bookState.activeTempBuffs = bookState.activeTempBuffs.filter((b) => b.id !== buff.id);
   bookState.activeTempBuffs.push(buff);
 }
@@ -2092,7 +2135,67 @@ function pendingReturn(entry: { custom?: Record<string, unknown> }): number {
   return Math.max(0, Math.floor(Number(entry.custom?.pendingReturn) || 0));
 }
 
-function effectiveShortAccrualIntervalMs(
+export function treasuryCapacity(cardId: string, buffs: EvaluatedBuffModifiers, entry?: WidgetStateEntry): number {
+  const solo = cardId === "078" && buffs.pipeline.slots.filter(slot => slot.active).length === 1;
+  const base = solo ? ECONOMY.sapphireSoloCharges : cardId === "009" ? 6 : 3;
+  const online = base + (buffs.pipeline.byCardId.get(cardId)?.subMods.capacityBonus ?? 0) + buffs.storageCapBonus;
+  // Earned offline overflow remains claimable, but never refills while online.
+  return Math.max(online, Math.min(Number(entry?.charges) || 0, Number(entry?.custom?.offlineCharges) || 0));
+}
+
+/** One real background window. Online time before the boundary cannot fill
+ * the extra storage, and none of this activity credits the wallet directly. */
+export function applyOfflineProduction(
+  state: WidgetEngineBookState,
+  window: { offlineSince: number; offlineUntil: number },
+  ctx: WidgetEngineContext,
+): void {
+  const { offlineSince: start, offlineUntil: now } = window;
+  if (!(now > start && start > 0)) return;
+  const buffs = evaluateActiveBuffs(state, { ...ctx, now });
+  const doubleStorage = buffs.pipeline.slots.some(s => s.active && (s.mimicCardId ?? s.cardId) === "047");
+  // 026 replaces its online +15% with +50%. Other speed effects apply once.
+  const extraSpeed = Math.max(0, (buffs.offlineSpeedMult - 1) * (1 - 0.15 / 0.5));
+  const speed = buffs.widgetSpeedMult;
+  if (extraSpeed === 0 && !doubleStorage) return;
+  const altSet = toSet(ctx.altCardIds);
+  for (const slot of buffs.pipeline.slots) {
+    if (!slot.active) continue;
+    const id = slot.cardId;
+    const entry = state.widgets?.[id];
+    if (!entry) continue;
+    const anchor = Number(entry.accrualAt) || start;
+    const duration = Math.max(0, now - Math.max(start, anchor));
+    if (!duration) continue;
+    const extraTime = Math.round(duration * extraSpeed / speed);
+    if (id === "004" && state.altMeter?.lastAccrualAt && extraSpeed > 0) {
+      const meter = state.altMeter;
+      meter.lastAccrualAt = Math.max(1, meter.lastAccrualAt - Math.round(
+        Math.max(0, now - Math.max(start, meter.lastAccrualAt)) * extraSpeed / speed));
+    } else if (SANCTUARY_BASE_MS[id] && extraSpeed > 0) {
+      const paused = Math.max(0, Number(entry.custom?.pausedElapsedMs) || 0);
+      entry.custom = { ...entry.custom, pausedElapsedMs: paused + Math.round(duration * extraSpeed * slot.localSpeedMult) };
+    } else if (id === "006" || id === "008") {
+      if (extraTime) entry.accrualAt = Math.max(1, anchor - extraTime);
+    } else if (id !== "089" && PANDA_SIMPLE_TREASURY_IDS.includes(id)) {
+      const interval = effectiveShortAccrualIntervalMs(id, state, buffs, altSet);
+      const awayInterval = effectiveShortAccrualIntervalMs(id, state, { ...buffs, widgetSpeedMult: speed + extraSpeed }, altSet);
+      if (interval <= 0 || awayInterval <= 0) continue;
+      const normal = treasuryCapacity(id, buffs);
+      const alreadyStored = Math.max(0, Math.floor(Number(entry.charges) || 0));
+      const before = Math.max(0, start - anchor);
+      const bank = Math.max(alreadyStored, Math.min(normal, alreadyStored + Math.floor(before / interval)));
+      const limit = Math.max(bank, normal * (doubleStorage ? 2 : 1));
+      const offlineMs = duration + (bank >= normal ? 0 : (before % interval) * awayInterval / interval);
+      const charges = Math.min(limit, bank + Math.floor(offlineMs / awayInterval));
+      entry.charges = charges;
+      entry.accrualAt = charges >= normal ? now : now - Math.floor(offlineMs % awayInterval * interval / awayInterval);
+      if (charges > normal) entry.custom = { ...entry.custom, offlineCharges: charges };
+    }
+  }
+}
+
+export function effectiveShortAccrualIntervalMs(
   cid: string,
   bookState: WidgetEngineBookState,
   buffEval: EvaluatedBuffModifiers,
@@ -2164,16 +2267,7 @@ function dragonRefreshPriority(
   if (cid === "022" || cid === "046" || cid === "009" || cid === "069" || cid === "078" || cid === "093") {
     const interval = effectiveShortAccrualIntervalMs(cid, bookState, buffEval, altSet);
     if (interval <= 0) return 0;
-    const targetSlot = buffEval.pipeline.byCardId.get(cid);
-    const targetSubMods =
-      targetSlot?.subMods ?? evaluateCardSubAffixMods(bookState.v5Affixes?.[cid] as never, altSet.has(cid));
-    const baseMax =
-      cid === "009" || (cid === "078" && (bookState.deck?.length ?? 0) === 1)
-        ? cid === "078"
-          ? ECONOMY.sapphireSoloCharges
-          : 6
-        : 3;
-    const maxCharges = baseMax + targetSubMods.capacityBonus + buffEval.storageCapBonus;
+    const maxCharges = treasuryCapacity(cid, buffEval, w);
     const baseCharges = Math.max(0, Math.floor(Number(w?.charges) || 0));
     const elapsed = Math.max(0, now - (Number(w?.accrualAt) || now));
     const current = Math.min(maxCharges, baseCharges + Math.floor(elapsed / interval));
@@ -2689,7 +2783,7 @@ export function interactWithWidget(
         status: 409,
       });
     }
-    const burstPct = Math.round(lerpLevel(80, 200, effectiveLevel, 5) * effMult);
+    const burstPct = Math.round(levelValue("004", effectiveLevel) * effMult);
     const burstFactor = Number((1 + burstPct / 100).toFixed(2));
     bookState.altMeter = { value: 0, max: spring.max, lastAccrualAt: now };
     pushOverlay(bookState, {
@@ -3355,7 +3449,7 @@ export function interactWithWidget(
       throw Object.assign(new Error("请选择 Book! 中一张短周期秘宝卡进行立体拍摄。"), { code: "INVALID_CAMERA_TARGET", status: 400 });
     }
     entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
-    const coins = Math.round(lerpLevel(28, 44, effectiveLevel, 5) * effMult * buffEval.treasuryCoinMult * procMult);
+    const coins = Math.round(levelValue("097", effectiveLevel) * effMult * buffEval.treasuryCoinMult * procMult);
     result.coinsDelta = coins;
     result.soundCue = "stamp";
     result.statusText = `3D 相机快门定格「${getCatalogCard(targetId)?.name}」，当场复现 +${coins} 金币收益${doubleProc ? "（双倍触发！）" : ""}！`;
@@ -3440,7 +3534,7 @@ export function interactWithWidget(
     const stage = Math.min(stages, Math.floor(Math.max(0, now - (Number(entry.accrualAt) || now)) / interval) + (Number(entry.charges) || 0));
     if (stage < 1) throw Object.assign(new Error("美酒尚未发酵出第一阶。"), { code: "WINE_NOT_READY", status: 409 });
     const ladder = [0, 14, 30, 52, 80, 115, 160];
-    const coins = Math.round(ladder[stage] * lerpLevel(1, 1.36, effectiveLevel, 5) * effMult * buffEval.treasuryCoinMult * procMult);
+    const coins = Math.round(ladder[stage] * levelValue("006", effectiveLevel) * effMult * buffEval.treasuryCoinMult * procMult);
     entry.charges = 0;
     entry.accrualAt = now;
     result.coinsDelta = coins;
@@ -3490,7 +3584,7 @@ export function interactWithWidget(
     if (grown <= ECONOMY.pondSeed) {
       throw Object.assign(new Error("鱼苗尚未繁殖，至少再等待一轮后才能捕捞。"), { code: "POND_EARLY", status: 409 });
     }
-    const pricePerFish = lerpLevel(7, 11, effectiveLevel, 5) * (hasGalgaida ? 1.25 : 1);
+    const pricePerFish = levelValue("008", effectiveLevel) * (hasGalgaida ? 1.25 : 1);
     const coins = Math.round((grown - ECONOMY.pondSeed) * pricePerFish * effMult * buffEval.treasuryCoinMult * procMult);
     result.eventProgressDelta = 15 + subMods.wanderProgress;
     entry.custom = { ...(entry.custom || {}), fishCount: 0 };
@@ -3506,7 +3600,7 @@ export function interactWithWidget(
 
   if (cardId === "056") {
     const lastBig = Math.max(18, Math.floor(Number(bookState.stats?.lastBigCoinGain) || 30));
-    const ratio = lerpLevel(0.5, 0.9, effectiveLevel, 5);
+    const ratio = levelValue("056", effectiveLevel) / 100;
     const baseCoins = Math.min(PHOTO_STUDIO_COIN_CAP, Math.round(lastBig * ratio * effMult));
     const coins = baseCoins * procMult;
     entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
@@ -3537,10 +3631,7 @@ export function interactWithWidget(
   }
 
   // Standard charge-accruing treasury cards: 022, 046, 009, 069, 078, 093
-  const baseMax = cardId === "009" || (cardId === "078" && deck.length === 1)
-    ? (cardId === "078" ? ECONOMY.sapphireSoloCharges : 6)
-    : 3;
-  const maxCap = baseMax + subMods.capacityBonus + buffEval.storageCapBonus;
+  const maxCap = treasuryCapacity(cardId, buffEval, entry);
   const interval = Math.max(30_000, Math.round(manifestItem.cooldownMs / Math.max(0.5, effectiveSpeed)));
   const anchor = Number(entry.accrualAt) || now;
   const accrued = Math.min(maxCap, (Number(entry.charges) || 0) + Math.floor(Math.max(0, now - anchor) / interval));
@@ -3550,25 +3641,26 @@ export function interactWithWidget(
 
   let unitGold = 18;
   const hasGuardEgg = cardId === "046" && ownedSet.has("unnumbered-gold-dust-girl-guard");
-  if (cardId === "022") unitGold = lerpLevel(16, 24, effectiveLevel, 5);
-  else if (cardId === "046") unitGold = lerpLevel(24, 36, effectiveLevel, 5) * (Number(payload.sweepRatio) >= 0.7 ? 1.3 : 1) * (hasGuardEgg ? 1.2 : 1);
-  else if (cardId === "009") unitGold = lerpLevel(14, 22, effectiveLevel, 5);
+  if (cardId === "022") unitGold = levelValue("022", effectiveLevel);
+  else if (cardId === "046") unitGold = levelValue("046", effectiveLevel) * (Number(payload.sweepRatio) >= 0.7 ? 1.3 : 1) * (hasGuardEgg ? 1.2 : 1);
+  else if (cardId === "009") unitGold = levelValue("009", effectiveLevel);
   else if (cardId === "069") {
     const stacks = Math.min(8, Math.floor(Number(entry.custom?.hairStacks) || 0) + 1);
     entry.custom = { ...(entry.custom || {}), hairStacks: stacks };
-    unitGold = lerpLevel(15, 23, effectiveLevel, 5) * (1 + stacks * 0.1);
+    unitGold = levelValue("069", effectiveLevel) * (1 + stacks * 0.1);
   } else if (cardId === "078") {
     const emptyBonus = 1 + Math.min(ECONOMY.sapphireMaxEmpty, Math.max(0, buffEval.pipeline.emptyPages)) * ECONOMY.sapphireEmpty;
-    unitGold = lerpLevel(22, 34, effectiveLevel, 5) * emptyBonus;
+    unitGold = levelValue("078", effectiveLevel) * emptyBonus;
   } else if (cardId === "093") {
-    const catalogCount = Math.max(0, ownedSet.size);
+    const catalogCount = buffEval.catalogCount;
     const catalogValue =
       ECONOMY.catalogFirst * Math.min(catalogCount, ECONOMY.catalogBreak) +
       ECONOMY.catalogLater * Math.max(0, catalogCount - ECONOMY.catalogBreak);
-    unitGold = 12 + Math.floor(catalogValue) * lerpLevel(1, 1.32, effectiveLevel, 5);
+    unitGold = 12 + Math.floor(catalogValue) * levelValue("093", effectiveLevel);
   }
 
   const coins = Math.round(accrued * unitGold * effMult * buffEval.treasuryCoinMult * procMult);
+  if (entry.custom) delete entry.custom.offlineCharges;
   entry.charges = 0;
   entry.accrualAt = now;
   result.coinsDelta = coins;
@@ -3619,6 +3711,7 @@ export function onPackOpenedWidgetsHook(
     altMeterGain?: number;
     speedMult?: number;
     springSpeedMult?: number;
+    pipeline?: BookPipelineResult;
     now?: number;
     random?: () => number;
   },
@@ -3721,7 +3814,12 @@ export function onPackOpenedWidgetsHook(
       entry.custom = { ...(entry.custom || {}), beetlePoints: nextPts % ECONOMY.beetleSpend };
       if (procs > 0) {
         const creatures = deck.filter((c) => hasCardTag(c, "creature")).length;
-        const perProc = Math.min(ECONOMY.beetleMax, Math.max(ECONOMY.beetleMin, creatures * ECONOMY.beetlePerCreature));
+        const sourceSlot = opts.pipeline?.byCardId.get(cardId);
+        const sourceMult = Math.max(0.25, Number(sourceSlot?.effectiveMult) || 1);
+        const perProc = Math.min(
+          ECONOMY.beetleMax,
+          Math.max(ECONOMY.beetleMin, Math.round(creatures * ECONOMY.beetlePerCreature * sourceMult)),
+        );
         const g = perProc * procs;
         bonusCoins += g;
         notices.push(

@@ -552,6 +552,7 @@ export interface JourneyEventMods {
   hasSignatureBoard?: boolean;
   hasHealthyVillagers?: boolean;
   villagerCount?: number;
+  villagerCoinUnits?: number;
   hasBlankMap?: boolean;
   hasWanderingRuby?: boolean;
   activeDeck?: string[];
@@ -675,7 +676,10 @@ export function applyPostEventPassives(
     mods.hasHealthyVillagers || deck.includes("263") ? 1 : 0,
   );
   if (villagerCopies > 0) {
-    const villagerCoins = VILLAGER_JOURNEY_COINS * villagerCopies;
+    const scaledUnits = Number(mods.villagerCoinUnits);
+    const villagerCoins = scaledUnits > 0
+      ? Math.round(VILLAGER_JOURNEY_COINS * scaledUnits)
+      : VILLAGER_JOURNEY_COINS * villagerCopies;
     res.coinsDelta += villagerCoins;
     res.rewardText += ` · 村民感恩 +${villagerCoins} 金币`;
   }

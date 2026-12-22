@@ -1201,3 +1201,51 @@ test("buildBookSession and applyDeckSave honor permanent catalogAltUnlocked for 
   assert.equal(session.book.usedSlots, 3);
   assert.doesNotThrow(() => applyDeckSave(bookState, ["022", "046", "003", "023"], ctxFor(bookState, collection)));
 });
+
+function settleOne(bookState, collection, id, roll = 0.9, variant = "normal") {
+  return settleOpenedPack({
+    bookState, collection, catalogById, pack: { id: "relic", cost: 10, cardsPerPack: 1 },
+    draws: [{ id, variant }], isPaid: true, chargeCost: 10, now: NOW, random: () => roll,
+  }).draws[0];
+}
+
+test("054 uses the same amplified awakening chance as Book!, and powder waits for an eligible card", () => {
+  const collection = owns("022", "054", "074");
+  const before = v4State({ collection, deck: ["054"] });
+  const after = v4State({ collection, deck: ["022", "074", "054"] });
+  // 28% × 1.30 = 36.4%, versus 28% × 1.33 = 37.24%.
+  assert.equal(settleOne(before, collection, "046", 0.37).v5SubAffix, null);
+  assert.ok(settleOne(after, collection, "046", 0.37).v5SubAffix);
+  after.activeTempBuffs = [{ kind: "guaranteed_high_subaffix", chargesLeft: 1, cardId: "054" }];
+  settleOne(after, collection, "1002");
+  assert.equal(after.activeTempBuffs.length, 1);
+  assert.ok(["S", "SS"].includes(settleOne(after, collection, "022").v5SubAffix.rank));
+  assert.equal(after.activeTempBuffs.length, 0);
+  assert.equal(settleOne(after, collection, "022").v5SubAffix, null);
+});
+
+test("copy growth retains fractional XP per card across reloads and applies equipped Insight only once", () => {
+  const collection = owns("022", "046", "016");
+  const book = v4State({ collection, deck: ["016", "022"] });
+  assert.equal(settleOne(book, collection, "022").dupExpGain, 1);
+  assert.equal(settleOne(book, collection, "046").dupExpGain, 1);
+  const loaded = prepareBookState(JSON.parse(JSON.stringify(book)), { collection, catalogById, now: NOW }).bookState;
+  assert.equal(settleOne(loaded, collection, "022").dupExpGain, 2);
+  assert.equal(settleOne(loaded, collection, "046").dupExpGain, 2);
+  assert.equal(loaded.cardExp["022"], 3);
+  const single = v4State({ collection, deck: ["022"] });
+  single.v5Affixes["022"] = { unlocked: [{ id: "insight", rank: "SS" }], equipped: ["insight"] };
+  assert.equal(settleOne(single, collection, "022", 0.9, "alt").dupExpGain, 6);
+  assert.equal(settleOne(single, collection, "046").dupExpGain, 1);
+});
+
+test("切换阵容按原本的加速结算，保留卡按新速度衔接半个周期", () => {
+  const collection = owns("062", "022");
+  for (const deck of [["062"], ["022", "062"]]) {
+    const bookState = v4State({ collection, deck: ["062", "022"] });
+    bookState.widgets["022"] = { cardId: "022", charges: 0, accrualAt: NOW - 225_000 };
+    applyDeckSave(bookState, deck, { collection, catalogById, now: NOW });
+    assert.equal(bookState.widgets["022"].charges, 1);
+    assert.equal(bookState.widgets["022"].accrualAt, deck.includes("022") ? NOW - 150_000 : NOW);
+  }
+});

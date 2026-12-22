@@ -343,6 +343,8 @@ registerDict({
     ja: "014 縁切り鋏が残りのカードをすべて除外しています。先に1枚復元してください。",
     en: "014 Connection Severing Scissors excluded all remaining cards—restore at least one first.",
   },
+  "下方为计入当前幸运值的单张基础概率，不含保底和其他加成。": { ja: "現在の運を反映した1枚ごとの基本確率です。確定枠や他のボーナスは含みません。", en: "Base odds per card include current Luck, before guarantees or other bonuses." },
+  "幸运已满，本包至少有一张 A 级以上或全幅异画。": { ja: "運が最大です。このパックでランクA以上またはフルアートが1枚以上確定します。", en: "Max Luck guarantees at least one A-rank or higher card or a full-art card in this pack." },
   "稀有度出现概率": { ja: "レアリティ排出確率", en: "Rarity Drop Rates" },
   "SS 神话": { ja: "SS 神話", en: "SS Mythic" },
   "S 传说": { ja: "S 伝説", en: "S Legend" },

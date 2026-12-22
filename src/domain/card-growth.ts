@@ -8,6 +8,7 @@
  * at the old vs new level. Pure — no React, no state.
  * ========================================================================== */
 
+import { LEVEL_STATS, levelValue } from "./card-level-values.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import { computeCardLevelFromExp, getCatalogCard } from "./cards-catalog.ts";
 import { EGG_WIDGET_IDS, getPrimaryAffixView, getWidgetManifest } from "./widgets-engine.ts";
@@ -71,26 +72,6 @@ function lerp5(min: number, max: number, level: number): number {
 function trimNum(n: number, digits = 2): string {
   return String(Number(n.toFixed(digits)));
 }
-
-/**
- * Level-scaled numbers that live in widget code rather than in the effect text.
- * Values mirror the `lerpLevel(min, max, lv, 5)` calls in widgets-engine.ts.
- */
-const LEVEL_STATS: Readonly<Record<string, { label: string; min: number; max: number; unit: "coin" | "pct" | "mult" }>> =
-  Object.freeze({
-    "020": { label: "安眠金", min: 60, max: 180, unit: "coin" },
-    "004": { label: "异画加成", min: 80, max: 200, unit: "pct" },
-    "097": { label: "拍照产金", min: 28, max: 65, unit: "coin" },
-    "022": { label: "每份产金", min: 16, max: 42, unit: "coin" },
-    "046": { label: "每份产金", min: 24, max: 58, unit: "coin" },
-    "009": { label: "每颗金果", min: 14, max: 34, unit: "coin" },
-    "069": { label: "基础产金", min: 15, max: 32, unit: "coin" },
-    "078": { label: "基础产金", min: 22, max: 48, unit: "coin" },
-    "093": { label: "稿酬倍率", min: 1, max: 1.6, unit: "mult" },
-    "008": { label: "鱼价", min: 7, max: 14, unit: "coin" },
-    "056": { label: "复刻比例", min: 50, max: 90, unit: "pct" },
-    "006": { label: "酒价倍率", min: 1, max: 1.8, unit: "mult" },
-  });
 
 function formatStat(v: number, unit: "coin" | "pct" | "mult"): string {
   if (unit === "coin") return String(Math.round(v));
@@ -156,8 +137,8 @@ export function buildGrowthEntry(cardId: string, beforeExp: number, afterExp: nu
   if (known) {
     stat = {
       label: known.label,
-      from: formatStat(lerp5(known.min, known.max, b.level), known.unit),
-      to: formatStat(lerp5(known.min, known.max, a.level), known.unit),
+      from: formatStat(levelValue(id, b.level), known.unit),
+      to: formatStat(levelValue(id, a.level), known.unit),
       unit: known.unit === "coin" ? "coin" : "text",
     };
   } else if (lineBefore.value && lineAfter.value) {

@@ -1645,6 +1645,7 @@ function layoutFor(bookState, { ownedCardIds, altCardIds, catalogById, now } = {
     slot.overflow = !resolved.active;
     slot.pageCost = resolved.pageCost;
     slot.free = resolved.pageCost === 0;
+    slot.effectiveMult = resolved.effectiveMult;
     slot.mimicCardId = resolved.mimicCardId || null;
     if (!slot.free) slot.freeReason = null;
     // Permanent page discounts are already accounted for in the v6 layout.
@@ -2388,8 +2389,14 @@ export function applyHarvestToBookState(bookState, harvest) {
     state.shatteredLog = [...state.shatteredLog, { cardId, affixId, rank }].slice(-SHATTER_LOG_SIZE);
   }
   if (Array.isArray(harvest.nextDeck) && harvest.nextDeck.length === state.deck.length) state.deck = harvest.nextDeck.map(String);
+  const actualFreePacksGranted = {};
   for (const [pid, count] of Object.entries(harvest.freePacksGranted || {})) {
-    addPackVouchers(state.freePacks, pid, count);
+    const added = addPackVouchers(state.freePacks, pid, count);
+    if (added > 0) actualFreePacksGranted[pid] = added;
+  }
+  harvest.freePacksGranted = actualFreePacksGranted;
+  if (Array.isArray(harvest.notes) && !Object.keys(actualFreePacksGranted).length) {
+    harvest.notes = harvest.notes.filter(note => note !== "满树摇落：赠卡包券");
   }
   if (harvest.nextDiceStreak != null) state.diceStreak = clampInt(harvest.nextDiceStreak, 0, MAX_DICE_STREAK);
   if (Array.isArray(harvest.roamSeen)) state.roam = { seen: harvest.roamSeen };
@@ -2563,7 +2570,14 @@ export function applyPackOpenToBook({
   let instantCoins = 0;
   const freePacksGranted = {};
   const bonusDraws = [];
-  const grant = (pid, k = 1) => { freePacksGranted[pid] = (freePacksGranted[pid] || 0) + k; };
+  // Apply voucher grants at the point they are produced so the response and
+  // the inventory share the same capped delta. A full stack must not emit a
+  // misleading free-pack event or trigger.
+  const grant = (pid, k = 1) => {
+    const added = addPackVouchers(state.freePacks, pid, k);
+    if (added > 0) freePacksGranted[pid] = (freePacksGranted[pid] || 0) + added;
+    return added;
+  };
   const coins = (cardId, requested, label) => {
     const amount = payReturn(state, requested);
     instantCoins += amount;
@@ -2695,29 +2709,33 @@ export function applyPackOpenToBook({
         const fa = Math.min(100, aff.value.fullArt * chanceMult);
         const pct = Math.min(100, aff.value.pct * chanceMult);
         if (r < fa) {
-          grant("full_art");
-          instantEvents.push({ type: "free_pack", cardId: s.cardId, packId: "full_art", label: "连封 · 全幅包券" });
-          trig(s.cardId, "instant", { deltaText: "连封 · 全幅包券" });
+          if (grant("full_art") > 0) {
+            instantEvents.push({ type: "free_pack", cardId: s.cardId, packId: "full_art", label: "连封 · 全幅包券" });
+            trig(s.cardId, "instant", { deltaText: "连封 · 全幅包券" });
+          }
         } else if (r < pct) {
-          grant(packId);
-          instantEvents.push({ type: "free_pack", cardId: s.cardId, packId, label: `连封 · ${packName(packId)}券` });
-          trig(s.cardId, "instant", { deltaText: "连封 · 赠券" });
+          if (grant(packId) > 0) {
+            instantEvents.push({ type: "free_pack", cardId: s.cardId, packId, label: `连封 · ${packName(packId)}券` });
+            trig(s.cardId, "instant", { deltaText: "连封 · 赠券" });
+          }
         }
       } else if (aff.id === "foil" && aff.value.voucher && (!isV6State || isPaid)) {
         for (let k = 0; k < a.altCount; k += 1) {
           if (roll() * 100 < Math.min(100, aff.value.voucherPct * chanceMult)) {
-            grant(aff.value.voucher);
-            instantEvents.push({ type: "free_pack", cardId: s.cardId, packId: aff.value.voucher, label: `彩印 · ${packName(aff.value.voucher)}券` });
-            trig(s.cardId, "instant", { deltaText: `彩印 · ${packName(aff.value.voucher)}券` });
+            if (grant(aff.value.voucher) > 0) {
+              instantEvents.push({ type: "free_pack", cardId: s.cardId, packId: aff.value.voucher, label: `彩印 · ${packName(aff.value.voucher)}券` });
+              trig(s.cardId, "instant", { deltaText: `彩印 · ${packName(aff.value.voucher)}券` });
+            }
           }
         }
       }
     }
     const ex = s.exclusiveSpec || {};
     if (ex.encore && !isFreeVoucher && roll() * 100 < Math.min(100, ex.encore * chanceMult)) {
-      grant(packId);
-      instantEvents.push({ type: "free_pack", cardId: s.cardId, packId, label: `${nameOf(s.cardId)} · ${packName(packId)}券` });
-      trig(s.cardId, "instant", { deltaText: rawPackId === packId ? "赠同款券" : "赠全幅包券" });
+      if (grant(packId) > 0) {
+        instantEvents.push({ type: "free_pack", cardId: s.cardId, packId, label: `${nameOf(s.cardId)} · ${packName(packId)}券` });
+        trig(s.cardId, "instant", { deltaText: rawPackId === packId ? "赠同款券" : "赠全幅包券" });
+      }
     }
   }
 
@@ -2730,9 +2748,11 @@ export function applyPackOpenToBook({
       if (state.counters[id] >= ex.rareEvery) {
         const procs = Math.floor(state.counters[id] / ex.rareEvery);
         state.counters[id] %= ex.rareEvery;
-        grant("rare", procs);
-        instantEvents.push({ type: "free_pack", cardId: id, packId: "rare", label: `${nameOf(id)} · 稀有包券` });
-        trig(id, "instant", { deltaText: `稀有包券 +${procs}`, badge: "艺术家的馈赠" });
+        const granted = grant("rare", procs);
+        if (granted > 0) {
+          instantEvents.push({ type: "free_pack", cardId: id, packId: "rare", label: `${nameOf(id)} · 稀有包券` });
+          trig(id, "instant", { deltaText: `稀有包券 +${granted}`, badge: "艺术家的馈赠" });
+        }
       } else {
         trig(id, "instant", { deltaText: `灵感 +${effectiveWeight}`, progress: { value: state.counters[id], max: ex.rareEvery, text: `${state.counters[id]}/${ex.rareEvery}` } });
       }
@@ -2741,9 +2761,10 @@ export function applyPackOpenToBook({
       for (let k = 0; k < a.altCount; k += 1) {
         const full = roll() * 100 < (ex.fullArtPct || 0);
         const pid = full ? "full_art" : "rare";
-        grant(pid);
-        instantEvents.push({ type: "free_pack", cardId: id, packId: pid, label: `${nameOf(id)} · ${packName(pid)}券` });
-        trig(id, "instant", { deltaText: `${packName(pid)}券 +1` });
+        if (grant(pid) > 0) {
+          instantEvents.push({ type: "free_pack", cardId: id, packId: pid, label: `${nameOf(id)} · ${packName(pid)}券` });
+          trig(id, "instant", { deltaText: `${packName(pid)}券 +1` });
+        }
       }
     }
     if (ex.repairEvery && !isFreeVoucher) {
@@ -2762,7 +2783,9 @@ export function applyPackOpenToBook({
       if (state.counters[id] >= pearlSpec.every) {
         const procs = Math.floor(state.counters[id] / pearlSpec.every);
         state.counters[id] %= pearlSpec.every;
-        const payout = pearlSpec.coins * procs;
+        const effectiveMult = Math.max(0.25, Number(s.effectiveMult) || 1);
+        const payoutPerProc = Math.round(pearlSpec.coins * effectiveMult);
+        const payout = payoutPerProc * procs;
         const paid = coins(id, payout, `${nameOf(id)} · 珍珠金币`);
         trig(id, "instant", { deltaText: paid ? `珍珠 +${paid}` : "本轮返奖已领完" });
       } else {
@@ -2795,8 +2818,9 @@ export function applyPackOpenToBook({
     if (!inst) continue;
     if (inst.coins) coins(cid, inst.coins, `${nameOf(cid)} · 立得金币`);
     if (inst.voucher) {
-      grant(inst.voucher);
-      instantEvents.push({ type: "free_pack", cardId: cid, packId: inst.voucher, label: `${nameOf(cid)} · ${packName(inst.voucher)}券` });
+      if (grant(inst.voucher) > 0) {
+        instantEvents.push({ type: "free_pack", cardId: cid, packId: inst.voucher, label: `${nameOf(cid)} · ${packName(inst.voucher)}券` });
+      }
     }
     if (inst.spells && spells.length > 0) {
       for (let k = 0; k < inst.spells; k += 1) {
@@ -2808,9 +2832,6 @@ export function applyPackOpenToBook({
   }
 
   // --- 7. Bookkeeping ---
-  for (const [pid, k] of Object.entries(freePacksGranted)) {
-    addPackVouchers(state.freePacks, pid, k);
-  }
   state.stats.newCards += a.newCount;
   state.settledPacks += 1;
   if (state.tutorial.step === "open" && a.total > 0) state.tutorial = { step: "place" };

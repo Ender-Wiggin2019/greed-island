@@ -502,6 +502,8 @@ registerDict({
     ja: "Book! のページ容量が追加で +4 ページ増加",
     en: "Increases Book! capacity by +4 extra pages",
   },
+  "黄金旅游书 · 稀有故事权重 ×1.8": { ja: "黄金るるぶ · レア物語の重み ×1.8", en: "Guidebook · Rare story weight ×1.8" },
+  "旅途中更易遇到好事，稀有和传说故事的抽取权重 ×1.8": { ja: "旅先で幸運に出会いやすくなり、レアと伝説の物語の抽選の重みが1.8倍に", en: "Favors positive encounters and multiplies the draw weight of rare and legendary stories by 1.8." },
   "旅途中邂逅稀有奇遇与限定卡线索的概率翻倍": {
     ja: "旅路でレア奇遇や限定カードの手がかりに出会う確率が 2 倍",
     en: "Doubles odds of rare encounters and exclusive-card clues on Island Journeys",
