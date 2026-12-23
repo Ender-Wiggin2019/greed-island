@@ -24,6 +24,11 @@
 
 /* ---------- 3D Card Container & Rotator ---------- */
 
+/* Written to the rotator on every frame of a tilt. If they were inherited, each
+   write would recalculate the style of every element on the card. */
+@property --tilt-x { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@property --tilt-y { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
 .gi-card-root {
   --pointer-x: 50%;
   --pointer-y: 50%;
@@ -32,8 +37,6 @@
   --pointer-from-center: 0;
   --pointer-from-left: 0.5;
   --pointer-from-top: 0.5;
-  --rotate-x: 0deg;
-  --rotate-y: 0deg;
   --card-opacity: 0;
   --shadow-x: 0px;
   --shadow-y: 12px;
@@ -469,21 +472,24 @@
 }
 
 .gi-card-rotator {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
   position: relative;
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  transform: rotateX(var(--rotate-x)) rotateY(var(--rotate-y));
+  transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
   transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
   border-radius: var(--card-radius);
 }
 
+/* useSpringTilt already smooths the tilt; a transition would restart on every frame. */
 .gi-card-root.is-tiltable .gi-card-rotator {
-  transition: transform 0.06s linear;
+  transition: none;
 }
 
 .gi-card-root.is-flipped .gi-card-rotator {
-  transform: rotateX(var(--rotate-x)) rotateY(calc(180deg + var(--rotate-y)));
+  transform: rotateX(var(--tilt-x)) rotateY(calc(180deg + var(--tilt-y)));
   transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -499,6 +505,18 @@
 
 .gi-card-back-side {
   transform: rotateY(180deg);
+}
+
+/* Pocket-sized prints (CardFace `printed`) have one face and never move. The 3D
+   scene gave every card of a Book page its own GPU layer, five times its size. */
+.gi-card-root.is-print .gi-card-rotator {
+  transform-style: flat;
+  transform: none;
+  transition: none;
+}
+.gi-card-root.is-print .gi-card-face {
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
 }
 
 /* Dynamic physical cast shadow + vivid escalating rarity edge aura */

@@ -395,6 +395,11 @@ function drawFallback2D(ctx, w, h, { px, py, intensity, tierId, isFull }) {
   ctx.fillRect(0, 0, w, h);
 }
 
+/** Create the shared context and compile the shader before a card needs them. */
+export function warmCardFoil() {
+  getEngine();
+}
+
 export function renderCardFoilToCanvas(targetCanvas, {
   px = 0.5,
   py = 0.5,

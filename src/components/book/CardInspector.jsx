@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Sparkles, X } from "lucide-react";
 import { guideClass } from "../GuideSpotlight";
 import { BookDeckGlyph } from "../IslandGlyphs";
@@ -13,7 +13,10 @@ import { CardAttribute, CardKeywords } from "../CardKeywords";
 import { getSpecialCardEffect } from "../../game-rules.js";
 import { SPELLS } from "../../spell-engine.js";
 import { BOOK_MAX_CARDS } from "../../domain/book-limits.ts";
-import { typeName } from "../../game";
+import { displayURL, typeName } from "../../game";
+import { warmCardPreview } from "../../utils/card-previews";
+import { warmCardFoil } from "../../utils/foilShader";
+import { getRenderQuality } from "../../utils/render-quality";
 import { playClick } from "../../utils/sound";
 import { useI18n } from "../../i18n/react.jsx";
 import "../../i18n/dict-ui-book.js";
@@ -36,6 +39,7 @@ import "../../i18n/dict-ui-book.js";
  * ============================================================================ */
 
 const GAP = 12;
+const DETAIL_WARM_MS = 320; // the sheet has slid in
 
 export default function CardInspector({
   item,
@@ -85,6 +89,17 @@ export default function CardInspector({
     const top = Math.max(76, Math.min(vh - h - 12, anchor.top + anchor.height / 2 - h / 2));
     setPos({ left, top, side });
   }, [anchor, sheet, item?.id, slot, deckIndex]);
+
+  // 「详情」 is one tap away: have its picture decoded and its foil shader compiled.
+  const detailURL = item ? displayURL(item.card.id, item.hasAlt ? "alt" : "normal") : null;
+  useEffect(() => {
+    if (!detailURL) return undefined;
+    const id = setTimeout(() => {
+      if (!navigator.connection?.saveData) void warmCardPreview(detailURL).catch(() => {});
+      if (getRenderQuality() !== "low") warmCardFoil();
+    }, DETAIL_WARM_MS);
+    return () => clearTimeout(id);
+  }, [detailURL]);
 
   if (!item) return null;
   const { card } = item;

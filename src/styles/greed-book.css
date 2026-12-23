@@ -1264,36 +1264,38 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   perspective-origin: 0% 50%;
   touch-action: pan-y;
 }
+/* Only the leaf in the air is a 3D object. A page lying flat is painted straight
+   into the book: no depth, no back, no layer of its own. */
 .gb-leaf {
   position: absolute;
   inset: 0;
   transform-origin: 0% 50%;
-  transform-style: preserve-3d;
-  will-change: auto;
 }
 .gb-leaf.is-prev { transform: rotateY(-180deg); visibility: hidden; }
 .gb-leaf.is-next { visibility: hidden; }
 .gb-leaf.is-live { visibility: visible; }
-.gb-leaf.is-turning { will-change: transform; } /* never opacity: it flattens preserve-3d */
+.gb-leaf.is-turning { transform-style: preserve-3d; will-change: transform; } /* never opacity: it flattens preserve-3d */
 
 .gb-leaf-face {
   position: absolute;
   inset: 0;
   isolation: isolate; /* any blend inside must not flatten the 3D leaf */
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
   border-radius: 4px 14px 14px 4px;
   overflow: hidden;
   background: var(--paper);
 }
-/* An explicit 3D transform on each face makes Chrome resolve its backface even
-   when the face hosts nested 3D (card rotators). */
-.gb-leaf-face.is-front { transform: rotateY(0deg) translateZ(0.1px); }
 .gb-leaf-face.is-back {
-  transform: rotateY(180deg) translateZ(0.1px);
+  display: none;
   border-radius: 14px 4px 4px 14px;
   background: var(--paper-2);
 }
+.gb-leaf.is-turning > .gb-leaf-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+/* An explicit 3D transform on each face makes Chrome resolve its backface. */
+.gb-leaf.is-turning > .is-front { transform: rotateY(0deg) translateZ(0.1px); }
+.gb-leaf.is-turning > .is-back { display: block; transform: rotateY(180deg) translateZ(0.1px); }
 .gb-leaf.is-turning .gb-leaf-face { box-shadow: inset 0 0 0 var(--line) var(--ink-900); }
 
 /* Curl shading: darker towards the spine as the leaf lifts; flat bands, no blur */
@@ -1302,7 +1304,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   inset: 0;
   z-index: 30;
   pointer-events: none;
-  opacity: calc(var(--curl, 0) * 1);
+  opacity: 0;
   background: linear-gradient(90deg, rgba(22, 19, 46, 0.34) 0%, rgba(22, 19, 46, 0.12) 22%, rgba(255, 255, 255, 0) 48%, rgba(255, 255, 255, 0.3) 78%, rgba(22, 19, 46, 0.1) 100%);
 }
 .gb-leaf-face.is-back .gb-leaf-curl { transform: scaleX(-1); }
@@ -1474,6 +1476,8 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   overflow: hidden;
 }
 .gb-sleeve.is-in-deck .gb-sleeve-art { filter: brightness(0.72) saturate(0.8); }
+/* The pocket clips the card's cast shadow anyway; drawn, it is a 90px blur. */
+:is(.gb-sleeve-art, .gb-sleeve-card) .gi-card-root.is-print .gi-card-front { box-shadow: none; }
 .gb-sleeve .gi-auto-sheen { display: none; }
 
 .gb-ribbon {
@@ -1903,6 +1907,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   transform-origin: 4% 50%;
   transform-style: preserve-3d;
 }
+.phase-open > .gb-cover { display: none; }
 .gb-cover-front,
 .gb-cover-back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .gb-cover-front svg { display: block; width: 100%; height: 100%; }
