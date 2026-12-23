@@ -31,6 +31,8 @@ export interface MockToyState {
   tribeeMemberIds: Set<number>;
   videoActions: Map<string, { liked: boolean; coinCount: number; favorited: boolean }>;
   cloudStorage: Record<string, string>;
+  /** Cold start: the host page answers nothing until this long after creation. */
+  bridgeDelayMs: number;
   sharedStorage: Record<string, Record<string, string>>;
   boards: Map<number, ToyRankItem[]>;
   injectRateLimit: boolean;
@@ -70,7 +72,8 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
     nickname: initial.nickname ?? "奇犽·模拟猎人",
     level: initial.level ?? 5,
     toyOpenId: initial.toyOpenId ?? "mock_open_id_001",
-    safeArea: initial.safeArea ?? { top: 48, right: 0, bottom: 24, left: 0 },
+    // Status bar plus the capsule row, as the App reports it when immersive.
+    safeArea: initial.safeArea ?? { top: 92, right: 0, bottom: 0, left: 0 },
     orientation: initial.orientation ?? "portrait",
     immersive: initial.immersive ?? true,
     isFollowing: initial.isFollowing ?? false,
@@ -80,6 +83,7 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
     tribeeMemberIds: new Set(initial.tribeeMemberIds ?? []),
     videoActions: new Map(initial.videoActions ?? []),
     cloudStorage: { ...(initial.cloudStorage ?? {}) },
+    bridgeDelayMs: initial.bridgeDelayMs ?? 0,
     sharedStorage: { ...(initial.sharedStorage ?? {}) },
     boards: new Map(initial.boards ?? []),
     injectRateLimit: initial.injectRateLimit ?? false,
@@ -90,6 +94,9 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
     lastChargePanelPrice: null,
   };
 
+  let bridgeUp = state.bridgeDelayMs <= 0;
+  const bridgeReady: Promise<void> = bridgeUp ? Promise.resolve()
+    : new Promise((resolve) => { setTimeout(() => { bridgeUp = true; resolve(); }, state.bridgeDelayMs); });
   const containerListeners = new Set<(s: ToyContainerState) => void>();
   const chargeListeners = new Set<(r: ToyChargeUnlockResp) => void>();
   const closeListeners = new Set<() => void>();
@@ -134,6 +141,7 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
 
   const sdk: ToySdk = {
     async isSupport(ability: string) {
+      if (!bridgeUp) await bridgeReady;
       if (state.env === "web" && APP_ONLY_ABILITIES.has(ability)) return false;
       if (ability === "getIdentityToken" || ability === "llmChat") return false;
       return true;
@@ -287,6 +295,7 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
     },
 
     async setCloudStorage(items) {
+      if (!bridgeUp) await bridgeReady;
       checkLogin();
       checkRateLimit();
       const next = { ...state.cloudStorage };
@@ -307,6 +316,7 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
     },
 
     async getCloudStorage(keys) {
+      if (!bridgeUp) await bridgeReady;
       checkLogin();
       checkRateLimit();
       if (!keys || keys.length === 0) return { ...state.cloudStorage };
@@ -435,6 +445,9 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
 
     onContainerChange(listener) {
       if (state.env !== "app") throw makeToyError("unsupported", "App only");
+      // Same trap as the real SDK: a subscription made before the host page
+      // answers is dropped without an error and never retried.
+      if (!bridgeUp) return () => {};
       containerListeners.add(listener);
       listener(currentContainer(["deviceType", "viewport", "safeArea", "orientation", "immersive"]));
       return () => containerListeners.delete(listener);
@@ -442,6 +455,7 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
 
     async getContainerState() {
       if (state.env !== "app") throw makeToyError("unsupported", "App only");
+      if (!bridgeUp) await bridgeReady;
       return currentContainer([]);
     },
 
@@ -484,6 +498,10 @@ export function createMockToySdk(initial: Partial<MockToyState> = {}) {
     },
     setTripleLike(bvid: string, enabled: boolean) {
       state.videoActions.set(bvid, { liked: enabled, coinCount: enabled ? 2 : 0, favorited: enabled });
+      notifyState();
+    },
+    setFollowing(following: boolean) {
+      state.isFollowing = following;
       notifyState();
     },
     /** Simulates returning from Bilibili charge checkout with a new tier */

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCloudProgress, compareProgress } from "./cloud-progress.js";
+import { createCloudProgress, compareProgress, sharedCloudProgress, startCloudUploads } from "./cloud-progress.js";
 import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore } from "./index.js";
 import { createFakeLocalStorage } from "../../shared/storage/fake-idb.helper.mjs";
@@ -239,4 +239,131 @@ test("Non-Toy import still accepts a null second argument and retains the rollba
   assert.equal(after.summary.uniqueCards, before.summary.uniqueCards);
   assert.equal(after.summary.coins, before.summary.coins);
   assert.equal((await store.getRollback()).revision, before.revision);
+});
+
+const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+
+function uploads(t, { delay = 0 } = {}) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { state, make } = scenario();
+  const on = {};
+  const status = { state: "idle" };
+  const sync = { getStatus: () => status, autoPushDelay: () => state.delay };
+  state.delay = delay;
+  const progress = make();
+  const listen = (name) => (listener) => { on[name] = listener; return () => { delete on[name]; }; };
+  const stop = startCloudUploads(progress, sync, { onHide: listen("hide"), onShow: listen("show"), onMutation: listen("change") });
+  const play = (route) => { state.local = save(state.local.revision + 1, state.local.summary.coins - 5); on.change({ route }); };
+  const pass = async (ms) => { t.mock.timers.tick(ms); await settle(); };
+  return { state, on, status, stop, play, pass, progress };
+}
+
+test("A change made during the throttle is saved when it ends instead of being dropped", async (t) => {
+  const { state, play, pass, stop, on } = uploads(t);
+  await settle();
+  assert.equal(state.writes, 1); // the start itself
+  state.delay = 15_000;
+  play("packs/open");
+  play("binder/update");
+  await pass(14_000);
+  assert.equal(state.writes, 1);
+  state.delay = 0;
+  await pass(1_100);
+  assert.equal(state.writes, 2);
+  assert.equal(state.remote.revision, 4);
+  on.change({ route: "local/resume" });
+  on.change({ route: "intro/register" });
+  await pass(60_000);
+  assert.equal(state.writes, 2); // nothing was played
+  stop();
+  assert.deepEqual(Object.keys(on), []);
+});
+
+test("Leaving the page saves a waiting change at once, and only when there is one", async (t) => {
+  const { state, on, play, pass } = uploads(t, { delay: 15_000 });
+  await settle();
+  const pulls = state.pulls;
+  on.hide();
+  await settle();
+  assert.equal(state.pulls, pulls);
+  play("packs/open");
+  on.hide();
+  await settle();
+  assert.equal(state.writes, 2);
+  await pass(20_000);
+  assert.equal(state.writes, 2);
+});
+
+test("A failed start and a failed write are both retried, and a conflict holds everything back", async (t) => {
+  const { state, on, status, play, pass, progress } = uploads(t);
+  state.failed = true;
+  await settle();
+  assert.equal(state.writes, 0);
+  play("packs/open"); // before the first comparison: kept, not sent blindly
+  await pass(400);
+  assert.equal(state.writes, 0);
+  state.failed = false;
+  await pass(4_000);
+  assert.equal(state.writes, 1);
+  assert.equal(state.remote.revision, 3);
+
+  state.writeFailure = true;
+  status.state = "error";
+  play("packs/open");
+  await pass(400);
+  assert.equal(state.writes, 1);
+  state.writeFailure = false;
+  await pass(29_000);
+  assert.equal(state.writes, 1);
+  await pass(1_500);
+  assert.equal(state.writes, 2);
+  status.state = "synced";
+
+  state.remote = save(9, 1, "GI2-other-device");
+  play("packs/open");
+  await pass(400);
+  assert.equal(state.conflict.comparison.verdict, "diverged");
+  play("packs/open");
+  on.hide();
+  await pass(600_000);
+  assert.equal(state.writes, 2);
+  assert.equal(progress.needsStart(), false); // the player decides, no new probe
+});
+
+test("The start screen and the game share one lifecycle per cloud", async () => {
+  const sync = { getStatus: () => ({}) };
+  const deps = { storage: createFakeLocalStorage(), capture: async () => null, restore: async () => null };
+  assert.equal(sharedCloudProgress(sync, deps), sharedCloudProgress(sync, deps));
+  assert.notEqual(sharedCloudProgress({ ...sync }, deps), sharedCloudProgress(sync, deps));
+});
+
+test("The player's own cloud save brings back the whole licence after the App lost its storage", async () => {
+  const post = { method: "POST" };
+  const make = (nickname) => createLocalGameApi({ store: createMemorySnapshotStore(), legacyStore: createMemorySnapshotStore(),
+    getPlatformNickname: () => nickname, random: () => 0 });
+  const first = make("蓝海猎人");
+  await first("local/resume", post);
+  await first("intro/register", { ...post, body: { name: "蓝海猎人", portrait: "bisky" } });
+  await first("starter/open", post);
+  const saved = await first.snapshotForTelemetry();
+  assert.equal(saved.identity.profileId, saved.profileId);
+
+  const emptied = make(null);
+  await emptied("local/resume", post);
+  const guest = await emptied.snapshotForTelemetry();
+  await emptied.importMemoryCard(saved.memoryCode, { expectedLocal: guest, identity: saved.identity });
+  const back = await emptied.snapshotForTelemetry();
+  assert.deepEqual(back.identity, saved.identity);
+  assert.equal(back.summary.coins, saved.summary.coins);
+  assert.deepEqual((await emptied("auth/me")).bookState.islandPass, { name: "蓝海猎人", portrait: "bisky" });
+  await emptied("local/resume", post);
+  assert.equal((await emptied.snapshotForTelemetry()).profileId, saved.profileId);
+
+  // A pasted code is anyone's: progress yes, licence and unapproved name no.
+  const pasted = make(null);
+  await pasted("local/resume", post);
+  await pasted.importMemoryCard(saved.memoryCode);
+  const other = await pasted.snapshotForTelemetry();
+  assert.notEqual(other.profileId, saved.profileId);
+  assert.notEqual((await pasted("auth/me")).bookState.islandPass.name, "蓝海猎人");
 });

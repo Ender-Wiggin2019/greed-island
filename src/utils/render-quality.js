@@ -161,6 +161,11 @@ export function createRenderQuality({
       write();
       changed();
     },
+    /** The saved choice was just restored from the cloud. */
+    reload() {
+      ({ preference, lowered } = read());
+      changed();
+    },
     /** One measured animation. `at` is the tier it was actually drawn with. */
     reportFrames(gaps, source = "frames", at = get()) {
       const result = judgeFrames(gaps);

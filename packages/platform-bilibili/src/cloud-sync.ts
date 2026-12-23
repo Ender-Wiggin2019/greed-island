@@ -29,6 +29,10 @@ const PRIMARY_PREFIX = "gi2";
 const CLOUD_OWNER_KEY = "gi_owner";
 const LOCAL_OWNER_STORAGE_KEY = "gi:toy:last-cloud-owner:v1";
 const LOCAL_WRITE_KEY = "gi:toy:last-primary-write:v1";
+const PREFERENCES_KEY = "gi_prefs";
+const MAX_VALUE_BYTES = 1024;
+/** Leaving the page fires both visibilitychange and onPageClose. */
+const BACKGROUND_COOLDOWN_MS = 3_000;
 const BACKOFF_STEPS_MS = [30_000, 60_000, 120_000, 300_000] as const;
 
 interface CloudMetaRecord {
@@ -47,11 +51,14 @@ interface CloudMetaRecord {
   op?: number; // totalOpenings
   name?: string | null;
   parents?: string[];
+  pid?: string; // full profile id: licence number and per-player notes hang on it
+  born?: number; // profile creation time
 }
 
 export interface BilibiliCloudSyncOptions {
   readonly sdk: ToySdk | null;
-  readonly enabled?: boolean;
+  /** A function lets a late host answer switch the driver on in place. */
+  readonly enabled?: boolean | (() => boolean);
   readonly deviceId?: string;
   readonly requestTimeoutMs?: number;
   readonly minPushIntervalMs?: number;
@@ -71,6 +78,12 @@ function defaultFastHexHash(input: string): string {
     h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b);
   }
   return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+}
+
+/** The id becomes a storage key again, so accept only what this game generates. */
+function validIdentity(value: SaveSnapshotEnvelope["identity"]): value is NonNullable<SaveSnapshotEnvelope["identity"]> {
+  return Boolean(value && /^(?:local|mem)-[a-z0-9-]{4,60}$/.test(value.profileId) &&
+    Number.isSafeInteger(value.createdAt) && value.createdAt > 0);
 }
 
 function metaKey(prefix: string): string {
@@ -116,6 +129,7 @@ export function packEnvelopeToCloudItems(
     name: envelope.summary?.passName ? String(envelope.summary.passName).slice(0, 24) : null,
     ...(prefix === PRIMARY_PREFIX && envelope.cloudParents?.length
       ? { parents: envelope.cloudParents.filter((v) => /^[0-9a-f]{64}$/.test(v)).slice(0, 4) } : {}),
+    ...(validIdentity(envelope.identity) ? { pid: envelope.identity.profileId, born: envelope.identity.createdAt } : {}),
   };
   const metaJson = JSON.stringify(meta);
   if (metaJson.length > 1024) {
@@ -169,6 +183,7 @@ export function unpackEnvelopeFromCloudItems(
     // Allow fallback check only when caller supplies verifyHash; if default hash differs from SHA-256 we accept explicit verifier
     return { status: "corrupt", error: "Cloud payload checksum mismatch" };
   }
+  const identity = { profileId: String(meta.pid ?? ""), createdAt: Number(meta.born) };
   return {
     status: "ok",
     chunkCount: meta.n,
@@ -180,6 +195,7 @@ export function unpackEnvelopeFromCloudItems(
       memoryCode,
       sha256: meta.sha8,
       deviceId: meta.dev,
+      ...(validIdentity(identity) ? { identity } : {}),
       cloudParents: Array.isArray(meta.parents)
         ? meta.parents.filter((v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v)).slice(0, 4) : [],
       summary: {
@@ -200,7 +216,7 @@ export function unpackEnvelopeFromCloudItems(
 
 export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions): SaveSyncDriver {
   const sdk = options.sdk;
-  const enabled = Boolean(options.enabled !== false && sdk);
+  const isEnabled = () => Boolean(sdk && (typeof options.enabled === "function" ? options.enabled() : options.enabled !== false));
   const now = options.now ?? (() => Date.now());
   const hashFn = options.hashString ?? defaultFastHexHash;
   const deviceId = options.deviceId || `dev_${Math.random().toString(36).slice(2, 10)}`;
@@ -244,7 +260,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
   }
 
   let status: SyncStatus = {
-    state: enabled ? "idle" : "disabled",
+    state: isEnabled() ? "idle" : "disabled",
     lastSyncedAt: null,
     lastSyncedRevision: -1,
     retryAfterMs: null,
@@ -301,11 +317,18 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
     return pendingRead;
   }
 
+  function autoPushDelay(reason: Exclude<SyncPushReason, "manual">): number {
+    // The last chance to write before the App is killed does not wait out the
+    // regular throttle. A rate limit reported by the host still counts.
+    const cooldown = reason === "background" ? BACKGROUND_COOLDOWN_MS
+      : reason === "periodic" ? minPushIntervalMs : milestonePushIntervalMs;
+    const from = lastPushAt === 0 ? 0 : lastPushAt + cooldown;
+    return Math.max(0, Math.max(backoffUntil, from) - now());
+  }
+
   function canAutoPush(reason: Exclude<SyncPushReason, "manual">): boolean {
-    if (!enabled || status.conflict || writing.has(PRIMARY_PREFIX) || status.state === "pulling") return false;
-    const t = now();
-    const cooldown = reason === "periodic" ? minPushIntervalMs : milestonePushIntervalMs;
-    return t >= backoffUntil && (lastPushAt === 0 || t - lastPushAt >= cooldown);
+    if (!isEnabled() || status.conflict || writing.has(PRIMARY_PREFIX) || status.state === "pulling") return false;
+    return autoPushDelay(reason) === 0;
   }
 
   function recordRateLimit(): number {
@@ -328,7 +351,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
   }
 
   async function pullPrefix(prefix: string, useCache = false): Promise<SaveSyncPullResult> {
-    if (!enabled || !sdk) return { status: "empty" };
+    if (!isEnabled() || !sdk) return { status: "empty" };
     if (now() < backoffUntil) {
       return { status: "rate_limited", retryAfterMs: backoffUntil - now() };
     }
@@ -382,7 +405,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
     envelope: SaveSnapshotEnvelope,
     reason: SyncPushReason,
   ): Promise<SaveSyncPushResult> {
-    if (!enabled || !sdk || writing.has(prefix)) return { status: "skipped" };
+    if (!isEnabled() || !sdk || writing.has(prefix)) return { status: "skipped" };
     const t = now();
     if (t < backoffUntil) {
       return { status: "rate_limited", retryAfterMs: backoffUntil - t };
@@ -467,10 +490,12 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
   }
 
   return {
-    kind: enabled ? "bilibili-cloud" : "none",
+    get kind() {
+      return isEnabled() ? "bilibili-cloud" as const : "none" as const;
+    },
     mode: "bidirectional",
     async pull() {
-      if (!enabled) return { status: "empty" };
+      if (!isEnabled()) return { status: "empty" };
       emit({ state: "pulling", message: null });
       const res = await pullPrefix(PRIMARY_PREFIX, false);
       if (res.status === "ok" || res.status === "empty") {
@@ -484,6 +509,25 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
       return res;
     },
     canAutoPush,
+    autoPushDelay,
+    async readPreferences() {
+      if (!isEnabled()) return null;
+      const dump = pendingRead ? await pendingRead : cachedCloudDump ?? await readCloudItems();
+      return typeof dump[PREFERENCES_KEY] === "string" ? dump[PREFERENCES_KEY] : null;
+    },
+    async writePreferences(value) {
+      if (!isEnabled() || !sdk || writing.has(PREFERENCES_KEY) || now() < backoffUntil) return false;
+      if (new TextEncoder().encode(value).length > MAX_VALUE_BYTES) return false;
+      try {
+        await cloudRequest(sdk.setCloudStorage({ [PREFERENCES_KEY]: value }), PREFERENCES_KEY);
+        if (cachedCloudDump) cachedCloudDump[PREFERENCES_KEY] = value;
+        return true;
+      } catch (error) {
+        // Settings are a convenience: never turn the save status red for them.
+        if (isToyRateLimitError(error)) recordRateLimit();
+        return false;
+      }
+    },
     markCompared(revision) {
       emit({ state: "synced", lastSyncedAt: now(), lastSyncedRevision: revision, message: null });
     },
@@ -491,7 +535,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
       return pushPrefix(PRIMARY_PREFIX, envelope, reason);
     },
     async listCloudSlots(): Promise<CloudSlotSummary[]> {
-      if (!enabled || !sdk || now() < backoffUntil) throw new Error("云端槽位暂不可用。");
+      if (!isEnabled() || !sdk || now() < backoffUntil) throw new Error("云端槽位暂不可用。");
       const dump = pendingRead ? await pendingRead : cachedCloudDump ?? await readCloudItems();
       checkedSlots = null;
       const out: CloudSlotSummary[] = [];
@@ -533,6 +577,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
       return pullPrefix(slotPrefix(slot), false);
     },
     getStatus() {
+      if (status.state === "disabled" && isEnabled()) status = { ...status, state: "idle" };
       return status;
     },
     subscribeStatus(listener) {

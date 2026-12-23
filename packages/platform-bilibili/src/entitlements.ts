@@ -81,7 +81,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
   const chargeResults = new Map<number, ToyChargeUnlockResp>();
   let lastChargeBaselinePrice: number | null = null;
   let pendingCheckoutPrice: number | null = null;
-  let pendingVideo: OfferDefinition | null = null;
+  let pendingVisit: OfferDefinition | null = null; // sent to a Bilibili page to unlock this
   let lastRefreshAt = -Infinity;
   let videoActionAuthError: "unauthenticated" | "unavailable" | null = null;
 
@@ -308,6 +308,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
       emit();
       return;
     }
+    watchCharge();
     const leaves = targetOffers.flatMap((o) => collectConditions(o.condition));
     let needAuthor = false;
     const bvids = new Set<string>();
@@ -414,10 +415,13 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
     await Promise.all(tasks);
   }
 
-  // Subscribe once to SDK's built-in onChargeUnlockChange (fires on visibility resume after checkout)
+  // Subscribe once to SDK's built-in onChargeUnlockChange (fires on visibility resume after checkout).
+  // Deferred to the first check: a slow App may enable charging after startup.
   let offChargeChange: (() => void) | null = null;
   const chargeOffers = activeOffers.filter((o) => collectConditions(o.condition).some((c) => c.kind === "bili_charge"));
-  if (chargeOffers.length && sdk && typeof sdk.onChargeUnlockChange === "function" && options.isSupported("getChargeUnlock")) {
+  function watchCharge(): void {
+    if (offChargeChange || !chargeOffers.length || !sdk || typeof sdk.onChargeUnlockChange !== "function" ||
+        !options.isSupported("getChargeUnlock")) return;
     offChargeChange = sdk.onChargeUnlockChange((result) => {
       const targetPrice = pendingCheckoutPrice ?? lastChargeBaselinePrice;
       if (targetPrice != null && result?.status) {
@@ -434,10 +438,10 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
   if (typeof document !== "undefined" && sdk) {
     onVisResume = () => {
       if (document.visibilityState !== "visible") return;
-      if (pendingVideo) {
-        const offer = pendingVideo;
-        pendingVideo = null;
-        // A pre-click query cannot verify an interaction that happened on the video page.
+      if (pendingVisit) {
+        const offer = pendingVisit;
+        pendingVisit = null;
+        // A pre-click query cannot verify what happened on the video or author page.
         const earlierChecks = collectConditions(offer.condition)
           .map((leaf) => inFlight.get(signalKey(leaf))).filter(Boolean);
         if (earlierChecks.length) {
@@ -459,6 +463,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
     window.addEventListener("focus", onVisResume);
   }
 
+  watchCharge();
   rebuild();
 
   return {
@@ -505,6 +510,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
           }
           return Promise.resolve({ launched: false, error: "当前环境（如预览态）暂不支持拉起充电面板" });
         }
+        watchCharge();
         const minPrice = assertValidMinPriceFen(action.minPriceFen);
         pendingCheckoutPrice = minPrice;
         return request(() => sdk.openChargePanel({ minPrice }))
@@ -524,12 +530,17 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
         if (!navigate) {
           return Promise.resolve({ launched: false, error: "当前环境暂不支持跳转" });
         }
-        if (action.target.type === "video") pendingVideo = offer;
+        const video = action.target.type === "video";
+        if (video || action.target.type === "space") pendingVisit = offer;
         return request(() => navigate(action.target))
           .then(() => ({ launched: true }))
           .catch(() => {
-            pendingVideo = null;
-            return { launched: false, error: "请在哔哩哔哩内打开视频，完成后回来刷新资格。" };
+            pendingVisit = null;
+            return {
+              launched: false,
+              error: video ? "请在哔哩哔哩内打开视频，完成后回来刷新资格。"
+                : "暂时无法打开 UP 主主页。可以点左上角的「关注」，再刷新资格。",
+            };
           });
       }
       if (action.type === "refresh") {

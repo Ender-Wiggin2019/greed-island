@@ -9,6 +9,7 @@ import type { OfferDefinition } from "@gi/runtime-contract";
 import benefits from "../benefits.config.json" with { type: "json" };
 
 export interface BilibiliOfferConfigOverrides {
+  readonly followEnabled?: boolean;
   readonly tripleEnabled?: boolean;
   readonly chargeEnabled?: boolean;
   /** 空字符串仅展示预告，填入新视频的 BV 号后启用三连检测和跳转。 */
@@ -32,7 +33,7 @@ function readEnvString(key: string, fallback: string): string {
   return typeof v === "string" && v.trim() ? v.trim() : fallback;
 }
 
-const { triple, charge } = benefits;
+const { follow, triple, charge } = benefits;
 export const DEFAULT_PROMO_BVID = readEnvString("VITE_BILI_PROMO_BVID", triple.bvid).trim();
 export const DEFAULT_CHARGE_MIN_PRICE_FEN = Number(readEnvString("VITE_BILI_CHARGE_MIN_PRICE_FEN", String(charge.minPriceFen)));
 
@@ -47,6 +48,33 @@ export function createBilibiliOffers(overrides: BilibiliOfferConfigOverrides = {
   const chargeYuanLabel = (chargeMinPriceFen / 100).toFixed(chargeMinPriceFen % 100 === 0 ? 0 : 2);
 
   const offers: OfferDefinition[] = [
+    {
+      id: "bili_follow_pack",
+      namespace: "bilibili",
+      category: "interaction",
+      title: follow.title,
+      subtitle: follow.subtitle,
+      bannerArt: follow.art,
+      condition: { kind: "bili_follow" },
+      rewards: [
+        {
+          type: "platform_voucher",
+          packId: follow.packId,
+          count: follow.count,
+          label: `${follow.packName} × ${follow.count}`,
+        },
+      ],
+      repeatable: "once",
+      ctaLabel: follow.actionLabel,
+      claimLabel: "领取关注赠包",
+      ctaAction: {
+        type: "navigate",
+        target: { type: "space", id: follow.authorMid },
+      },
+      // The SDK always reports the relation with this Toy's own author, so the
+      // configured page must be that author's. Without it there is nowhere to go.
+      enabled: (overrides.followEnabled ?? follow.enabled) && Boolean(follow.authorMid),
+    },
     {
       id: "bili_triple_like_pack",
       namespace: "bilibili",

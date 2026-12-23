@@ -239,8 +239,8 @@
 
 .dt-modal {
   width: min(580px, 100%);
-  max-height: min(90vh, 840px);
-  max-height: min(90dvh, 840px);
+  max-height: min(90vh, 840px, calc(100vh - 24px - var(--gi-safe-top) - var(--gi-safe-bottom)));
+  max-height: min(90dvh, 840px, calc(100dvh - 24px - var(--gi-safe-top) - var(--gi-safe-bottom)));
   display: flex;
   flex-direction: column;
   border-radius: var(--r-xl);

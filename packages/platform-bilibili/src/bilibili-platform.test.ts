@@ -116,7 +116,7 @@ test("BilibiliCloudSync chunks a 3700-char GI2 save into 5 keys <= 1024B, cleans
   assert.ok((rlRes.retryAfterMs ?? 0) >= 30_000);
 });
 
-const enabledBenefits = { tripleEnabled: true, chargeEnabled: true, promoVideoBvid: "BV1TestPromo", chargeMinPriceFen: 600, chargeRepeatable: "once" } as const;
+const enabledBenefits = { followEnabled: false, tripleEnabled: true, chargeEnabled: true, promoVideoBvid: "BV1TestPromo", chargeMinPriceFen: 600, chargeRepeatable: "once" } as const;
 
 test("An empty promo BV shows a preview without video checks or navigation and keeps monthly support live", async () => {
   const offers = createBilibiliOffers({ ...enabledBenefits, promoVideoBvid: "   " });
@@ -168,6 +168,44 @@ test("Toy uses preset profiles and opens the configured video and monthly suppor
   const check = await offline.identity!.checkInputSafety!("text", "input");
   assert.equal(check.status, "unsupported");
   assert.equal(check.passed, false);
+});
+
+test("Following the author unlocks one free pack, checked on demand and only with a confirmed answer", async () => {
+  const [follow, ...rest] = createBilibiliOffers();
+  assert.equal(follow.id, "bili_follow_pack");
+  assert.equal(rest.length, 2);
+  assert.equal(follow.repeatable, "once");
+  assert.deepEqual(follow.rewards.map((r) => r.type === "platform_voucher" && [r.packId, r.count]), [["rare", 1]]);
+  assert.ok(!createBilibiliOffers({ followEnabled: false }).some((offer) => offer.id === follow.id));
+
+  const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
+  let clock = 1_766_000_000_000;
+  const platform = createBilibiliPlatform({ sdk, offers: [follow], now: () => clock });
+  await platform.init();
+  const service = platform.entitlements!;
+  const recheck = () => { clock += 3_000; return service.refresh(follow.id); };
+  await service.prefetch();
+  assert.equal(service.getState(follow.id)?.status, "locked");
+  assert.equal(service.getState(follow.id)?.canClaim, false);
+  assert.equal((await service.triggerAction(follow.id)).launched, true);
+  assert.equal(controller.state.lastNavigated?.type, "space");
+  assert.match(controller.state.lastNavigated?.id ?? "", /^\d+$/);
+  // Opening the page is not following.
+  await recheck();
+  assert.equal(service.getState(follow.id)?.canClaim, false);
+  controller.setFollowing(true);
+  await recheck();
+  assert.equal(service.getState(follow.id)?.canClaim, true);
+
+  sdk.getAuthorRelation = async () => { throw new Error("bridge down"); };
+  await recheck();
+  assert.equal(service.getState(follow.id)?.canClaim, false);
+  sdk.getAuthorRelation = async () => ({ status: "unauthorized" });
+  await recheck();
+  assert.equal(service.getState(follow.id)?.status, "unauthenticated");
+  sdk.navigate = async () => { throw new Error("not available"); };
+  assert.match((await service.triggerAction(follow.id)).error ?? "", /关注/);
+  platform.dispose();
 });
 
 test("Each banner can be disabled independently and an unsupported panel falls back to the UP space", async () => {

@@ -102,6 +102,18 @@ test("Toy registration only accepts a preset or the nickname returned by the pla
   assert.deepEqual((await reloaded("intro/register", post(platformPass))).session.bookState.islandPass, platformPass);
 });
 
+test("Toy keeps a name from its own list when a memory code brings one", async () => {
+  const toyOptions = { getPlatformNickname: () => null, random: () => 0 };
+  const from = createLocalGameApi({ ...toyOptions, store: createMemorySnapshotStore() });
+  await from("auth/guest", post());
+  const pass = { name: CHARACTER_ISLAND_NAMES.at(-1), portrait: "bisky" };
+  await from("intro/register", post(pass));
+  await from("starter/open", post());
+  const { memoryCode } = await from.exportMemoryCard();
+  const to = createLocalGameApi({ ...toyOptions, store: createMemorySnapshotStore() });
+  assert.deepEqual((await to.importMemoryCard(memoryCode)).session.bookState.islandPass, pass);
+});
+
 test("Toy restores save progress without importing a custom player identity", async () => {
   const webStore = createMemorySnapshotStore();
   const web = createLocalGameApi({ store: webStore });

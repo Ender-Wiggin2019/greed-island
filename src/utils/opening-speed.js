@@ -46,6 +46,12 @@ export function setOpeningSpeed(id) {
   listeners.forEach((fn) => fn());
 }
 
+/** The saved choice was just restored from the cloud. */
+export function reloadOpeningSpeed() {
+  current = read();
+  listeners.forEach((fn) => fn());
+}
+
 function subscribe(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);

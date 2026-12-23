@@ -257,7 +257,7 @@ function PlatformCloudSlotsSection({ onSaveChanged, session }) {
       }
       await reloadCloud();
       if (res.status === "ok" && res.envelope?.memoryCode) {
-        await importLocalMemoryCard(res.envelope.memoryCode);
+        await importLocalMemoryCard(res.envelope.memoryCode, { identity: res.envelope.identity });
         await onSaveChanged?.();
         setNote(t("已载入云端记忆卡 {n} 号槽（原进度已保存在本地撤销槽）✓", { n: slot }));
       } else {

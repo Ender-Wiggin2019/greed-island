@@ -92,8 +92,9 @@ import { AmbientField } from "./components/AmbientField";
 import { useRenderQuality } from "./utils/render-quality";
 import IslandSettings from "./components/IslandSettings";
 import PlayerLicense from "./components/PlayerLicense";
+import CloudGate from "./components/CloudGate";
 import FirstArrival from "./components/FirstArrival";
-import { SoundTitle, SoundToggle } from "./components/SoundControls";
+import { SoundTitle, SoundToggle, TitleStage } from "./components/SoundControls";
 import { needsArrival } from "./island-pass";
 import {
   getLivePocket,
@@ -111,11 +112,9 @@ import { evaluateBookDeck } from "./book-engine";
 import { getStorageScope, subscribeConfig } from "./storage/config";
 import {
   captureCurrentArchive,
-  captureLocalSnapshot,
   claimPlatformOffer,
   createRuntimeGameBackend,
   importCloudSave,
-  importLocalMemoryCard,
   joinFromLegacyV1,
   legacyJoinStatus,
   localStorageHealth,
@@ -124,7 +123,9 @@ import {
   peekLocalProgress,
   subscribeGameMutations,
 } from "./storage/game-api";
-import { createCloudProgress } from "./storage/cloud-progress.js";
+import { startCloudUploads } from "./storage/cloud-progress.js";
+import { cloudProgressFor } from "./storage/cloud-session.js";
+import { growthGuideSeen, markGrowthGuideSeen } from "./storage/device-prefs.js";
 import { autoSlotDue, writeAutoSlot } from "./storage/memory-slots";
 import { noteRarePullForBackup, readBackupMeta } from "./storage/save-archive";
 import AdminDashboard from "./components/AdminDashboard";
@@ -233,7 +234,7 @@ function Wordmark() {
   );
 }
 
-function Game({ fromTitle }) {
+function Game({ fromTitle, fromCloud }) {
   const { lang, t, tx } = useI18n();
   const platform = usePlatform();
   const capabilities = useCapabilities();
@@ -1034,21 +1035,8 @@ function Game({ fromTitle }) {
   const growthPending = useRef({ entries: [], fromPack: false });
   const growthCtx = useRef({ opening: null, stage: null });
   growthCtx.current = { opening, stage: adventureStage };
-  const growthGuideKey = "gi:v2:growth-guide-seen:" + (session?.user?.id || "guest");
-  const growthGuideSeen = () => {
-    try {
-      return window.localStorage.getItem(growthGuideKey) === "1";
-    } catch {
-      return false;
-    }
-  };
-  const markGrowthGuideSeen = useCallback(() => {
-    try {
-      window.localStorage.setItem(growthGuideKey, "1");
-    } catch {
-      /* private mode: the guide may show again, harmless */
-    }
-  }, [growthGuideKey]);
+  const growthGuideOwner = session?.user?.id || "guest";
+  const rememberGrowthGuide = useCallback(() => markGrowthGuideSeen(growthGuideOwner), [growthGuideOwner]);
 
   const growthExp = session?.bookState?.cardExp;
   const growthUid = session?.user?.id || null;
@@ -1091,7 +1079,7 @@ function Game({ fromTitle }) {
     const { entries, fromPack } = growthPending.current;
     if (!entries.length) return;
     growthPending.current = { entries: [], fromPack: false };
-    const guide = !growthGuideSeen();
+    const guide = !growthGuideSeen(growthGuideOwner);
     const loud = guide || fromPack || entries.some((e) => e.leveledUp);
     // A beat after the stage closes so the page settles first.
     let shown = false;
@@ -1740,54 +1728,19 @@ function Game({ fromTitle }) {
 
   // Background audio suspension + bidirectional cloud sync lifecycle
   const progress = useMemo(() => {
-    if (!platform?.capabilities.cloudSync || !platform.saveSync) return null;
-    return createCloudProgress({
-      sync: platform.saveSync,
-      capture: captureLocalSnapshot,
-      restore: importLocalMemoryCard,
-      refresh,
-      startFresh: ({ profileId, revision, localCommitId }) => api("auth/guest", {
-        method: "POST", body: { newCloudAccount: true, expectedLocal: { profileId, revision, localCommitId } },
-      }),
-    });
-  }, [platform, refresh]);
+    const next = capabilities.cloudSync ? cloudProgressFor(platform) : null;
+    if (next) next.onRestored = refresh;
+    return next;
+  }, [capabilities.cloudSync, platform, refresh]);
+
+  useEffect(() => platform?.lifecycle.onHide(suspendAudioForBackground), [platform]);
 
   useEffect(() => {
-    if (!platform) return undefined;
-    let queuedReason = null;
-    let timer;
-    const flush = (reason) => {
-      clearTimeout(timer);
-      queuedReason = null;
-      if (progress?.allowed(reason)) void progress.run(reason).catch(() => {});
-    };
-    const offHide = platform.lifecycle.onHide(() => {
-      suspendAudioForBackground();
-      flush("background");
+    if (init !== "ready" || !progress) return undefined;
+    return startCloudUploads(progress, platform.saveSync, {
+      ...platform.lifecycle, onMutation: subscribeGameMutations,
     });
-    const offMut = progress ? subscribeGameMutations(({ route }) => {
-      if (route === "local/resume" || route === "intro/register") return;
-      const isMilestone = route === "starter/open" || route.startsWith("platform/offers/") ||
-        route.startsWith("platform/vouchers/") || route.startsWith("packs/") || route === "memory_card/import";
-      const reason = isMilestone ? "milestone" : "periodic";
-      if (!progress.allowed(reason)) return;
-      if (!queuedReason) timer = setTimeout(() => flush(queuedReason), 350);
-      if (!queuedReason || isMilestone) queuedReason = reason;
-    }) : () => {};
-    return () => {
-      clearTimeout(timer);
-      offHide();
-      offMut();
-    };
-  }, [platform, progress]);
-
-  useEffect(() => {
-    if (init !== "ready" || !progress) return;
-    let current = true;
-    // A deferred start lets a StrictMode remount cancel its obsolete probe.
-    void Promise.resolve().then(() => current && progress.run("startup", () => current)).catch(() => {});
-    return () => { current = false; };
-  }, [init, progress]);
+  }, [init, platform, progress]);
 
   const handleCompareCloudProgress = useCallback(() => progress.run("compare"), [progress]);
   const handleRecheckCloudProgress = useCallback(() => progress.run("recheck"), [progress]);
@@ -2165,7 +2118,9 @@ function Game({ fromTitle }) {
   const showArrival = init !== "error" && firstArrival && !modal && !opening && !localSaveCandidate &&
     !["recover", "help", "admin", "card-adjustments"].includes(page) && legacyGate.status !== "pending";
   // Keep the title in place while we determine where this memory card starts.
-  if (fromTitle && (init === "loading" || (showArrival && !readyForStarter))) return <SoundTitle loading />;
+  if (fromTitle && (init === "loading" || (showArrival && !readyForStarter))) {
+    return fromCloud ? <TitleStage><p role="status">{t("正在读取记忆卡…")}</p></TitleStage> : <SoundTitle loading />;
+  }
   if (showArrival) {
     if (!readyForStarter) return <main className="loading" role="status">{t("正在读取记忆卡…")}</main>;
     return (
@@ -3227,7 +3182,7 @@ function Game({ fromTitle }) {
             entries={growthShow.entries}
             byId={byId}
             guide={growthShow.guide}
-            onGuideSeen={markGrowthGuideSeen}
+            onGuideSeen={rememberGrowthGuide}
             onClose={closeGrowth}
           />
         )}
@@ -3260,12 +3215,12 @@ function subscribeRoute(listener) {
   };
 }
 
-function AppEntry() {
+function AppEntry({ afterGate = false }) {
   const { t } = useI18n();
   const debugKind = React.useSyncExternalStore(subscribeRoute, debugRouteKind);
   const scope = React.useSyncExternalStore(subscribeConfig, getStorageScope);
   const soundChosen = useSyncExternalStore(subscribeSound, hasSoundChoice);
-  const fromTitle = useRef(!soundChosen).current;
+  const fromSound = useRef(!soundChosen).current;
   if (!debugKind && !soundChosen) return <SoundTitle />;
   return (
     <CardFrameProvider>
@@ -3278,7 +3233,7 @@ function AppEntry() {
           <DuelDebug />
         </React.Suspense>
       ) : (
-        <Game key={scope} fromTitle={fromTitle} />
+        <Game key={scope} fromTitle={fromSound || afterGate} fromCloud={afterGate && !fromSound} />
       )}
     </CardFrameProvider>
   );
@@ -3293,7 +3248,7 @@ let mountedContainer = null;
 export function GreedIslandRoot({ runtime, overlay = null }) {
   return (
     <RuntimeProvider runtime={runtime}>
-      <AppEntry />
+      <CloudGate>{(waited) => <AppEntry afterGate={waited} />}</CloudGate>
       {overlay}
     </RuntimeProvider>
   );

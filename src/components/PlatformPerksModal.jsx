@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Check, ChevronRight, Gift, PackageOpen, Play, RefreshCw, Sparkles, Trophy, Zap } from "lucide-react";
+import { Check, ChevronRight, Gift, PackageOpen, Play, RefreshCw, Sparkles, Trophy, UserPlus, Zap } from "lucide-react";
 import { useCapabilities, useEntitlementStates, usePlatform } from "@gi/runtime-contract/react";
 import Dialog from "./Dialog";
 import { series } from "../game";
@@ -210,6 +210,9 @@ export default function PlatformPerksModal({
               {offerStates.map((state) => {
                 const { offer, status, detail, remainingVouchers, canClaim } = state;
                 const charge = offer.category === "charge";
+                const follow = offer.condition.kind === "bili_follow";
+                // A fan of packs only when there is more than one inside.
+                const single = charge || offer.rewards.every((reward) => reward.count === 1);
                 const available = Object.entries(remainingVouchers ?? {}).find(([, n]) => n > 0);
                 const finished = status === "claimed" && !available;
                 const pending = !available && !finished && offer.condition.kind === "pending";
@@ -226,18 +229,21 @@ export default function PlatformPerksModal({
                 };
                 return (
                   <button key={offer.id} type="button" data-offer={offer.id}
-                    className={"gi-gift-banner" + (charge ? " is-charge" : "") + (pending ? " is-pending" : "")}
+                    className={"gi-gift-banner" + (charge ? " is-charge" : "") + (follow ? " is-follow" : "") +
+                      (single ? " is-single" : "") + (pending ? " is-pending" : "")}
                     disabled={loading || finished || pending} onClick={activate}
                     aria-label={offer.title + " · " + action}>
                     <span className="gi-gift-art" aria-hidden="true">
-                      {offer.bannerArt && !charge && <img src={offer.bannerArt} alt="" />}
-                      {offer.bannerArt && !charge && <img src={offer.bannerArt} alt="" />}
+                      {offer.bannerArt && !single && <img src={offer.bannerArt} alt="" />}
+                      {offer.bannerArt && !single && <img src={offer.bannerArt} alt="" />}
                       {offer.bannerArt && <img src={offer.bannerArt} alt="" />}
                       <Sparkles strokeWidth={2.6} />
                     </span>
                     <span className="gi-gift-copy">
                       <span className="gi-gift-title">
-                        {charge ? <Zap size={15} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+                        {charge ? <Zap size={15} fill="currentColor" />
+                          : follow ? <UserPlus size={15} strokeWidth={3} />
+                            : <Play size={13} fill="currentColor" />}
                         {offer.title}
                       </span>
                       <strong>{offer.rewards.map(formatRewardLine).join(" + ")}</strong>

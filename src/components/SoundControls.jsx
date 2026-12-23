@@ -21,14 +21,9 @@ export function SoundToggle() {
   );
 }
 
-export function SoundTitle({ loading = false }) {
+/** The title art, shared by every screen shown before the island itself. */
+export function TitleStage({ children, labelledBy = "island-title" }) {
   const { t } = useI18n();
-  function enterWithSound() {
-    setSoundMuted(false);
-    // Create/resume Web Audio in the activation gesture, including on iOS.
-    playArrivalChime();
-  }
-
   return (
     <main className="gi-sound-title" aria-labelledby="island-title">
       {!fixedLanguage && (
@@ -46,18 +41,31 @@ export function SoundTitle({ loading = false }) {
         <img src="/art/brand/greed-island-768.webp" alt="GREED ISLAND" width="768" height="192" draggable="false" />
         <span>{t("贪婪之岛")}</span>
       </h1>
-      <section className="gi-sound-choice" aria-labelledby="sound-question">
-        <h2 id="sound-question">{isMusicMuted() ? t("要开启游戏音效吗？") : t("要开启音乐和音效吗？")}</h2>
-        <div className="gi-sound-actions">
-          <button type="button" className="gi-btn gi-btn--lg gi-btn--paper" onClick={() => setSoundMuted(true)}>
-            <SoundGlyph muted />{t("静音进入")}
-          </button>
-          <button type="button" className="gi-btn gi-btn--lg" onClick={enterWithSound}>
-            <SoundGlyph />{t("开启音效")}
-          </button>
-        </div>
-        <p role="status">{loading ? t("正在读取记忆卡…") : t("进入后可随时点击顶部的喇叭切换")}</p>
-      </section>
+      <section className="gi-sound-choice" aria-labelledby={labelledBy}>{children}</section>
     </main>
+  );
+}
+
+export function SoundTitle({ loading = false }) {
+  const { t } = useI18n();
+  function enterWithSound() {
+    setSoundMuted(false);
+    // Create/resume Web Audio in the activation gesture, including on iOS.
+    playArrivalChime();
+  }
+
+  return (
+    <TitleStage labelledBy="sound-question">
+      <h2 id="sound-question">{isMusicMuted() ? t("要开启游戏音效吗？") : t("要开启音乐和音效吗？")}</h2>
+      <div className="gi-sound-actions">
+        <button type="button" className="gi-btn gi-btn--lg gi-btn--paper" onClick={() => setSoundMuted(true)}>
+          <SoundGlyph muted />{t("静音进入")}
+        </button>
+        <button type="button" className="gi-btn gi-btn--lg" onClick={enterWithSound}>
+          <SoundGlyph />{t("开启音效")}
+        </button>
+      </div>
+      <p role="status">{loading ? t("正在读取记忆卡…") : t("进入后可随时点击顶部的喇叭切换")}</p>
+    </TitleStage>
   );
 }

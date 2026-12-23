@@ -111,6 +111,9 @@
 .gi-gift-banner.is-charge {
   --banner-accent: #fff2ad; --banner-mid: #ffbc47; --banner-edge: #ea5365;
 }
+.gi-gift-banner.is-follow {
+  --banner-accent: var(--cream); --banner-mid: var(--pink); --banner-edge: var(--violet);
+}
 .gi-gift-banner::before, .gi-gift-banner::after {
   content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none;
 }
@@ -166,7 +169,7 @@
 }
 .gi-gift-art img:first-child:not(:last-of-type) { transform: translate(-79%, -44%) rotate(-13deg); }
 .gi-gift-art img:nth-child(2) { transform: translate(-26%, -47%) rotate(22deg); }
-.is-charge .gi-gift-art img { width: 78%; transform: translate(-54%, -50%) rotate(10deg); }
+.is-single .gi-gift-art img { width: 78%; transform: translate(-54%, -50%) rotate(10deg); }
 .gi-gift-art svg { position: absolute; left: 0; top: 6%; color: var(--ink-900); fill: var(--cream); width: 21%; height: auto; }
 @media (max-width: 360px) {
   .gi-perks-dialog .gi-perks-tab { font-size: 12px; gap: 3px; }

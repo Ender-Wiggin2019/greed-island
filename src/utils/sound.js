@@ -24,17 +24,27 @@ let soundChosen = false;
 let muted = true;
 let musicMuted = false;
 
-try {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  soundChosen = saved === "1" || saved === "0";
-  muted = saved !== "0";
-  musicMuted = localStorage.getItem(MUSIC_STORAGE_KEY) === "1";
-} catch {
-  // Private browsing: keep the choice in memory for this page.
+function readSaved() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    soundChosen = saved === "1" || saved === "0";
+    muted = saved !== "0";
+    musicMuted = localStorage.getItem(MUSIC_STORAGE_KEY) === "1";
+  } catch {
+    // Private browsing: keep the choice in memory for this page.
+  }
 }
+readSaved();
 
 const listeners = new Set();
 const musicListeners = new Set();
+
+/** The saved choice was just restored from the cloud. */
+export function reloadSoundSettings() {
+  readSaved();
+  for (const fn of listeners) fn(muted);
+  for (const fn of musicListeners) fn(musicMuted);
+}
 
 export function hasSoundChoice() {
   return soundChosen;

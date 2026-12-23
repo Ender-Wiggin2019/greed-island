@@ -30,6 +30,8 @@ export type RuntimeEnvironment =
   | "mock";
 
 export interface CapabilitiesSnapshot {
+  /** The host has not answered yet: later snapshots may still gain abilities. */
+  readonly pending?: boolean;
   readonly runtimeEnv: RuntimeEnvironment;
   readonly isAppContainer: boolean;
 
@@ -115,6 +117,8 @@ export interface SaveSnapshotEnvelope {
   readonly memoryCode: string;
   readonly sha256: string;
   readonly deviceId?: string;
+  /** Who owns the card. Only our own cloud record carries it, never a pasted code. */
+  readonly identity?: { readonly profileId: string; readonly createdAt: number };
   readonly summary: SaveSummarySnapshot;
   readonly extensions?: MemoryExtensionsMap | null;
 }
@@ -186,6 +190,12 @@ export interface SaveSyncDriver {
   push(envelope: SaveSnapshotEnvelope, reason: SyncPushReason): Promise<SaveSyncPushResult>;
   /** Skip reading and encoding an entire local save while auto-sync is throttled. */
   canAutoPush?(reason: Exclude<SyncPushReason, "manual">): boolean;
+  /** Milliseconds until the throttle lets an automatic push through (0 = now). */
+  autoPushDelay?(reason: Exclude<SyncPushReason, "manual">): number;
+  /** Device settings kept beside the save, for hosts that wipe browser storage. */
+  readPreferences?(): Promise<string | null>;
+  /** Resolves true only once the host confirmed the write. */
+  writePreferences?(value: string): Promise<boolean>;
   markCompared?(localRevision: number): void;
   listCloudSlots?(): Promise<CloudSlotSummary[]>;
   pushCloudSlot?(slot: 1 | 2 | 3, envelope: SaveSnapshotEnvelope): Promise<SaveSyncPushResult>;
@@ -469,6 +479,8 @@ export interface PlatformHost {
   readonly id: string;
   readonly extensionNamespace: string;
   readonly capabilities: CapabilitiesSnapshot;
+  /** Fires when a slow host answers after startup and `capabilities` changed. */
+  subscribeCapabilities?(listener: () => void): () => void;
   readonly assets: AssetResolver;
   readonly extensionInterpreter?: MemoryExtensionInterpreter<unknown>;
 

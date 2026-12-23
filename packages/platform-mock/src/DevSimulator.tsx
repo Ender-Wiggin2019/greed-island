@@ -10,10 +10,13 @@ export function ToyDevSimulator({
   controller,
   defaultBvid = "",
   onRefreshEntitlements,
+  onKillApp,
 }: {
   controller: MockToyController;
   defaultBvid?: string;
   onRefreshEntitlements?: () => void;
+  /** Wipes this page's own storage and reloads, as iOS does after a force quit. */
+  onKillApp?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [, setTick] = useState(0);
@@ -35,12 +38,19 @@ export function ToyDevSimulator({
       controller.state.videoActions.get(defaultBvid)?.favorited,
     ),
     rateLimit: controller.state.injectRateLimit,
+    following: controller.state.isFollowing,
     cloudKeys: Object.keys(controller.state.cloudStorage).length,
     lastChargePrice: controller.state.lastChargePanelPrice,
   };
 
+  const capsule = snap.safeTop > 0
+    ? <AppTopBar top={snap.safeTop} following={snap.following} onFollow={() => controller.setFollowing(!snap.following)} />
+    : null;
+
   if (!open) {
     return (
+      <>
+      {capsule}
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -62,10 +72,13 @@ export function ToyDevSimulator({
       >
         Toy 模拟器 ({snap.cloudKeys}k)
       </button>
+      </>
     );
   }
 
   return (
+    <>
+    {capsule}
     <aside
       style={{
         position: "fixed",
@@ -99,7 +112,7 @@ export function ToyDevSimulator({
           <input
             type="range"
             min={0}
-            max={96}
+            max={120}
             value={snap.safeTop}
             onChange={(e) => controller.setSafeArea({ ...controller.state.safeArea, top: Number(e.target.value) })}
           />
@@ -124,6 +137,17 @@ export function ToyDevSimulator({
             }}
           />
           已登录 B站账号
+        </label>
+        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <input
+            type="checkbox"
+            checked={snap.following}
+            onChange={(e) => {
+              controller.setFollowing(e.target.checked);
+              onRefreshEntitlements?.();
+            }}
+          />
+          已关注 UP 主
         </label>
         <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
           <input
@@ -168,10 +192,47 @@ export function ToyDevSimulator({
           />
           注入 307044 限流错误
         </label>
+        {onKillApp && (
+          <button type="button" onClick={onKillApp}
+            style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid rgba(255,216,61,.45)", background: "transparent", color: "#f6efe0", cursor: "pointer" }}>
+            模拟 iOS 杀进程（清本机、留云端）
+          </button>
+        )}
         <div style={{ opacity: 0.78, fontSize: 11 }}>
           云存储 Keys: {snap.cloudKeys}/128 · 最近收银台: {snap.lastChargePrice ? `${snap.lastChargePrice / 100}元` : "无"}
         </div>
       </div>
     </aside>
+    </>
+  );
+}
+
+const PILL = {
+  position: "fixed",
+  zIndex: 99998,
+  height: 32,
+  borderRadius: 16,
+  display: "flex",
+  alignItems: "center",
+  background: "rgba(0, 0, 0, .38)",
+  color: "#fff",
+  fontSize: 12,
+} as const;
+
+/** The two pills the App draws over a Toy, at the sizes of the official preview. */
+function AppTopBar({ top, following, onFollow }: { top: number; following: boolean; onFollow: () => void }) {
+  return (
+    <>
+      <button type="button" onClick={onFollow}
+        style={{ ...PILL, top: top - 37, left: 12, width: 83, padding: "0 8px 0 4px", gap: 5, border: 0 }}>
+        <i style={{ width: 24, height: 24, borderRadius: 12, background: "#fb7299" }} />
+        {following ? "已关注" : "+ 关注"}
+      </button>
+      <div style={{ ...PILL, top: top - 37, right: 12 }}>
+        {["充电", "分享", "关闭"].map((label, i) => (
+          <span key={label} style={{ width: 43, textAlign: "center", borderLeft: i ? "1px solid #fff5" : 0 }}>{label}</span>
+        ))}
+      </div>
+    </>
   );
 }

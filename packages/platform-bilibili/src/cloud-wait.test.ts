@@ -38,7 +38,10 @@ test("Automatic snapshots are gated before encoding during cooldown, backoff, co
   assert.equal((await sync.push(save, "milestone")).status, "ok");
   clock += 14_999;
   assert.equal(auto("milestone"), false);
-  assert.equal(auto("background"), false);
+  // Leaving the page is the last chance to save, so it skips this wait.
+  assert.equal(auto("background"), true);
+  assert.equal(sync.autoPushDelay!("milestone"), 1);
+  assert.equal(sync.autoPushDelay!("periodic"), 45_001);
   clock++;
   assert.equal(auto("milestone"), true);
   assert.equal(auto("periodic"), false);
@@ -101,4 +104,53 @@ test("The SDK preserves a bounded lineage through the existing primary manifest 
   assert.ok(new TextEncoder().encode(controller.state.cloudStorage.gi2_m).length < 1024);
   const read = await sync.pull();
   assert.deepEqual(read.envelope?.cloudParents, cloudParents.slice(0, 4));
+});
+
+test("Leaving twice in a row writes once, and a reported rate limit still holds", async () => {
+  const { sdk, controller } = createMockToySdk({ loggedIn: true });
+  let clock = 1_000_000;
+  const sync = createBilibiliCloudSyncDriver({ sdk, now: () => clock });
+  assert.equal((await sync.push(save, "background")).status, "ok");
+  assert.equal(sync.canAutoPush!("background"), false); // visibilitychange, then onPageClose
+  clock += 3_000;
+  assert.equal(sync.canAutoPush!("background"), true);
+  controller.setRateLimit(true);
+  assert.equal((await sync.push({ ...save, revision: 5, memoryCode: "GI2-5" }, "background")).status, "rate_limited");
+  clock += 5_000;
+  assert.equal(sync.canAutoPush!("background"), false);
+  assert.ok(sync.autoPushDelay!("milestone") >= 20_000);
+});
+
+test("The player's id and join date travel with the save, but only in the shape this game creates", async () => {
+  const { sdk } = createMockToySdk({ loggedIn: true });
+  const sync = createBilibiliCloudSyncDriver({ sdk });
+  const identity = { profileId: "local-0123abcd-ef45-6789", createdAt: 1_760_000_000_000 };
+  await sync.push({ ...save, identity }, "manual");
+  assert.deepEqual((await sync.pull()).envelope?.identity, identity);
+  for (const profileId of ["__proto__", "local-<b>", "other-0123abcd", ""]) {
+    await sync.push({ ...save, identity: { profileId, createdAt: 1 }, memoryCode: "GI2-" + profileId.length }, "manual");
+    const pulled = await sync.pull();
+    assert.equal(pulled.status, "ok");
+    assert.equal(pulled.envelope?.identity, undefined);
+  }
+});
+
+test("Settings use their own key, never raise a save error, and switch on with a late host answer", async () => {
+  const { sdk, controller } = createMockToySdk({ loggedIn: true });
+  let enabled = false;
+  const sync = createBilibiliCloudSyncDriver({ sdk, enabled: () => enabled });
+  assert.equal(sync.kind, "none");
+  assert.equal(await sync.writePreferences!("{}"), false);
+  assert.equal(await sync.readPreferences!(), null);
+  enabled = true;
+  assert.equal(sync.kind, "bilibili-cloud");
+  assert.equal(sync.getStatus().state, "idle");
+  assert.equal(await sync.writePreferences!('{"s":"1"}'), true);
+  assert.equal(await sync.readPreferences!(), '{"s":"1"}');
+  await sync.push(save, "manual");
+  assert.equal(controller.state.cloudStorage.gi_prefs, '{"s":"1"}'); // a save leaves them alone
+  assert.equal(await sync.writePreferences!("x".repeat(1_025)), false);
+  sdk.setCloudStorage = async () => { throw new Error("offline"); };
+  assert.equal(await sync.writePreferences!('{"s":"0"}'), false);
+  assert.equal(sync.getStatus().state, "synced");
 });

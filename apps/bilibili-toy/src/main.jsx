@@ -48,12 +48,43 @@ async function bootstrapBilibiliToy() {
   let sdk = getGlobalToySdk();
   let devOverlay = null;
   let mockController = null;
+  let killApp;
   const isRealBilibiliHost =
     typeof window !== "undefined" &&
     (/(^|\.)bilibili\.com$/i.test(window.location.hostname) || window.self !== window.top);
   if (import.meta.env.DEV && (!sdk || !isRealBilibiliHost)) {
     const mockMod = await import("@gi/platform-mock");
-    const created = mockMod.createMockToySdk();
+    // The mock cloud outlives "force quit", exactly like the real one, and
+    // `?bridge=5000` delays the host page the way a cold start does, `?login=0`
+    // starts without a Bilibili account.
+    const cloudKey = "gi-mock:cloud";
+    const killedKey = "gi-mock:killed";
+    if (localStorage.getItem(killedKey)) {
+      // Only now: a database cannot be deleted while the old page holds it.
+      localStorage.removeItem(killedKey);
+      const databases = await indexedDB.databases();
+      await Promise.all(databases.map(({ name }) => new Promise((resolve) => {
+        const request = indexedDB.deleteDatabase(name);
+        request.onsuccess = request.onerror = request.onblocked = resolve;
+      })));
+    }
+    const query = new URLSearchParams(window.location.search);
+    const created = mockMod.createMockToySdk({
+      cloudStorage: JSON.parse(localStorage.getItem(cloudKey) || "{}"),
+      bridgeDelayMs: Number(query.get("bridge")) || 0,
+      loggedIn: query.get("login") !== "0",
+    });
+    created.controller.subscribe(() => {
+      localStorage.setItem(cloudKey, JSON.stringify(created.controller.state.cloudStorage));
+    });
+    killApp = () => {
+      const cloud = JSON.stringify(created.controller.state.cloudStorage);
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem(cloudKey, cloud);
+      localStorage.setItem(killedKey, "1");
+      window.location.replace(window.location.pathname + window.location.search);
+    };
     sdk = created.sdk;
     if (typeof window !== "undefined") {
       window.toy = sdk;
@@ -75,6 +106,7 @@ async function bootstrapBilibiliToy() {
     profileEnabled: !isAuthorPreview && (import.meta.env.DEV || !isExternalMobile),
     hashString: sha256Hex,
     autoImmersive: true,
+    ...(mockController ? { inApp: true } : {}),
     sharedStorageId: sharedStorageId || undefined,
     cloudSync: {
       enabled: true,
@@ -96,6 +128,7 @@ async function bootstrapBilibiliToy() {
     ? React.createElement(devOverlay, {
         controller: mockController,
         defaultBvid: DEFAULT_PROMO_BVID || undefined,
+        onKillApp: killApp,
         onRefreshEntitlements: () => {
           void platform.entitlements.refresh();
         },

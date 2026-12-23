@@ -1,7 +1,7 @@
 .dialog.wide.trade-window {
   width: min(1140px, calc(100% - 20px));
-  max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100vh - 32px - var(--gi-safe-top) - var(--gi-safe-bottom));
+  max-height: calc(100dvh - 32px - var(--gi-safe-top) - var(--gi-safe-bottom));
   background: var(--night-800);
 }
 .trade-window > .dialog-body { padding: 18px 18px 24px; }

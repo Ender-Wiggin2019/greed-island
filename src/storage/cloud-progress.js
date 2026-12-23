@@ -52,6 +52,7 @@ export function compareProgress(local, result, base = null, checkedAt = Date.now
 export function createCloudProgress({ sync, capture, restore, refresh, startFresh, now = Date.now, storage }) {
   let running = false;
   let ready = false;
+  let postponed = false; // the player closed the comparison; do not ask again
   let base = null;
   function store() { return storage ?? globalThis.localStorage; }
   try {
@@ -100,7 +101,7 @@ export function createCloudProgress({ sync, capture, restore, refresh, startFres
   async function download(comparison) {
     const { remote, local, ownerTag } = comparison;
     ready = false;
-    const imported = await restore(remote.memoryCode, { expectedLocal: local });
+    const imported = await restore(remote.memoryCode, { expectedLocal: local, identity: remote.identity });
     sync.acknowledgeCloudOwner?.(ownerTag);
     const saved = await capture();
     // Import rebuilds the profile and increments the device's own revision.
@@ -183,13 +184,114 @@ export function createCloudProgress({ sync, capture, restore, refresh, startFres
     }
   }
 
+  /** The first comparison has not come to a result yet. */
+  function needsStart() {
+    return !ready && !postponed && !sync.getStatus().conflict;
+  }
+
   function allowed(reason) {
     return ready && !running && !sync.getStatus().conflict && (sync.canAutoPush?.(reason) ?? true);
   }
   function pause() {
     if (running) return;
     ready = false;
+    postponed = true;
     sync.setConflict?.(null);
   }
-  return { run, allowed, pause };
+  return { run, allowed, pause, needsStart, busy: () => running };
+}
+
+const shared = new WeakMap();
+
+/** The start screen restores a save before the game mounts. Both use the same
+ *  lifecycle, so the game does not read and compare the cloud a second time. */
+export function sharedCloudProgress(sync, deps) {
+  let entry = shared.get(sync);
+  if (!entry) {
+    entry = createCloudProgress({ ...deps, sync, refresh: () => entry.onRestored?.() });
+    shared.set(sync, entry);
+  }
+  return entry;
+}
+
+const START_RETRY_MS = [4_000, 12_000, 30_000, 90_000];
+const PUSH_RETRY_MS = [30_000, 60_000, 120_000, 300_000];
+const TRAILING_MS = 350;
+
+/**
+ * Keep the cloud copy current. The host may discard browser storage as soon as
+ * the App closes, so every change is written soon after it happens: a change
+ * made during the throttle waits for its end instead of being dropped, and a
+ * failed start is retried instead of leaving the whole session without backup.
+ */
+export function startCloudUploads(progress, sync, { onHide, onShow, onMutation }) {
+  let queued = null; // the strongest reason not yet confirmed in the cloud
+  let timer;
+  let retry;
+  let starts = 0;
+  let failures = 0;
+  let stopped = false;
+
+  function schedule(wait = 0) {
+    clearTimeout(timer);
+    if (stopped || !queued) return;
+    timer = setTimeout(() => void flush(queued), Math.max(TRAILING_MS, wait, sync.autoPushDelay?.(queued) ?? 0));
+  }
+
+  async function flush(reason) {
+    clearTimeout(timer);
+    if (stopped || !queued) return;
+    if (!progress.allowed(reason)) {
+      // Another request is on the wire. Before the first comparison, or with an
+      // open conflict, the change stays queued until that is resolved.
+      if (progress.busy()) schedule(1_000);
+      return;
+    }
+    const sent = queued;
+    queued = null;
+    await progress.run(reason).catch(() => {});
+    if (["error", "rate_limited"].includes(sync.getStatus().state)) {
+      queued ??= sent;
+      schedule(PUSH_RETRY_MS[Math.min(failures++, PUSH_RETRY_MS.length - 1)]);
+    } else {
+      failures = 0;
+      schedule();
+    }
+  }
+
+  async function start() {
+    clearTimeout(retry);
+    if (progress.needsStart()) await progress.run("startup", () => !stopped).catch(() => {});
+    if (stopped) return;
+    if (!progress.needsStart()) return schedule();
+    // Signing in happens outside the page, so only a return to it can help.
+    if (sync.getStatus().state === "unauthenticated") return;
+    if (starts < START_RETRY_MS.length) retry = setTimeout(start, START_RETRY_MS[starts++]);
+  }
+
+  const offMutation = onMutation(({ route }) => {
+    // Restoring or resuming a card is not play, and a pass alone is not yet
+    // worth replacing anything with.
+    if (route === "local/resume" || route === "intro/register") return;
+    if (route === "memory_card/import" && progress.busy()) return; // our own restore
+    const milestone = route === "starter/open" || route.startsWith("platform/offers/") ||
+      route.startsWith("platform/vouchers/") || route.startsWith("packs/") || route === "memory_card/import";
+    if (milestone || !queued) queued = milestone ? "milestone" : "periodic";
+    schedule();
+  });
+  const offHide = onHide(() => void flush("background"));
+  const offShow = onShow(() => {
+    starts = 0;
+    void start();
+  });
+  // Deferred, so a StrictMode remount cancels its obsolete probe.
+  void Promise.resolve().then(() => stopped || start());
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    clearTimeout(retry);
+    offMutation();
+    offHide();
+    offShow();
+  };
 }

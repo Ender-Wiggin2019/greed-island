@@ -24,6 +24,33 @@
   max-height: min(88dvh, calc(100dvh - var(--gi-safe-top)));
 }
 
+/* Phone HUD inside the Bilibili App. The App draws a follow pill (left) and a
+ * charge / share / close pill (right) across the top inset, 32px high and ending
+ * about 5px above its lower edge. Nothing tappable may sit up there, so only the
+ * wordmark fills the gap between them, as decoration: if a pill grows over it,
+ * no control is lost. The purse and the buttons get the full row underneath. */
+@media (max-width: 760px) {
+  :root[data-gi-host-bar="1"] { --topbar-h: 50px; }
+  :root[data-gi-host-bar="1"] .topbar .wordmark {
+    position: absolute;
+    top: calc(var(--gi-safe-top) - 37px);
+    left: calc(100px + var(--gi-safe-left));
+    right: calc(150px + var(--gi-safe-right));
+    height: 32px;
+    justify-content: center;
+    pointer-events: none;
+  }
+  :root[data-gi-host-bar="1"] .topbar .island-wordmark { width: min(100%, 128px); }
+  :root[data-gi-host-bar="1"] .user-actions { width: 100%; gap: 10px; }
+  :root[data-gi-host-bar="1"] .user-actions .balance { height: 38px; margin-right: auto; padding-right: 14px; }
+  :root[data-gi-host-bar="1"] .user-actions .hud-icon-btn { width: 38px; height: 38px; }
+  :root[data-gi-host-bar="1"] .user-actions .hud-icon-btn svg { width: 18px; height: 18px; }
+  /* The purse no longer competes for this row, so narrow phones keep help too. */
+  :root[data-gi-host-bar="1"] .user-actions .gi-help-btn { display: grid; }
+  /* 48px wide touch areas without moving the drawn buttons apart. */
+  :root[data-gi-host-bar="1"] .user-actions .hud-icon-btn::before { content: ""; position: absolute; inset: -4px -5px; }
+}
+
 /* The Toy desktop intro uses a full-screen stage with its controls beside the art. */
 @media (min-width: 768px) and (orientation: landscape), (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .gi-arrival { padding: 0; }

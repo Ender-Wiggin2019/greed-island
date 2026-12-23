@@ -737,8 +737,8 @@
 .rps-modal {
   position: relative;
   width: min(580px, 100%);
-  max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100vh - 32px - var(--gi-safe-top) - var(--gi-safe-bottom));
+  max-height: calc(100dvh - 32px - var(--gi-safe-top) - var(--gi-safe-bottom));
   overflow-y: auto;
   border-radius: var(--r-xl);
   border: var(--line) solid var(--ink-900);

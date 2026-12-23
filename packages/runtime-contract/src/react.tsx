@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useSyncExternalStore } from "react";
+import React, { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import type {
   CapabilitiesSnapshot,
   EntitlementService,
@@ -15,6 +15,8 @@ export { getActiveRuntime, setActiveRuntime, subscribeActiveRuntime };
 
 const RuntimeContext = createContext<RuntimeBundle | null>(null);
 
+const HOST_BAR_MIN_TOP = 72;
+
 export function applyViewportCssVars(state: ViewportState): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -28,6 +30,8 @@ export function applyViewportCssVars(state: ViewportState): void {
   if (height > 0) root.style.setProperty("--gi-viewport-h", `${Math.round(height)}px`);
   root.dataset.giOrientation = orientation;
   root.dataset.giImmersive = immersive ? "1" : "0";
+  // Taller than any status bar: the host also draws its own buttons up there.
+  root.dataset.giHostBar = orientation === "portrait" && safeArea.top >= HOST_BAR_MIN_TOP ? "1" : "0";
 }
 
 export function RuntimeProvider({
@@ -37,17 +41,19 @@ export function RuntimeProvider({
   runtime: RuntimeBundle;
   children: React.ReactNode;
 }) {
-  useEffect(() => {
+  // Before paint: a header drawn first and moved out from under the host's
+  // buttons afterwards would jump on every start.
+  useLayoutEffect(() => {
     setActiveRuntime(runtime);
     const { platform } = runtime;
-    if (platform.capabilities.containerSafeArea) {
-      applyViewportCssVars(platform.viewport.getState());
-      const off = platform.viewport.subscribe(applyViewportCssVars);
-      return () => {
-        off();
-      };
-    }
-    return undefined;
+    // Always subscribed: a slow host reports its insets after the first render.
+    // Plain web pages keep the CSS env() defaults.
+    const apply = (state: ViewportState) => {
+      const { containerSafeArea, isAppContainer } = platform.capabilities;
+      if (containerSafeArea || isAppContainer) applyViewportCssVars(state);
+    };
+    apply(platform.viewport.getState());
+    return platform.viewport.subscribe(apply);
   }, [runtime]);
 
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
@@ -70,6 +76,8 @@ export function usePlatform(): PlatformHost | null {
 export function useBackend(): GameBackend | null {
   return useRuntime()?.backend ?? null;
 }
+
+const NOOP_SUBSCRIBE = () => () => {};
 
 const DEFAULT_WEB_CAPABILITIES: CapabilitiesSnapshot = Object.freeze({
   runtimeEnv: "standalone-web",
@@ -103,13 +111,18 @@ const DEFAULT_WEB_CAPABILITIES: CapabilitiesSnapshot = Object.freeze({
 });
 
 export function useCapabilities(): CapabilitiesSnapshot {
-  return usePlatform()?.capabilities ?? DEFAULT_WEB_CAPABILITIES;
+  const platform = usePlatform();
+  return useSyncExternalStore(
+    platform?.subscribeCapabilities ?? NOOP_SUBSCRIBE,
+    () => platform?.capabilities ?? DEFAULT_WEB_CAPABILITIES,
+    () => DEFAULT_WEB_CAPABILITIES,
+  );
 }
 
 const EMPTY_OFFERS: readonly OfferLiveState[] = Object.freeze([]);
-const NOOP_SUBSCRIBE = () => () => {};
 
 export function useEntitlementStates(): readonly OfferLiveState[] {
+  useCapabilities(); // a late upgrade swaps the service
   const ent: EntitlementService | undefined = usePlatform()?.entitlements;
   return useSyncExternalStore(
     ent ? (cb) => ent.subscribe(cb) : NOOP_SUBSCRIBE,
@@ -128,6 +141,7 @@ const DISABLED_SYNC_STATUS: SyncStatus = Object.freeze({
 });
 
 export function useSaveSyncStatus(): SyncStatus {
+  useCapabilities(); // a late upgrade swaps the driver
   const sync = usePlatform()?.saveSync;
   return useSyncExternalStore(
     sync ? (cb) => sync.subscribeStatus(cb) : NOOP_SUBSCRIBE,

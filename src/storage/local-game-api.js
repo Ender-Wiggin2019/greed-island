@@ -856,7 +856,10 @@ export function createLocalGameApi({
     const current = profile.bookState?.islandPass;
     const trusted = previous && (PRESET_ISLAND_NAMES.includes(previous.name) || previous.name === localProfile.toyNickname);
     let pass = current;
-    if (current) {
+    // A name from our own list is safe to show whoever exported the card.
+    const preset = !trusted && current && PRESET_ISLAND_NAMES.includes(current.name) ? islandPass(current) : null;
+    if (preset) pass = preset;
+    else if (current) {
       const portrait = trusted ? previous.portrait : PORTRAIT_IDS[Math.floor(random() * PORTRAIT_IDS.length)];
       pass = trusted ? previous : { name: PORTRAIT_NAMES[portrait], portrait };
     }
@@ -2204,12 +2207,24 @@ export function createLocalGameApi({
       }
       const existingActive = activeProfile(existingState);
       if (getPlatformNickname) {
-        // Save files and cloud restores carry progress. Keep only the identity
-        // already registered in this Toy, or assign a platform-safe preset.
+        // Save files carry progress only. Keep the identity already registered
+        // in this Toy, or assign a platform-safe preset. The player's own cloud
+        // record is different: this Toy wrote it, with a name Bilibili returned,
+        // so it brings back the whole hunter licence.
+        const owner = parsed.kind === "memory-code" ? options?.identity : null;
         for (const [id, profile] of Object.entries(nextState.profiles ?? {})) {
           if (!profile || typeof profile !== "object") continue;
-          const localProfile = id === nextState.activeProfileId ? existingActive : null;
+          const localProfile = id !== nextState.activeProfileId ? null
+            : owner && islandPass(profile.bookState?.islandPass)
+              ? { bookState: profile.bookState, toyNickname: islandPass(profile.bookState.islandPass).name }
+              : existingActive;
           nextState.profiles[id] = normalizeToyProfile(profile, localProfile);
+        }
+        if (owner) {
+          const card = { ...activeProfile(nextState), id: owner.profileId, createdAt: Math.min(owner.createdAt, timestamp) };
+          delete nextState.profiles[nextState.activeProfileId];
+          nextState.profiles[card.id] = card;
+          nextState.activeProfileId = card.id;
         }
       }
       const nextActive = activeProfile(nextState);
@@ -2443,6 +2458,7 @@ export function createLocalGameApi({
     return {
       profileId: String(profile.id || "default"),
       ...(getPlatformNickname ? {
+        identity: { profileId: String(profile.id), createdAt: Number(profile.createdAt) || timestamp },
         localCommitId: profile.toyCommitId ?? null,
         unstarted: isUnstartedBookGuest(profile) && Object.keys(state.profiles).length === 1 &&
           !profile.luck && !profile.extensions && !profile.paidPacksCountOffset &&

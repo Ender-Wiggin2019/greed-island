@@ -12,7 +12,7 @@
   background-position: center;
   background-size: cover;
   background-color: var(--night-800);
-  --edge: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --edge: max(14px, var(--gi-safe-left, env(safe-area-inset-left, 0px)), var(--gi-safe-right, env(safe-area-inset-right, 0px)));
   --arena-width: min(820px, 94vw);
   --desk: min(730px, 92vw);
   --head: clamp(54px, 7.8vh, 75px);
@@ -50,7 +50,7 @@
   color: var(--cream);
 }
 .na-hud {
-  padding-top: env(safe-area-inset-top);
+  padding-top: var(--gi-safe-top, env(safe-area-inset-top, 0px));
   border-bottom: 3px solid var(--ink-900);
   box-shadow: 0 4px 0 var(--ink-soft);
   padding-bottom: 12px;
@@ -593,8 +593,8 @@
   top: 14px;
 }
 .na-dock {
-  height: calc(var(--deck) + env(safe-area-inset-bottom));
-  padding: 0 var(--edge) max(10px, env(safe-area-inset-bottom));
+  height: calc(var(--deck) + var(--gi-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  padding: 0 var(--edge) max(10px, var(--gi-safe-bottom, env(safe-area-inset-bottom, 0px)));
   justify-content: center;
   gap: clamp(10px, 1.7vh, 18px);
   border-top: 4px solid var(--ink-900);
@@ -1491,7 +1491,7 @@
     font-size: 14px;
   }
   .na .na-dock {
-    padding-bottom: max(4px, env(safe-area-inset-bottom));
+    padding-bottom: max(4px, var(--gi-safe-bottom, env(safe-area-inset-bottom, 0px)));
     gap: 6px;
   }
   .na .na-pulse,

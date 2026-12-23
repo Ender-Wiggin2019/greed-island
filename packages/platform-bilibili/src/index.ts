@@ -3,7 +3,7 @@
  *
  * Full-featured PlatformHost wiring all Bilibili Toy SDK capabilities behind
  * the @gi/runtime-contract interface:
- *   - One-shot startup capability probing (sync capabilities snapshot)
+ *   - Bounded startup probing; a slow App upgrades the snapshot when it answers
  *   - Container safeArea & orientation sync
  *   - 5-Key chunked GI2 cloud save sync with 307044 backoff
  *   - Configurable OfferCatalog (One-Click Triple -> 3 pure_slot, Charge -> 1 stereo_art, etc.)
@@ -80,8 +80,21 @@ const PROBE_ABILITIES = [
  * Keep startup bounded even when the Toy bridge never answers a handshake.
  * The budget is shared by capability probing and the first container read;
  * callers can lower it in tests or for an explicitly constrained host.
+ * It only limits how long the page waits: the probe itself keeps going.
  */
 export const DEFAULT_BILIBILI_INIT_TIMEOUT_MS = 1_500;
+
+/**
+ * On a cold start the host script loads after our iframe and the SDK's own
+ * handshake gives up after 10 s. It then reports a list without the App
+ * abilities instead of an error, so an App answer without them is asked again.
+ */
+const RECONNECT_DELAYS_MS = [1_500, 5_000, 15_000] as const;
+const CONTAINER_READ_TIMEOUT_MS = 4_000;
+
+export function isBilibiliApp(userAgent = globalThis.navigator?.userAgent ?? ""): boolean {
+  return /BiliApp|BiliHarmony/i.test(userAgent);
+}
 
 export interface CreateBilibiliPlatformOptions {
   /** Explicit SDK injection (for tests or MockToySdk); defaults to global `window.toy` */
@@ -102,15 +115,23 @@ export interface CreateBilibiliPlatformOptions {
   readonly autoImmersive?: boolean;
   /** Overall startup budget shared by capability probing and viewport init. */
   readonly initTimeoutMs?: number;
+  /** Running inside the Bilibili App; defaults to the user agent. */
+  readonly inApp?: boolean;
+  /** Waits between probes while an App has not reported its container. */
+  readonly reconnectDelaysMs?: readonly number[];
   readonly now?: () => number;
 }
 
 export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = {}): PlatformHost {
   const sdk = options.sdk !== undefined ? options.sdk : getGlobalToySdk();
   const mayRequestProfile = options.profileEnabled !== false && typeof sdk?.getUserProfile === "function";
-  const supportMap = new Map<string, boolean>();
+  const inApp = options.inApp ?? isBilibiliApp();
+  const reconnectDelays = options.reconnectDelaysMs ?? RECONNECT_DELAYS_MS;
+  let supportMap = new Map<string, boolean>();
   const isSupported = (ability: string): boolean => Boolean(supportMap.get(ability));
   let initGeneration = 0;
+  let answered = !sdk; // one complete probe has come back
+  let settled = !sdk; // and no further probe is planned
 
   const assets = options.assets ?? createAssetResolver({
     mode: "relative-hashed",
@@ -120,8 +141,9 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
   });
 
   const buildCapabilities = (): CapabilitiesSnapshot => {
-    const isApp = isSupported("getContainerState") || isSupported("saveImageToAlbum");
+    const isApp = inApp || isSupported("getContainerState") || isSupported("saveImageToAlbum");
     return Object.freeze({
+      pending: !answered,
       runtimeEnv: isApp ? "bilibili-app" : "bilibili-web",
       isAppContainer: isApp,
       containerSafeArea: isSupported("getContainerState"),
@@ -157,29 +179,31 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
   };
 
   let capabilities: CapabilitiesSnapshot = buildCapabilities();
+  const capabilityListeners = new Set<() => void>();
 
-  const viewport = createBilibiliViewportAdapter({ sdk, isSupported });
+  const viewport = createBilibiliViewportAdapter({ sdk, isSupported, inApp, settled: () => settled });
   const media = createBilibiliMediaAdapter({ sdk, isSupported });
   const identity = createBilibiliIdentityAdapter({ sdk, isSupported, now: options.now });
   const navigation = createBilibiliNavigationAdapter({ sdk, isSupported });
   const leaderboard = createBilibiliLeaderboardAdapter({ sdk, isSupported, boardMap: options.boardMap });
 
-  let saveSync = createBilibiliCloudSyncDriver({
+  // Built once and gated by the live snapshot: a late upgrade switches them on
+  // without dropping a running sync, a claim or anyone's subscription.
+  const saveSync = createBilibiliCloudSyncDriver({
     sdk,
-    enabled: false,
+    enabled: () => capabilities.cloudSync,
     deviceId: options.deviceId,
     hashString: options.hashString,
     minPushIntervalMs: options.cloudSync?.minPushIntervalMs,
     milestonePushIntervalMs: options.cloudSync?.milestonePushIntervalMs,
     now: options.now,
   });
-  let sharedStorage = createBilibiliSharedStorageAdapter({
+  const buildSharedStorage = () => createBilibiliSharedStorageAdapter({
     sdk,
     storageId: options.sharedStorageId ?? "",
     isSupported,
   });
-
-  let entitlements = createBilibiliEntitlementService({
+  const entitlements = createBilibiliEntitlementService({
     sdk,
     offers: options.offers ?? [],
     namespace: "bilibili",
@@ -188,12 +212,99 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
     getCachedUserLevel: () => identity.getCachedProfile()?.level,
     now: options.now,
   });
+  let sharedStorage = buildSharedStorage();
 
   const hideListeners = new Set<() => void>();
   const showListeners = new Set<() => void>();
   const closeListeners = new Set<() => void>();
   let offPageClose: (() => void) | null = null;
+  let immersiveRequested = false;
   let onVisChange: (() => void) | null = null;
+
+  function fire(set: Set<() => void>): void {
+    for (const fn of set) {
+      try {
+        fn();
+      } catch {
+        /* one listener must not stop the others */
+      }
+    }
+  }
+
+  const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+  /** Ask for every ability. `map` fills in as answers arrive. */
+  function probe(): { map: Map<string, boolean>; done: Promise<void> } {
+    const map = new Map<string, boolean>();
+    const done = Promise.all(PROBE_ABILITIES.map(async (ability) => {
+      if (!mayRequestProfile && (ability === "getUserProfile" || ability === "getUserProfile.level")) return;
+      try {
+        map.set(ability, Boolean(await sdk!.isSupport(ability)));
+      } catch {
+        map.set(ability, false);
+      }
+    })).then(() => {});
+    return { map, done };
+  }
+
+  /** Publish one consistent snapshot, then attach whatever it made possible. */
+  async function apply(map: Map<string, boolean>, containerTimeoutMs = 0): Promise<void> {
+    const before = JSON.stringify(capabilities);
+    supportMap = new Map(map);
+    capabilities = buildCapabilities();
+    sharedStorage ??= buildSharedStorage();
+    watchPageClose();
+    if (JSON.stringify(capabilities) !== before) fire(capabilityListeners);
+    await viewport.init({ timeoutMs: containerTimeoutMs });
+    if (options.autoImmersive && !immersiveRequested && isSupported("setContainerMode")) {
+      immersiveRequested = true;
+      // After subscribing, so the first full state is never missed.
+      viewport.setMode({ immersive: true }).catch(() => { immersiveRequested = false; });
+    }
+  }
+
+  /** Resolves within the budget. Slower answers still land and upgrade the page. */
+  async function connect(budgetMs: number, delays: readonly number[]): Promise<void> {
+    const generation = ++initGeneration;
+    const current = () => generation === initGeneration;
+    let landed = false;
+    const land = async (map: Map<string, boolean>, attempt: number) => {
+      if (!current()) return;
+      landed = answered = true;
+      settled = !inApp || Boolean(map.get("getContainerState")) || attempt >= delays.length;
+      await apply(map, CONTAINER_READ_TIMEOUT_MS);
+      if (!settled) void retry(attempt).catch(() => {});
+    };
+    const retry = async (attempt: number) => {
+      await sleep(delays[attempt]);
+      if (!current()) return;
+      const next = probe();
+      await next.done;
+      await land(next.map, attempt + 1);
+    };
+
+    const { map, done } = probe();
+    await withTimeout(() => done.then(() => land(map, 0)), budgetMs);
+    // Out of time: start with the answers so far, `land` completes them later.
+    if (current() && !landed) await apply(map);
+  }
+
+  function watchPageClose(): void {
+    // Only after the App answered: the SDK subscribes once, drops a failed
+    // subscription silently and never retries it.
+    if (!sdk || offPageClose || !isSupported("onPageClose")) return;
+    try {
+      const off = sdk.onPageClose(() => {
+        fire(closeListeners);
+        fire(hideListeners);
+      });
+      if (typeof off === "function") offPageClose = off;
+    } catch {
+      // A bridge can advertise the hook but reject registration in a
+      // preview/web shell. Visibility handling remains available.
+      offPageClose = null;
+    }
+  }
 
   const host: PlatformHost = {
     id: "bilibili-toy",
@@ -201,113 +312,33 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
     get capabilities() {
       return capabilities;
     },
+    subscribeCapabilities(listener) {
+      capabilityListeners.add(listener);
+      return () => capabilityListeners.delete(listener);
+    },
     assets,
     extensionInterpreter: createStandardPlatformExtensionInterpreter("bilibili"),
 
     async init() {
-      const generation = ++initGeneration;
-      const initDeadline = Date.now() + normalizeTimeoutMs(options.initTimeoutMs, DEFAULT_BILIBILI_INIT_TIMEOUT_MS);
-
-      if (sdk) {
-        // Do not write supportMap from individual probe continuations. A late
-        // bridge response must not mutate the capability snapshot after the
-        // bounded startup probe has completed.
-        const nextSupportMap = new Map<string, boolean>();
-        for (const ability of PROBE_ABILITIES) nextSupportMap.set(ability, false);
-        await Promise.all(PROBE_ABILITIES.map(async (ability) => {
-          if (!mayRequestProfile && (ability === "getUserProfile" || ability === "getUserProfile.level")) return;
-          const remainingMs = initDeadline - Date.now();
-          if (remainingMs <= 0) return;
-          const result = await withTimeout(() => sdk.isSupport(ability), remainingMs);
-          if (result !== undefined) nextSupportMap.set(ability, Boolean(result));
-        }));
-
-        // A newer init owns the snapshot. This also prevents an older init's
-        // late completion from replacing a newer, already-established state.
-        if (generation !== initGeneration) return;
-        supportMap.clear();
-        for (const [ability, supported] of nextSupportMap) supportMap.set(ability, supported);
-      }
-      if (generation !== initGeneration) return;
-      capabilities = buildCapabilities();
-
-      await viewport.init({ timeoutMs: Math.max(0, initDeadline - Date.now()) });
-      if (generation !== initGeneration) return;
-      if (options.autoImmersive && isSupported("setContainerMode")) {
-        viewport.setMode({ immersive: true }).catch(() => {});
-      }
-
-      // Rebuild cloud sync and entitlements now that real supportMap is populated
-      saveSync = createBilibiliCloudSyncDriver({
-        sdk,
-        enabled: capabilities.cloudSync,
-        deviceId: options.deviceId,
-        hashString: options.hashString,
-        minPushIntervalMs: options.cloudSync?.minPushIntervalMs,
-        milestonePushIntervalMs: options.cloudSync?.milestonePushIntervalMs,
-        now: options.now,
-      });
-
-      sharedStorage = createBilibiliSharedStorageAdapter({
-        sdk,
-        storageId: options.sharedStorageId ?? "",
-        isSupported,
-      });
-
-      entitlements.dispose();
-      entitlements = createBilibiliEntitlementService({
-        sdk,
-        offers: options.offers ?? [],
-        namespace: "bilibili",
-        isSupported,
-        navigate: navigation.openTarget,
-        getCachedUserLevel: () => identity.getCachedProfile()?.level,
-        now: options.now,
-      });
-
-      if (sdk && isSupported("onPageClose") && !offPageClose) {
-        try {
-          const off = sdk.onPageClose(() => {
-            for (const fn of closeListeners) {
-              try {
-                fn();
-              } catch {
-                /* ignore */
-              }
-            }
-            for (const fn of hideListeners) {
-              try {
-                fn();
-              } catch {
-                /* ignore */
-              }
-            }
-          });
-          if (typeof off === "function") offPageClose = off;
-        } catch {
-          // A bridge can advertise the hook but reject registration in a
-          // preview/web shell. Visibility handling below remains available.
-          offPageClose = null;
-        }
-      }
-
       if (typeof document !== "undefined" && !onVisChange) {
         onVisChange = () => {
-          const set = document.visibilityState === "hidden" ? hideListeners : showListeners;
-          for (const fn of set) {
-            try {
-              fn();
-            } catch {
-              /* ignore */
-            }
-          }
+          const visible = document.visibilityState !== "hidden";
+          fire(visible ? showListeners : hideListeners);
+          // The bridge may have come up while the player was away.
+          if (visible && inApp && sdk && settled && !isSupported("getContainerState")) void connect(0, []);
         };
         document.addEventListener("visibilitychange", onVisChange);
+      }
+      if (sdk) {
+        await connect(normalizeTimeoutMs(options.initTimeoutMs, DEFAULT_BILIBILI_INIT_TIMEOUT_MS), reconnectDelays);
+      } else {
+        await viewport.init({ timeoutMs: 0 });
       }
     },
 
     dispose() {
       initGeneration += 1;
+      capabilityListeners.clear();
       viewport.dispose();
       entitlements.dispose();
       try {
@@ -349,12 +380,8 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
     },
 
     media,
-    get entitlements() {
-      return entitlements;
-    },
-    get saveSync() {
-      return saveSync;
-    },
+    entitlements,
+    saveSync,
     get sharedStorage() {
       return sharedStorage;
     },

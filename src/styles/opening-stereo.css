@@ -8,7 +8,7 @@
   --stereo-accent: var(--sun);
   --stereo-secondary: var(--sky);
   position: fixed;
-  top: clamp(128px, 17vh, 176px);
+  top: max(clamp(128px, 17vh, 176px), calc(var(--gi-safe-top) + 58px));
   left: 50%;
   z-index: 31;
   display: grid;
@@ -127,7 +127,7 @@
 
 @media (max-width: 560px) {
   .opening-stereo-highlight {
-    top: 112px;
+    top: max(112px, calc(var(--gi-safe-top) + 54px));
     grid-template-columns: auto minmax(0, 1fr);
     max-width: calc(100vw - 20px);
     padding-right: 10px;

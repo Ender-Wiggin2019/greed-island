@@ -1142,7 +1142,7 @@
 /* Celebratory Callout Banner */
 .opening-callout {
   position: fixed;
-  top: 78px;
+  top: max(78px, calc(var(--gi-safe-top) + 12px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
@@ -1233,7 +1233,7 @@
 /* Intermediate False-Out Breakthrough Pulse Banner (e.g. Purple -> S Orange before SS Eclipse!) */
 .gi-breakthrough-banner {
   position: fixed;
-  top: clamp(82px, 13vh, 126px);
+  top: max(clamp(82px, 13vh, 126px), calc(var(--gi-safe-top) + 12px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 32;
@@ -3320,7 +3320,7 @@
   }
 
   .opening-callout {
-    top: 66px;
+    top: max(66px, calc(var(--gi-safe-top) + 8px));
     max-width: calc(100vw - 28px);
     padding: 8px 14px;
     white-space: normal;

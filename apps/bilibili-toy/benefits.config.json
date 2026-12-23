@@ -1,4 +1,15 @@
 {
+  "follow": {
+    "enabled": true,
+    "authorMid": "12411973",
+    "title": "关注见面礼",
+    "subtitle": "关注 UP 主即可领取",
+    "actionLabel": "前往关注",
+    "packId": "rare",
+    "packName": "稀有包",
+    "count": 1,
+    "art": "/art/shop-v3/rare-384.webp"
+  },
   "triple": {
     "enabled": true,
     "bvid": "BV1oESwzrEkU",
