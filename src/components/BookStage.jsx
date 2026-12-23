@@ -1879,11 +1879,15 @@ export default function BookStage({
         if (selected && !e.target.closest?.(".gb-inspector, [data-sel], .affix-detail, dialog")) setSelected(null);
       }}
     >
-      <div className="gb-summon" aria-hidden="true">
-        <div className="gb-summon-rays" />
-        <GreedEmblem size={260} spin className="gb-summon-ring" />
-        <div className="gb-summon-word">BOOK!</div>
-      </div>
+      {/* Gone once the book lies open: the emblem spins for ever, and its rays
+          alone are a layer larger than the screen. */}
+      {phase !== "open" && phase !== "closing" && (
+        <div className="gb-summon" aria-hidden="true">
+          <div className="gb-summon-rays" />
+          <GreedEmblem size={260} spin className="gb-summon-ring" />
+          <div className="gb-summon-word">BOOK!</div>
+        </div>
+      )}
 
       {/* ======== Cover (summon / open / close) ======== */}
       <div className="gb-cover" aria-hidden="true">

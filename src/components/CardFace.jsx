@@ -115,7 +115,8 @@ export default React.memo(function CardFace({
   const { frame: activeFrame } = useCardFrame();
   const frame = previewFrame || activeFrame;
   // 画质「流畅」 prints every card flat, wherever it is shown.
-  const flat = useRenderQuality() === "low";
+  const quality = useRenderQuality();
+  const flat = quality === "low";
   const lite = flat || wantsLite;
   const tilt = !flat && wantsTilt;
   const idleWobble = !flat && wantsWobble;
@@ -129,8 +130,12 @@ export default React.memo(function CardFace({
   const innateShimmer = hasAutoShimmer(card, variant);
   const liveAutoShimmer = autoShimmer ?? (!lite && innateShimmer);
   const ambientGlow = full || tier.id !== "matte";
+  // A pocket-sized print is never turned over or tilted. Without its back and
+  // its 3D scene it is part of the page instead of a GPU layer of its own.
+  const printed = thumbnail && lite && !tilt && !flipped;
 
   const foilCanvasRef = useRef(null);
+  const rotatorRef = useRef(null);
   const useWebGLFoil = !lite || tilt || showcase || idleWobble || liveAutoShimmer;
   const usePhysicalLayers = !lite && (full || tier.order >= 3);
   const useSparkleLayer = !lite && (full || tier.order >= 4);
@@ -174,6 +179,8 @@ export default React.memo(function CardFace({
     showcase,
     baseOpacity: ambientGlow ? baseRestOpacity : 0.22,
     phase,
+    lean: quality !== "high",
+    tiltRef: rotatorRef,
     onFrame: useWebGLFoil ? paintFoil : null,
   });
 
@@ -189,6 +196,7 @@ export default React.memo(function CardFace({
     tier.key,
     compact ? "is-compact" : "",
     lite ? "is-lite" : "",
+    printed ? "is-print" : "",
     flipped ? "is-flipped" : "",
     tilt ? "is-tiltable" : "",
     innateShimmer ? "has-auto-shimmer" : "",
@@ -210,7 +218,7 @@ export default React.memo(function CardFace({
       lang={language === "zh" ? "zh-Hans" : language}
       {...handlers}
     >
-      <div className="gi-card-rotator" data-opening-face={openingArt ? "" : undefined}>
+      <div ref={rotatorRef} className="gi-card-rotator" data-opening-face={openingArt ? "" : undefined}>
         {/* FRONT FACE */}
         <article className="gi-card-face gi-card-front">
           {full ? (
@@ -308,7 +316,7 @@ export default React.memo(function CardFace({
         </article>
 
         {/* BACK FACE (for 3D flip inspection) */}
-        {!openingArt && (
+        {!openingArt && !printed && (
           <div className="gi-card-face gi-card-back-side" aria-hidden={!flipped}>
             <CardBack compact={compact} previewFrame={frame} />
           </div>

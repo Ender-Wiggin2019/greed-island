@@ -141,9 +141,41 @@
 /* ---------- Everywhere, 流畅 ---------- */
 
 [data-render-quality="low"] .gi-auto-sheen::before { content: none; }
-[data-render-quality="low"] :is(.topbar, .topbar nav, .opening-overlay *) {
+[data-render-quality="low"] .opening-overlay * {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+/* ---------- Header and tab bar, 均衡 and 流畅 ----------
+   A blurred bar is redrawn whenever anything on the screen moves, and the alert
+   ring inside the tab bar never stopped moving. */
+:root:not([data-render-quality="high"]) :is(.topbar, .topbar nav) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: rgba(26, 18, 71, 0.97);
+}
+:root:not([data-render-quality="high"]) .nav-alert::after {
+  animation-iteration-count: 4;
+  animation-fill-mode: forwards;
+}
+
+/* ---------- Card detail, 均衡 and 流畅 ----------
+   The card greets you once and then rests until it is touched (useSpringTilt
+   `lean`). Around it nothing may move either, or the phone keeps drawing the
+   whole dialog for as long as it is open. */
+:root:not([data-render-quality="high"]) .dialog::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: rgba(18, 12, 51, 0.84);
+}
+:root:not([data-render-quality="high"]) .detail-spotlight::after {
+  animation: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  opacity: 0.16;
+}
+:root:not([data-render-quality="high"]) .card-detail .gi-card-root .gi-auto-sheen::before {
+  animation-iteration-count: 2;
 }
 
 /* ---------- The shop behind an open stage ---------- */
@@ -156,3 +188,9 @@
   visibility: hidden;
   transition: visibility 0s linear 0.45s;
 }
+
+/* An open Book! covers everything below the header, so the full-screen ground
+   behind it goes too. While it is summoned or closed, the page still shows. */
+.shell:has(> .gb-stage.phase-open) > .ambient-field { visibility: hidden; }
+.shell:has(> .gb-stage.phase-open)::before,
+.shell:has(> .gb-stage.phase-open)::after { display: none; }
