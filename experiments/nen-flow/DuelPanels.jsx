@@ -83,6 +83,7 @@ const lines = {
   1025: "躲过本次偷袭",
   1026: "挡下三次攻击",
   1035: "全场护住卡袋",
+  1039: "带战利品脱身",
 };
 function CardImage({ card }) {
   return <img src={cardFace(card)} alt={card.hidden ? "暗牌" : card.name || card.id} draggable="false" />;
@@ -127,7 +128,7 @@ function Pouch({ cards, select, target, blind }) {
 
 function spellHint(id, view) {
   if (view.player.wallToReflect && ["1003", "1019"].includes(id)) return "出战加成 · 反射";
-  if (view.rhythm.phase !== "attack") return lines[id];
+  if (id === "1039" || view.rhythm.phase !== "attack") return lines[id];
   if (id === "1028") {
     if (view.npcStatus.wall) return "击碎防壁";
     return view.pouch.cards.some((c) => c.hidden) ? "翻开暗牌" : "击落金币";
@@ -397,6 +398,7 @@ function ImpactCall({ event }) {
     hurt: "失守了！",
     block: "挡住了！",
     strike: "奇袭命中！",
+    escape: "带战利品脱身！",
     spell: spellName + "生效！",
   }[effect];
   const cards = gained.length ? gained : lost;

@@ -40,7 +40,7 @@ import VersionGateDialog from "./components/VersionGateDialog.tsx";
 import { HelpSealGlyph, NenGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
 import ShopGuide from "./components/ShopGuide";
-import { AwardedCards, TravelTools } from "./components/TravelTools";
+import { AccompanyGuide, AwardedCards, TravelTools } from "./components/TravelTools";
 import { FieldGuide } from "./components/FieldGuide";
 import { shouldBlockLeave } from "./utils/leave-guard";
 import UpdateToast from "../shared/ui/UpdateToast.jsx";
@@ -61,8 +61,9 @@ import { copyTextToClipboard } from "./utils/share-export";
 import ShopHero from "./components/ShopHero";
 import EventProgressBar from "./components/EventProgressBar.tsx";
 import LiveWorkbench from "./widgets/LiveWorkbench.tsx";
-import SpellDock from "./components/SpellDock";
+import SpellDock, { SpellSheet } from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
+import { usesRhythmDuel } from "./domain/rhythm-battle.js";
 import EventStage from "./components/EventStage";
 import DesignatedTrialModal from "./components/DesignatedTrialModal";
 import IslandMap from "./components/IslandMap";
@@ -261,6 +262,8 @@ function Game({ fromTitle }) {
   const [modal, setModal] = useState(null);
   const [detail, setDetail] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [accompanyRosterOwner, setAccompanyRosterOwner] = useState(null);
+  const [dismissedAccompanyOwner, setDismissedAccompanyOwner] = useState(null);
   const [opening, setOpening] = useState(null);
   const openingRef = useRef(null);
   openingRef.current = opening;
@@ -1094,7 +1097,8 @@ function Game({ fromTitle }) {
   const openAdventureStage = useCallback((adv) => {
     setDuelBriefing(null);
     if (adv?.battle) setAdventureStage({
-      type: "battle", view: adv.battle, rhythm: Boolean(adv.rhythm || adv.battle.rhythm), key: "b" + Date.now(),
+      // An old in-progress hand cannot be converted to a fresh three-phrase duel.
+      type: "battle", view: adv.battle, rhythm: usesRhythmDuel(adv.battle), key: "b" + Date.now(),
     });
     else if (adv?.designatedTrial || adv?.pendingDesignatedTrial) {
       setAdventureStage({
@@ -1174,7 +1178,7 @@ function Game({ fromTitle }) {
         entry: cast.arena.entry || "brief",
         key: "a" + Date.now(),
       });
-    } else if (cast.battle && !cast.battle.tutorial && cast.battle.canSwitchPreset) {
+    } else if (cast.battle?.canSwitchPreset && usesRhythmDuel(cast.battle)) {
       setDuelBriefing({ battle: cast.battle, journey: null });
     } else if (cast.battle || cast.event) {
       openAdventureStage(cast);
@@ -1240,7 +1244,7 @@ function Game({ fromTitle }) {
   }, []);
   const showDuel = useCallback((battle) => {
     if (!battle) return;
-    if (!battle.tutorial && battle.canSwitchPreset) setDuelBriefing({ battle, journey: null });
+    if (battle.canSwitchPreset && usesRhythmDuel(battle)) setDuelBriefing({ battle, journey: null });
     else openAdventureStage({ battle });
   }, [openAdventureStage]);
   const acceptArenaDuel = useCallback(async (npcId, bountyId) => {
@@ -1921,6 +1925,23 @@ function Game({ fromTitle }) {
       : adventure?.pendingEventPreview
         ? { kind: "event", title: t("如果电视 · {title}", { title: adventure.pendingEventPreview.title ? tx(adventure.pendingEventPreview.title) : t("频道预告") }) }
         : null;
+  // Wait for the actual grant and all higher-priority rewards. Opening the
+  // list uses the regular spell picker and never casts a card by itself.
+  const accompanySpell = adventure?.spells?.find((spell) => String(spell.id) === "1039" && spell.count > 0);
+  const canShowAccompany = Boolean(canShowNotice && accompanySpell && !activeTrip && !adventure?.battle
+    && !busy && !pendingSeriesRewards && !pendingDuelRewards && !tradeDialogOpen && !growthShow
+    && (page === "shop" || page === "map" || page === "book") && (page !== "shop" || !unlockEntries.length));
+  const finishAccompanyGuide = async (visit) => {
+    const owner = session.user.id;
+    try {
+      await adventureCall("adventure/ack", { kind: "accompany-guide", expectedUserId: owner }, null, { quiet: true });
+    } catch {
+      // A failed acknowledgement should never lock the player in the guide.
+      // Leave the saved flag pending so it can be acknowledged after reload.
+      setDismissedAccompanyOwner(owner);
+    }
+    if (visit && sessionRef.current?.user?.id === owner) setAccompanyRosterOwner(owner);
+  };
   const journeyReady = Boolean(adventure?.eventGauge?.ready || adventure?.eventGauge?.nextMainStoryId === BISKY_STORY) && !activeTrip;
   const freePackTotal = Object.entries(session?.book?.freePacks || {}).reduce(
     (sum, [id, n]) => sum + (packsById.has(id) && id !== "stereo_art" && !(id === "full_art" && fullArtRemaining === 0) ? Math.max(0, Number(n) || 0) : 0),
@@ -2227,10 +2248,8 @@ function Game({ fromTitle }) {
                     onTrigger={triggerJourney}
                     onResume={resumeJourney}
                   />
-                  <TravelTools adventure={adventure} byId={byId} ownedCardIds={ownedCardIds} owned={owned}
-                    bookState={session.bookState} busy={Boolean(busy || triggeringJourney || adventureStage)}
-                    onCast={castSpell} onInspectCard={showDetail} onMap={openMapPage}
-                    onResume={() => adventure?.battle ? showDuel(adventure.battle) : resumeJourney()} />
+                  <TravelTools adventure={adventure} byId={byId} ownedCardIds={ownedCardIds}
+                    bookState={session.bookState} onInspectCard={showDetail} />
                 </section>
               )}
 
@@ -2555,6 +2574,7 @@ function Game({ fromTitle }) {
             <RhythmDuelStage
               key={adventureStage.key}
               battle={adventure?.battle || adventureStage.view}
+              allowPractice={Boolean(arenaUnlocked)}
               profile={adventure?.nenArena}
               match={session?.bookState?.nenArena?.match}
               onArena={mapCall}
@@ -2806,25 +2826,25 @@ function Game({ fromTitle }) {
                     </div>
                   </div>
 
-                  {arenaUnlocked && liveBattle?.canSwitchPreset && (
+                  {usesRhythmDuel(liveBattle) && (
                     <button
                       type="button"
                       className="gi-brief-rhythm"
                       disabled={switchingPreset}
                       onClick={() => {
                         playClick();
-                        openAdventureStage({ battle: liveBattle, rhythm: true });
+                        openAdventureStage({ battle: liveBattle });
                       }}
                     >
                       <NenGlyph name="music" size={24} />
                       <span>
                         <b>{t("节奏迎战")}</b>
-                        <small>{t("跟拍接招，成功就能出一张牌。可先和比斯吉对练。")}</small>
+                        <small>{t("看清招式，跟着节拍接招。击溃对手后可用一张咒语进攻。")}</small>
                       </span>
                     </button>
                   )}
-                  <div className="gi-brief-actions">
-                    {(hasAccompany || hasCloak) && (
+                  {(hasAccompany || hasCloak) && (
+                    <div className="gi-brief-actions">
                       <button
                         type="button"
                         className="gi-btn gi-btn--night"
@@ -2837,19 +2857,8 @@ function Game({ fromTitle }) {
                       >
                         {hasCloak ? t("秘密斗篷隐身绕开") : t("用 1 张同行直接绕开")}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="gi-btn"
-                      disabled={switchingPreset}
-                      onClick={() => {
-                        playClick();
-                        openAdventureStage({ battle: liveBattle });
-                      }}
-                    >
-                      {t("亮牌迎战")}
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               </Dialog>
             );
@@ -3019,6 +3028,13 @@ function Game({ fromTitle }) {
             onOpenStarter={openStarter}
             onClose={close}
           />
+        ) : accompanyRosterOwner && accompanyRosterOwner === session?.user?.id && accompanySpell && !adventureStage ? (
+          <SpellSheet key="first-accompany-roster" spell={accompanySpell} travelRoster={adventure.travelRoster?.["1039"]}
+            byId={byId} owned={owned} ownedCardIds={ownedCardIds} busy={Boolean(busy)}
+            onCast={castSpell} onInspectCard={showDetail} onClose={() => setAccompanyRosterOwner(null)}
+            onDone={() => setAccompanyRosterOwner(null)} />
+        ) : canShowAccompany && adventure.accompanyGuidePending && dismissedAccompanyOwner !== session.user.id ? (
+          <AccompanyGuide key={session.user.id} onFinish={finishAccompanyGuide} />
         ) : showAdjustmentNotices ? (
           <CardAdjustmentsDialog
             releases={adjustmentNotices}

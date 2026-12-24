@@ -168,9 +168,9 @@ registerDict({
 
   // ---- 2026-12-17 announcement ----
   "新增对战玩法「节奏迎战」": { ja: "新しい対戦モード「リズム対戦」", en: "Introducing Rhythm Duel" },
-  "对决时，试试新的「节奏迎战」！你也可以继续选择熟悉的「亮牌迎战」。": {
-    ja: "対戦で新しい「リズム対戦」を試してみましょう！おなじみの「カードを見せて応戦」も引き続き選べます。",
-    en: "In a duel, try the new “Rhythm Duel”! You can still choose the familiar “Accept Duel”.",
+  "正式对决采用「节奏迎战」。看清对手的动作，跟着节拍接招。": {
+    ja: "実戦は「リズム対戦」です。相手の動きを見て、リズムに合わせて技を返しましょう。",
+    en: "All live duels use Rhythm Duel. Read your opponent’s moves and respond to the beat.",
   },
   "跟着比斯吉逐课学习": { ja: "ビスケと一課ずつ学ぶ", en: "Learn with Biscuit, Lesson by Lesson" },
   "从地图进入「念力修行」，跟比斯吉学会缠、绝、练、发。看清对手的动作，跟着节拍接招。": {

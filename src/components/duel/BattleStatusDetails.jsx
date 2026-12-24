@@ -63,10 +63,10 @@ export function BattleStatusDetails({ status, onClose, sideLabel = "战斗状态
         onClose?.();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
   }, [status, onClose]);
 

@@ -124,6 +124,26 @@ including `rare`; a one-card rare opening is not forced to full art. An
 insufficient balance returns HTTP 409 with error code `INSUFFICIENT_COINS`; the
 balance is never accepted from the client.
 
+### First Accompany card guide
+
+The first real acquisition of card `1039` (`同行`) from a pack or an adventure
+reward sets the persistent `adventure.accompanyGuidePending` flag. The flag is
+also present in `session.adventure`; previews never set it. `catalogUnlocked`
+is the permanent first-acquisition register, so duplicate draws, cards that
+were spent and later obtained again, and old saves that already recorded `1039`
+do not reopen the guide.
+
+Dismiss the pending guide through the existing adventure acknowledgement route:
+
+```json
+POST /api/adventure/ack
+{ "kind": "accompany-guide", "expectedUserId": "<current user id>" }
+```
+
+The normal `expectedUserId` session guard applies. A successful acknowledgement
+atomically clears the persistent pending flag with the action (the field is
+omitted when no guide is pending).
+
 `GET /api/collection` (alias: `/api/cards/collection`)
 
 Returns `{ "cards": [{ "card": <catalog card>, "variant": "normal|alt", "copies": n }], "count": n }`.
@@ -179,10 +199,11 @@ untouched. Once Turn 1 action begins, switching returns HTTP 409 with
 
 ## Rhythm duels
 
-A regular, untouched encounter can enter rhythm mode through the same
-`POST /api/battle/action` transaction as the classic duel. Each request must
-supply the current `battleId` and integer `turn`. The scripted first duel
-keeps its original actions.
+New Book! encounters use the Nen rhythm stage through
+`POST /api/battle/action`. An active spell encounter may start `nen-v2`
+before the practice arena unlocks. This does not unlock training or invitations.
+Each rhythm request must supply the current `battleId` and integer `turn`.
+Already-played legacy hands and old scripted tutorials keep their original actions.
 
 | Kind | Additional request data | Accepted transition |
 | --- | --- | --- |
@@ -210,7 +231,10 @@ Node and the Worker share the same action rules.
 A valid response contains the updated `battle` or an ended result with
 `battle` set to null and `outcome.rhythm` containing `history`, `damage`
 and `kept`. Two unblocked attacks forfeit this encounter's spoils.
-A duel lasts at most three exchanges and can end earlier on a win.
+A duel lasts at most three exchanges. Clearing the card pouch early wins.
+In `nen-v2`, passing all three phrases also wins, including against a
+four-card pouch. With loot at stake, using 1039 between phrases escapes
+with the loot without earning a victory or a bounty.
 HTTP 409 rejects repeated, early or incompatible actions. Retrieve the
 current session after a lost response before retrying. An already committed
 card cannot be spent again for that turn.

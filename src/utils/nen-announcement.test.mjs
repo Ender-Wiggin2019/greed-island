@@ -36,9 +36,10 @@ test("Book! travel announcement is newest, persistent and v2-only, and Nen annou
   const newest = sortAnnouncements(ANNOUNCEMENTS)[0];
   assert.equal(newest.id, "2026-12-25-travel-book");
   assert.equal(newest.date, "2026-12-25");
-  for (const phrase of ["同行", "设为主卡组", "五人念影", "命运骰台", "20%"]) {
+  for (const phrase of ["同行", "设为主卡组", "三人连擂", "命运骰台", "20%"]) {
     assert.ok(JSON.stringify(newest).includes(phrase), phrase);
   }
+  assert.doesNotMatch(JSON.stringify(ANNOUNCEMENTS), /五人念影|五人特训|亮牌迎战|旅途条下可以直接发动同行/);
   assert.equal(ANNOUNCEMENTS_SEEN_KEY, "gi:v2:announcements:seen");
   assert.deepEqual(
     unreadAnnouncements([newest], ANNOUNCEMENTS_SEEN_KEY).map(({ id }) => id),
@@ -57,7 +58,7 @@ test("Book! travel announcement is newest, persistent and v2-only, and Nen annou
     "新增对战玩法",
     "念力修行",
     "节奏迎战",
-    "亮牌迎战",
+    "跟着节拍接招",
     "三人连擂",
     "暗域",
     "无伤",

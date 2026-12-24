@@ -20,7 +20,6 @@ import DodgeballArenaModal from "./DodgeballArenaModal";
 import MapMinigameModal from "./MapMinigameModal";
 import NenArenaEntry from "./NenArenaEntry";
 import { BountyBoard } from "./BountyBoard";
-import { ShadowTraining } from "./ShadowTraining";
 import { LADDER } from "../../experiments/nen-arena/roster.js";
 import { canEnterLadder } from "../../experiments/nen-arena/progress.js";
 import "../styles/island-map.css";
@@ -307,7 +306,6 @@ export default function IslandMap({
   }, [initialSiteId, sites, visibleSites, arenaBattle]);
 
   const [selectedId, setSelectedId] = useState(defaultSiteId);
-  const [training, setTraining] = useState(false);
   const [selectedStages, setSelectedStages] = useState({});
   const [openModalSiteId, setOpenModalSiteId] = useState(null);
   const [launching, setLaunching] = useState(false);
@@ -614,15 +612,6 @@ export default function IslandMap({
                 onClick={() => { playClick(); onOpenArena("arena"); }}>
                 {t(ladderReady ? "前往连擂" : "参赛条件")}
               </button>
-            </div>
-          )}
-          {arenaFound && nenArena?.done?.includes("arena") && (
-            <div className="gi-map-ladder">
-              <TrophyCupGlyph size={26} />
-              <span><strong>{t("五人念影特训")}</strong><small>{t("比斯吉的彩蛋 · 极难")}</small></span>
-              <button type="button" className="gi-btn gi-btn--sm gi-btn--sea" disabled={arenaBusy}
-                onClick={() => { playClick(); setTraining(true); }}>{t("挑战念影")}</button>
-              {training && <ShadowTraining onClose={() => setTraining(false)} />}
             </div>
           )}
         </section>

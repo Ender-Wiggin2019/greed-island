@@ -22,6 +22,13 @@ import { BookCoverArt, GreedEmblem, LockMark, PageDecor, SleeveShine, SleeveSilh
 import BinderPager from "./book/BinderPager";
 import CardInspector from "./book/CardInspector";
 import { bookEdgeScroll, countEmptyBookPockets } from "./book/pocket-layout";
+import {
+  BOOK_TOUCH_LIFT_MS,
+  BOOK_TOUCH_MOVE_TOLERANCE,
+  isForeignPointer,
+  isLongPressDragSource,
+  touchPressShouldCancel,
+} from "../utils/book-touch.js";
 import { hasActionableHiddenEgg } from "./CardEasterEgg";
 import { GrowthTag, VaultTag, fmtNum } from "./book/SlotBadges";
 import {
@@ -108,9 +115,6 @@ import "../styles/greed-book.css";
 
 const GRID_CELLS = MAX_BOOK_CARDS; // 4 × 12 pockets at the 48-card cap; longer trays scroll on desktop
 const MOBILE_QUERY = "(max-width: 760px)";
-// Phone: how long a finger rests on a binder sleeve before it lifts (shorter
-// than the OS long-press menu, long enough that a scroll swipe never grabs).
-const TOUCH_LIFT_MS = 220;
 // Ghost card size (matches .gb-ghost width: 92px desktop / 70px phone).
 const GHOST_W = { desktop: 92, mobile: 70 };
 const CARD_RATIO = 2947 / 2048;
@@ -1370,7 +1374,7 @@ export default function BookStage({
 
   const startDrag = useCallback(() => {
     const d = dragRef.current;
-    if (!d || d.started) return;
+    if (!d || d.started || d.cancelled) return;
     d.started = true;
     d.el?.classList.remove("is-pressing");
     forgetDropBoxes(d);
@@ -1444,13 +1448,15 @@ export default function BookStage({
       window.removeEventListener("pointermove", d?.onMove);
       window.removeEventListener("pointerup", d?.onUp);
       window.removeEventListener("pointercancel", d?.onCancel);
+      window.removeEventListener("pointerdown", d?.onPointerDown, true);
       window.removeEventListener("touchmove", d?.onTouchMove);
+      window.removeEventListener("touchstart", d?.onTouchStart, true);
       clearTimeout(d?.pressTimer);
       if (d?.raf) cancelAnimationFrame(d.raf);
       if (!d) return;
       d.el?.classList.remove("is-pressing");
       if (!d.started) {
-        if (commit && d.source !== "sever") {
+        if (commit && !d.cancelled && d.source !== "sever") {
           // A tap: open the index card for this sleeve
           playClick();
           if (d.unknown) {
@@ -1505,12 +1511,15 @@ export default function BookStage({
 
   const beginPointer = useCallback(
     (e, cardId, source, fromIndex = -1, opts = {}) => {
-      if (phase !== "open" || e.button > 0 || dragRef.current) return;
+      if (phase !== "open" || e.button > 0 || e.isPrimary === false || dragRef.current) return;
       if (pagerRef.current?.busy?.()) return;
       const el = e.currentTarget;
       const rect = el.getBoundingClientRect();
       const draggable = opts.draggable !== false;
       const touch = e.pointerType !== "mouse";
+      const touchScrollSource = touch && isLongPressDragSource(source);
+      const touchLongPress = touchScrollSource && draggable;
+      const stage = stageRef.current;
       // Touch: the ghost rides above the finger so the drop target stays visible.
       const ghostW = mobile ? GHOST_W.mobile : GHOST_W.desktop;
       const d = {
@@ -1524,22 +1533,50 @@ export default function BookStage({
         deckCard: opts.deckCard !== false,
         startX: e.clientX,
         startY: e.clientY,
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        startScrollLeft: stage?.scrollLeft ?? 0,
+        startScrollTop: stage?.scrollTop ?? 0,
         x: e.clientX,
         y: e.clientY,
         offX: touch ? ghostW / 2 : Math.min(rect.width, 92) / 2,
         offY: touch ? ghostW * CARD_RATIO * 0.86 : Math.min(rect.height, 128) / 2,
         started: false,
+        cancelled: false,
         touch,
         lastHit: null,
       };
       dragRef.current = d;
       d.onMove = (ev) => {
+        if (isForeignPointer(ev.pointerId, d.pointerId) || ev.isPrimary === false) {
+          d.cancelled = true;
+          endDrag(false);
+          return;
+        }
         d.x = ev.clientX;
         d.y = ev.clientY;
         if (!d.started) {
+          const currentStage = stageRef.current;
+          const pressCancelled = touchScrollSource && touchPressShouldCancel({
+            startX: d.startX,
+            startY: d.startY,
+            x: ev.clientX,
+            y: ev.clientY,
+            scrollDeltaX: (currentStage?.scrollLeft ?? d.startScrollLeft) - d.startScrollLeft,
+            scrollDeltaY: (currentStage?.scrollTop ?? d.startScrollTop) - d.startScrollTop,
+            multiTouch: ev.isPrimary === false,
+          });
+          if (pressCancelled) {
+            d.cancelled = true;
+            endDrag(false);
+            return;
+          }
           const dist = Math.hypot(ev.clientX - d.startX, ev.clientY - d.startY);
-          if (!draggable || (d.touch && source === "binder")) {
-            if (dist > 10) endDrag(false); // let the page swipe / scroll take it
+          if (!draggable || touchScrollSource) {
+            if (dist > BOOK_TOUCH_MOVE_TOLERANCE) {
+              d.cancelled = true;
+              endDrag(false); // let the page swipe / scroll take it
+            }
             return;
           }
           if (dist > 6) startDrag();
@@ -1556,26 +1593,70 @@ export default function BookStage({
           if (hit) playCardHoverSlot();
         }
       };
-      d.onUp = () => endDrag(true);
-      d.onCancel = () => endDrag(false);
-      // Binder sleeves are touch-action: pan-y so the page still scrolls. Once
-      // a long-press has lifted the card, cancel the touchmove so the browser
-      // never turns the drag into a scroll (which fires pointercancel and drops
-      // the card — the "sometimes it won't drag" bug when dragging upwards).
+      d.onUp = (ev) => {
+        if (isForeignPointer(ev?.pointerId, d.pointerId)) return;
+        endDrag(true);
+      };
+      d.onCancel = (ev) => {
+        if (isForeignPointer(ev?.pointerId, d.pointerId)) return;
+        d.cancelled = true;
+        endDrag(false);
+      };
+      d.onPointerDown = (ev) => {
+        if (!isForeignPointer(ev?.pointerId, d.pointerId) && ev?.isPrimary !== false) return;
+        d.cancelled = true;
+        endDrag(false);
+      };
+      // Touch drag sources are touch-action: pan-y so the page still scrolls.
+      // Once a long-press has lifted the card, cancel the touchmove so the
+      // browser never turns the drag into a scroll (which fires pointercancel
+      // and drops the card — the "sometimes it won't drag" bug when dragging
+      // upwards).
       d.onTouchMove = (ev) => {
+        if (ev.touches?.length > 1) {
+          d.cancelled = true;
+          endDrag(false);
+          return;
+        }
+        if (!d.started && touchScrollSource) {
+          const point = ev.touches?.[0];
+          const currentStage = stageRef.current;
+          if (point && touchPressShouldCancel({
+            startX: d.startX,
+            startY: d.startY,
+            x: point.clientX,
+            y: point.clientY,
+            scrollDeltaX: (currentStage?.scrollLeft ?? d.startScrollLeft) - d.startScrollLeft,
+            scrollDeltaY: (currentStage?.scrollTop ?? d.startScrollTop) - d.startScrollTop,
+          })) {
+            d.cancelled = true;
+            endDrag(false);
+            return;
+          }
+        }
         if (d.started && ev.cancelable) ev.preventDefault();
       };
-      if (draggable && d.touch && source === "binder") {
+      d.onTouchStart = (ev) => {
+        if (ev.touches?.length > 1) {
+          d.cancelled = true;
+          endDrag(false);
+        }
+      };
+      if (touchLongPress) {
         // Visible "hold to lift" cue: the sleeve sinks while the timer runs.
         el.classList.add("is-pressing");
         d.pressTimer = setTimeout(() => {
-          if (dragRef.current === d && !d.started) startDrag();
-        }, TOUCH_LIFT_MS);
+          if (dragRef.current === d && !d.started && !d.cancelled) startDrag();
+        }, BOOK_TOUCH_LIFT_MS);
       }
       window.addEventListener("pointermove", d.onMove, { passive: false });
       window.addEventListener("pointerup", d.onUp);
       window.addEventListener("pointercancel", d.onCancel);
-      if (d.touch) window.addEventListener("touchmove", d.onTouchMove, { passive: false });
+      if (d.touch) {
+        window.addEventListener("pointerdown", d.onPointerDown, true);
+        window.addEventListener("touchmove", d.onTouchMove, { passive: false });
+        window.addEventListener("touchstart", d.onTouchStart, true);
+      }
     },
     [endDrag, hitTest, mobile, moveGhost, phase, startDrag],
   );
@@ -1586,7 +1667,9 @@ export default function BookStage({
       window.removeEventListener("pointermove", d.onMove);
       window.removeEventListener("pointerup", d.onUp);
       window.removeEventListener("pointercancel", d.onCancel);
+      window.removeEventListener("pointerdown", d.onPointerDown, true);
       window.removeEventListener("touchmove", d.onTouchMove);
+      window.removeEventListener("touchstart", d.onTouchStart, true);
       clearTimeout(d.pressTimer);
       if (d.raf) cancelAnimationFrame(d.raf);
     }
@@ -1941,7 +2024,15 @@ export default function BookStage({
       onScroll={() => {
         const d = dragRef.current;
         if (d) {
-          forgetDropBoxes(d);
+          if (d.touch && !d.started) {
+            // Native pan-y scrolling won the gesture. Clear the long-press
+            // before it can fire after the finger stops, so a scroll never
+            // turns into an accidental drag or tap.
+            d.cancelled = true;
+            endDrag(false);
+          } else {
+            forgetDropBoxes(d);
+          }
         }
         if (mobile) syncDockStuck();
       }}

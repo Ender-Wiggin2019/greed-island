@@ -1349,6 +1349,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   /* Keyboard: zoom first, then selection, then the stage. */
   useEffect(() => {
     const onKey = (e) => {
+      if (e.defaultPrevented || historyOpen || statusDetail) return;
       if (zoomState) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -1382,7 +1383,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [zoomState, phase, onClose, advance, selectedId]);
+  }, [zoomState, phase, onClose, advance, selectedId, historyOpen, statusDetail]);
 
   async function act(payload, spell) {
     if (!canAct || !onAction || actingRef.current) return;

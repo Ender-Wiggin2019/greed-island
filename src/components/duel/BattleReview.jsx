@@ -18,10 +18,10 @@ export function BattleReview({ lines = [], title = "战斗回顾", subtitle = "�
         onClose?.();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
   }, [onClose]);
   const safeLines = Array.isArray(lines) ? lines.filter((line) => line && line.text) : [];

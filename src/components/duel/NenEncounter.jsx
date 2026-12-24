@@ -42,7 +42,7 @@ function Preview({ app }) {
               <Reference stage={stage} />
               <p className="na-rules">
                 看招后有 {stage.read / 1000} 秒起手。击溃对方可出一张进攻牌，失守时可防守或硬接。
-                实战会消耗自己的咒语。
+                连胜三段或夺光对手的卡即可获胜。实战消耗自己的咒语。
               </p>
               {gear && (
                 <p className="na-rules">
@@ -58,7 +58,7 @@ function Preview({ app }) {
               <Primary action="begin-live" onClick={app.start}>
                 {pending ? "正在准备" : view.rhythm ? "继续对决" : "开始对决"}
               </Primary>
-              {!view.rhythm && (
+              {!view.rhythm && app.props.onPractice && (
                 <button className="na-link" disabled={pending} onClick={app.props.onPractice}>
                   {t("先和比斯吉练习")}
                 </button>

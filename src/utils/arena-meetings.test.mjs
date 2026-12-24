@@ -10,8 +10,9 @@ import {
 } from "../adventure-actions.js";
 import { createEmptyEventGauge, MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
 import { GM, canEnterLadder, unlocked } from "../../experiments/nen-arena/progress.js";
-import { RIVALS } from "../../experiments/nen-arena/roster.js";
+import { RIVALS, SEQUENCES } from "../../experiments/nen-arena/roster.js";
 import { ENCOUNTERS, realNpc } from "../domain/arena-encounters.js";
+import { liveRally } from "../domain/rhythm-battle.js";
 import { NPCS } from "../spell-engine.js";
 import { bossMedals } from "../../experiments/nen-arena/achievements.js";
 
@@ -177,6 +178,90 @@ function resolveUntilDone(gameState, initialResponse) {
   assert.equal(response?.ended, true, "the meeting should resolve in a bounded number of choices");
   assert.equal(gameState.book.adventure.battle, null);
   return response;
+}
+
+function perfectNenV2Rows(rally) {
+  const rows = [];
+  while (rally.won === null) {
+    if (rally.phase === "echo") rally.update(rally.until);
+    if (rally.phase === "ready" || rally.phase === "breath") rally.update(rally.until);
+    assert.equal(rally.phase, "cue");
+    const row = [];
+    for (const key of SEQUENCES[rally.move.skill]) {
+      const delay = rally.phase === "combo" ? 180 : 460;
+      assert.equal(rally.input(key, rally.begin + delay / rally.beatMs), true);
+      row.push([key, delay]);
+    }
+    if (rally.phase === "cue" || rally.phase === "combo") rally.update(rally.until);
+    if (rally.phase === "number") rally.answer(null, rally.begin);
+    assert.equal(rally.phase, "echo");
+    rows.push(row);
+  }
+  return rows;
+}
+
+function configureNenV2Bounty(gameState, { npcId, bountyId }) {
+  gameState.book.islandMap.unlockedSites.push("antokiba_trade");
+  // Both bounty modes roll three pouch cards with this game's fixed random
+  // source. The test deliberately uses empty-hand strikes, so the formal
+  // three-exchange win does not depend on a spell or on emptying the pouch.
+  gameState.collection["084|normal"] = 1;
+  gameState.book.deck = ["084"];
+  gameState.book.presets.preset_1.deck = ["084"];
+
+  const accepted = gameState.request("arena/accept", { npcId, bountyId });
+  assert.equal(accepted.battle?.npcId, npcId);
+  assert.equal(accepted.battle?.fromArena, true);
+  assert.equal(accepted.battle?.mode, npcId === "genthru" ? "clash" : "magnet");
+  const started = gameState.request("battle/action", {
+    kind: "rhythm_start",
+    rule: "nen-v2",
+    battleId: accepted.battle.id,
+    turn: accepted.battle.turn,
+  });
+  assert.equal(started.battle?.rhythm?.rule, "nen-v2");
+  assert.equal(started.battle?.rhythm?.gear, "084");
+  return started.battle;
+}
+
+function playPerfectNenV2Exchange(gameState) {
+  const state = gameState.book.adventure.battle;
+  assert.ok(state?.rhythm, "the bounty should remain in a rhythm battle");
+  const rally = liveRally(state.npcId, state.rhythm, state.turn);
+  const taps = perfectNenV2Rows(rally);
+  const scored = gameState.request("battle/action", {
+    kind: "rhythm_score",
+    battleId: state.id,
+    turn: state.turn,
+    taps,
+  });
+  assert.equal(scored.battle?.rhythm?.phase, "attack");
+  assert.equal(scored.battle?.rhythm?.score?.passed, true);
+  const used = gameState.request("battle/action", {
+    kind: "rhythm_use",
+    battleId: state.id,
+    turn: state.turn,
+    choice: "strike",
+  });
+  return used;
+}
+
+function completeNenV2Bounty(gameState, options) {
+  configureNenV2Bounty(gameState, options);
+  let final = null;
+  for (let exchange = 1; exchange <= 3; exchange += 1) {
+    final = playPerfectNenV2Exchange(gameState);
+    if (exchange < 3) {
+      assert.equal(final.ended, false);
+      assert.equal(final.battle?.rhythm?.history?.length, exchange);
+      assert.equal(final.battle?.turn, exchange + 1);
+    }
+  }
+  assert.equal(final?.ended, true);
+  assert.equal(final?.outcome?.result, "win");
+  assert.equal(final?.outcome?.rhythm?.history?.length, 3);
+  assert.ok(final.outcome.rhythm.history.every((entry) => entry.sid === null && entry.effect === "strike"));
+  return final;
 }
 
 test("mandatory Bisky trial is the next main milestone, persists while dismissed, and unlocks the Arena only after choice", () => {
@@ -506,6 +591,46 @@ test("交换店悬赏兼容旧地图，验证目标和地点，只有正式首�
     assert.equal(g.view().activeBounties.length, 1);
     assert.throws(() => g.request("arena/accept", { npcId, bountyId }), { code: "ARENA_NO_INVITE" });
   }
+});
+
+test("赏金猎人悬赏可完成三段 nen-v2 空手奇袭，首胜发 085 且不可重复", () => {
+  const g = game({ veteran: true, firstSpell: true, count: 52, random: () => 0.3505 });
+  resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
+
+  const final = completeNenV2Bounty(g, {
+    npcId: "bounty_hunter",
+    bountyId: "antokiba_bounty_nen",
+  });
+  assert.equal(final.outcome.cards.filter((card) => card.id === "085").length, 1);
+  assert.equal(g.collection["085|normal"], 1);
+  assert.ok(g.book.adventure.visited.includes("antokiba_bounty_nen"));
+  assert.equal(g.view().activeBounties.includes("antokiba_bounty_nen"), false);
+
+  assert.throws(
+    () => g.request("arena/accept", { npcId: "bounty_hunter", bountyId: "antokiba_bounty_nen" }),
+    { code: "ARENA_NO_INVITE" },
+  );
+  assert.equal(g.collection["085|normal"], 1, "the first-clear reward must not be duplicated");
+});
+
+test("根斯夺卡悬赏可完成三段 nen-v2 空手奇袭，首胜发 094 且不可重复", () => {
+  const g = game({ veteran: true, firstSpell: true, count: 52, random: () => 0.3505 });
+  resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
+
+  const final = completeNenV2Bounty(g, {
+    npcId: "genthru",
+    bountyId: "antokiba_bounty_steal",
+  });
+  assert.equal(final.outcome.cards.filter((card) => card.id === "094").length, 1);
+  assert.equal(g.collection["094|normal"], 1);
+  assert.ok(g.book.adventure.visited.includes("antokiba_bounty_steal"));
+  assert.equal(g.view().activeBounties.includes("antokiba_bounty_steal"), false);
+
+  assert.throws(
+    () => g.request("arena/accept", { npcId: "genthru", bountyId: "antokiba_bounty_steal" }),
+    { code: "ARENA_NO_INVITE" },
+  );
+  assert.equal(g.collection["094|normal"], 1, "the first-clear reward must not be duplicated");
 });
 
 test("主线进度开放骰台和交换店的确定入口，保留旅途进度且只可完成一次", () => {

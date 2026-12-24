@@ -23,6 +23,12 @@ function arenaStageFor(npcId) {
   return byId(id);
 }
 
+// Fresh encounters use the arena chart. An already-started save must resume
+// its original judge without discarding its turn, loot, spells or timing.
+export function usesRhythmDuel(view) {
+  return Boolean(view?.rhythm || (view?.canSwitchPreset && !view.tutorial && arenaStageFor(view.npcId)));
+}
+
 function battleStage(state) {
   return state.rhythm?.rule === "nen-v2" ? arenaStageFor(state.npcId) : stageFor(state.npcId);
 }
@@ -87,10 +93,13 @@ export function activeGuard(state, mods) {
 export function rhythmChoices(state, mods, count) {
   const r = state.rhythm;
   if (!r || r.phase === "play") return [];
+  // With no separate hand screen, a held Accompany can be used between
+  // phrases to leave with loot. Never spend it just by opening the roster.
+  const retreat = r.rule === "nen-v2" && (state.loot.cards.length || state.loot.coins > 0) && count("1039") > 0 ? ["1039"] : [];
   if (r.phase === "guard") {
-    if (activeGuard(state, mods)) return [];
+    if (activeGuard(state, mods)) return retreat;
     const incoming = threat(state);
-    return DEFENSE.filter((id) => count(id) > 0 && (id !== "1025" || incoming !== "break"));
+    return DEFENSE.filter((id) => count(id) > 0 && (id !== "1025" || incoming !== "break")).concat(retreat);
   }
   return OFFENSE.filter((id) => {
     if (count(id) <= 0) return false;
@@ -101,7 +110,7 @@ export function rhythmChoices(state, mods, count) {
       return false;
     if (id === "1029" && state.turn === EXCHANGES && !state.pouch.coins && !state.npc.wall) return false;
     return true;
-  });
+  }).concat(retreat);
 }
 
 export function rhythmView(state, mods, count) {
@@ -133,7 +142,8 @@ export function rhythmView(state, mods, count) {
 // The adventure transaction serializes this three-step protocol. Battle ID,
 // turn and phase must all match, including after a reconnect or a second tab.
 export function prepareRhythm(state, action, { now, random, mods, count, activeArmory, duelPresetName }) {
-  const stage = battleStage(state);
+  const stage = action.kind === "rhythm_start" && action.rule === "nen-v2"
+    ? arenaStageFor(state.npcId) : battleStage(state);
   if (!stage || state.tutorial || state.id !== action.battleId || state.turn !== action.turn)
     invalid("对决进度已更新，请重新进入。");
   const r = state.rhythm;
@@ -258,7 +268,12 @@ export function completeExchange(state, entry, now, ended) {
   r.history.push({ ...entry, turn: state.turn, score: r.score });
   if (ended) return ended;
   if (r.damage >= 2) return "lost_loot";
-  if (state.turn >= EXCHANGES) return "left";
+  // A clash can start with four cards but has only three exchanges. A
+  // perfect live duel is also a win when the last card is still in the pouch.
+  if (state.turn >= EXCHANGES) {
+    const swept = r.rule === "nen-v2" && r.history.length === EXCHANGES && r.history.every((e) => e.score?.passed);
+    return swept ? "win" : "left";
+  }
   state.turn++;
   state.flags.castsThisTurn = 0;
   if (state.player.veil > 0) state.player.veil--;

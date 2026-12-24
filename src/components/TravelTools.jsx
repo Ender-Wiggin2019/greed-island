@@ -8,8 +8,8 @@ import { thumbURL } from "../game";
 import { CoinText } from "./CoinText";
 import CardFace from "./CardFace";
 import Dialog from "./Dialog";
-import { RelicSlot, SpellSheet } from "./SpellDock";
-import { HelpSealGlyph, JourneyCompassGlyph, SpellGroupGlyph } from "./IslandGlyphs";
+import { RelicSlot } from "./SpellDock";
+import { HelpSealGlyph, SpellGroupGlyph } from "./IslandGlyphs";
 import { FieldGuide } from "./FieldGuide";
 import "../styles/travel-tools.css";
 
@@ -46,22 +46,15 @@ function Satchel({ adventure, byId, ownedCardIds, bookState, onInspectCard }) {
   </div>;
 }
 
-export function TravelTools({ adventure, byId, ownedCardIds, owned, bookState, busy, onCast, onInspectCard, onResume, onMap }) {
+export function TravelTools({ adventure, byId, ownedCardIds, bookState, onInspectCard }) {
   const { t } = useI18n();
   const [panel, setPanel] = useState(null);
-  const accompany = adventure?.spells?.find((s) => String(s.id) === "1039" && s.count > 0);
-  const active = adventure?.battle || adventure?.event || adventure?.pendingDesignatedTrial;
   const hasDock = adventure?.spells?.some((s) => s.count > 0);
   const relics = adventure?.relics || [];
   const close = () => setPanel(null);
   const open = (id) => { playClick(); setPanel(id); };
-  const canTravel = Boolean(accompany && !active);
   return <>
     <nav className="gi-travel-shortcuts" aria-label={t("旅途快捷入口")}>
-      <button type="button" className={"gi-btn gi-btn--sm" + (canTravel ? "" : " gi-btn--paper")} disabled={busy}
-        onClick={() => open(canTravel ? "cast" : "travel")}>
-        <JourneyCompassGlyph size={16} />{t("同行")}{accompany ? <b>×{accompany.count}</b> : null}
-      </button>
       <button type="button" className="gi-btn gi-btn--sm gi-btn--night" onClick={() => { playClick(); jumpTo("[data-workbench]"); }}>{t("工作台")}</button>
       <button type="button" className="gi-btn gi-btn--sm gi-btn--night" onClick={() => {
         if (!hasDock) return open("spells");
@@ -71,22 +64,43 @@ export function TravelTools({ adventure, byId, ownedCardIds, owned, bookState, b
         onClick={() => open("items")}>{t("道具")}{relics.length > 0 && <b>{relics.length}</b>}</button>
       <button type="button" className="gi-btn gi-btn--sm gi-btn--sea" onClick={() => open("guide")}><HelpSealGlyph size={16} />{t("帮助")}</button>
     </nav>
-    {panel === "cast" && canTravel && <SpellSheet spell={accompany} travelRoster={adventure.travelRoster?.["1039"]}
-      {...{ byId, ownedCardIds, owned, busy, onCast, onInspectCard }} onClose={close} onDone={close} />}
     {panel === "items" && <Dialog title={t("随身道具")} onClose={close}>
       <Satchel {...{ adventure, byId, ownedCardIds, bookState, onInspectCard }} />
     </Dialog>}
     {panel === "guide" && <Dialog title={t("爱莲娜的登岛指南")} onClose={close}><FieldGuide adventure={adventure} /></Dialog>}
-    {(panel === "travel" || panel === "spells" || (panel === "cast" && !canTravel && !busy)) &&
-      <Dialog title={panel === "spells" ? t("咒语卡") : t("同行 · 选择目的地")} onClose={close}>
-        <div className="gi-travel-hint">
-          <img src={thumbURL("1039", "normal")} alt="" />
-          <p>{t("拆咒语包可以获得 1039 同行。拿到后，在旅途条下点「同行」，直接选玩家或地点。确认出发才消耗一张。")}</p>
-          {active && <button className="gi-btn" onClick={() => { close(); onResume(); }}>{t("先继续当前旅途或对战")}</button>}
-          {!active && adventure?.islandMap?.unlocked && <button className="gi-btn" onClick={() => { close(); onMap(); }}>{t("查看已发现的地图地点")}</button>}
-        </div>
-      </Dialog>}
+    {panel === "spells" && <Dialog title={t("咒语卡")} onClose={close}>
+      <p>{t("还没有可以使用的咒语。拆开咒语包，获得的咒语卡会出现在这里。")}</p>
+    </Dialog>}
   </>;
+}
+
+export function AccompanyGuide({ onFinish }) {
+  const { t } = useI18n();
+  const [saving, setSaving] = useState(false);
+  async function finish(visit) {
+    if (saving) return;
+    playClick();
+    setSaving(true);
+    await onFinish(visit);
+  }
+  return <Dialog title={t("第一次获得「同行」")} onClose={() => finish(false)}
+    footer={<>
+      <button type="button" className="gi-btn gi-btn--paper" disabled={saving} onClick={() => finish(false)}>{t("知道了")}</button>
+      <button type="button" className="gi-btn" disabled={saving} onClick={() => finish(true)}>{t("看看同行名单")}</button>
+    </>}>
+    <div className="gi-guide-welcome gi-accompany-welcome">
+      <img src="/art/intro/attendant.webp" alt={t("爱莲娜")} />
+      <p>{t("拿到「同行」啦！用它能发现许多神秘的新地点，还能去找见过的猎人。一定要好好利用哦！")}</p>
+    </div>
+    <div className="gi-accompany-how">
+      <img src={thumbURL("1039", "normal")} alt={t("同行")} />
+      <div>
+        <strong>{t("魔法商店 → 咒语 → 同行")}</strong>
+        <p>{t("不必等旅途条走满。选一个名字，或随机前往未探索之地。")}</p>
+        <small>{t("查看名单不耗卡，确认出发才使用 1 张。")}</small>
+      </div>
+    </div>
+  </Dialog>;
 }
 
 // Render only actual, confirmed awards. A coin fallback or an unselected
