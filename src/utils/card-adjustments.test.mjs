@@ -9,6 +9,10 @@ import {
 test("the approved card rows keep the concrete before and after values", () => {
   const byId = new Map(CARD_ADJUSTMENT_RELEASES.map((release) => [release.id, release]));
 
+  assert.deepEqual(byId.get("2026-12-25-card-263").values.after, {
+    journeySupply: 8,
+    healing: 25,
+  });
   assert.deepEqual(byId.get("2026-12-14-card-263").values.after, {
     journeySupply: 6,
     healing: 25,

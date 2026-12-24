@@ -1603,6 +1603,7 @@ export function createLocalGameApi({
           presetId: body.presetId ?? null,
           presetName: body.presetName ?? null,
           enforceCooldown: Boolean(body.enforceCooldown),
+          activatePreset: body.activatePreset !== false,
         });
         current.bookState = bookState;
         current.updatedAt = timestamp;

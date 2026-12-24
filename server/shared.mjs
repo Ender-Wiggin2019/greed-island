@@ -1587,6 +1587,7 @@ export function createRuntime(options) {
           presetId: body.presetId ?? null,
           presetName: body.presetName ?? null,
           enforceCooldown: Boolean(body.enforceCooldown),
+          activatePreset: body.activatePreset !== false,
         });
       });
       return jsonResponse(await settledPayload(auth.user.id, cards));

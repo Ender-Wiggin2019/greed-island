@@ -1249,3 +1249,43 @@ test("切换阵容按原本的加速结算，保留卡按新速度衔接半个�
     assert.equal(bookState.widgets["022"].accrualAt, deck.includes("022") ? NOW - 150_000 : NOW);
   }
 });
+
+test("basic pack growth copy is extra, follows purchase threshold and excludes full-level and severed cards", () => {
+  const pack = packConfigs().find((p) => p.id === "relic");
+  function open({ purchases = 20, roll = 0.1, free = false, maxed = false, severed = false } = {}) {
+    const collection = owns("011", "013", "022", ...(severed ? ["014"] : []));
+    const bookState = v4State({ collection,
+      ...(free ? { freePacks: { relic: 1 } } : {}),
+      ...(severed ? { deck: ["014"], severed: ["011"] } : {}) });
+    bookState.cardExp = { "011": maxed ? 18 : 0, "014": 18, "013": 18 };
+    return resolvePackOpen({ ...ctxFor(bookState, collection, { paidPacksCount: purchases, random: () => roll, coins: 100 }),
+      catalog: CATALOG, pack, expectedCost: free ? 0 : 10 }).draws;
+  }
+  const draws = open();
+  assert.equal(draws.length, 2);
+  assert.equal(draws[1].id, "011");
+  assert.equal(draws[1].extra, true);
+  assert.equal(draws[1].variant, "normal");
+  assert.equal(draws[1].dupExpGain, 1);
+  for (const options of [{ purchases: 19 }, { roll: 0.2 }, { free: true }, { maxed: true }, { severed: true }]) {
+    assert.equal(open(options).length, 1, JSON.stringify(options));
+  }
+});
+
+test("编辑备用配置只保存该配置，保留主卡组及计时，确认后才切换", () => {
+  const collection = owns("022", "006", "062");
+  const book = v4State({ collection, deck: ["022", "062"] });
+  book.widgets["022"] = { cardId: "022", charges: 1, accrualAt: NOW - 100_000 };
+  const before = structuredClone(book.widgets);
+  const opts = { now: NOW, collection, catalogById, presetId: "preset_2" };
+  applyDeckSave(book, ["006"], { ...opts, activatePreset: false });
+  assert.equal(book.activePresetId, "preset_1");
+  assert.deepEqual(book.deck, ["022", "062"]);
+  assert.deepEqual(book.widgets, before);
+  const saved = prepareBookState(structuredClone(book), { now: NOW, collection, catalogById }).bookState;
+  assert.deepEqual(saved.presets.preset_2.deck, ["006"]);
+  assert.deepEqual(saved.deck, ["022", "062"]);
+  applyDeckSave(saved, saved.presets.preset_2.deck, opts);
+  assert.deepEqual(saved.deck, ["006"]);
+  assert.equal(saved.activePresetId, "preset_2");
+});

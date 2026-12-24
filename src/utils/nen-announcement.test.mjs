@@ -16,7 +16,7 @@ test("Book! players only see announcements published after their profile was cre
   assert.deepEqual(announcementsForPlayer(notices, null), notices);
 });
 
-test("Book! Nen announcement is newest, persistent, v2-only, and spoiler-safe", (t) => {
+test("Book! travel announcement is newest, persistent and v2-only, and Nen announcements remain spoiler-safe", (t) => {
   const previousWindow = globalThis.window;
   const values = new Map();
   Object.defineProperty(globalThis, "window", {
@@ -34,8 +34,11 @@ test("Book! Nen announcement is newest, persistent, v2-only, and spoiler-safe", 
   });
 
   const newest = sortAnnouncements(ANNOUNCEMENTS)[0];
-  assert.equal(newest.id, "2026-12-18-arena-encounters");
-  assert.equal(newest.date, "2026-12-18");
+  assert.equal(newest.id, "2026-12-25-travel-book");
+  assert.equal(newest.date, "2026-12-25");
+  for (const phrase of ["同行", "设为主卡组", "五人念影", "命运骰台", "20%"]) {
+    assert.ok(JSON.stringify(newest).includes(phrase), phrase);
+  }
   assert.equal(ANNOUNCEMENTS_SEEN_KEY, "gi:v2:announcements:seen");
   assert.deepEqual(
     unreadAnnouncements([newest], ANNOUNCEMENTS_SEEN_KEY).map(({ id }) => id),
@@ -45,7 +48,7 @@ test("Book! Nen announcement is newest, persistent, v2-only, and spoiler-safe", 
   markAnnouncementsSeen([newest], ANNOUNCEMENTS_SEEN_KEY);
   assert.deepEqual(unreadAnnouncements([newest], ANNOUNCEMENTS_SEEN_KEY), []);
 
-  const latest = JSON.stringify(newest);
+  const latest = JSON.stringify(ANNOUNCEMENTS.find((entry) => entry.id === "2026-12-18-arena-encounters"));
   for (const phrase of ["有空再对战", "比斯吉的试炼", "岩石荒地战斗场", "失败没有惩罚", "首胜有奖励", "∞", "不扣库存", "练习道具用后归还", "战书", "专属印记", "1 攻", "2 攻", "回气"])
     assert.ok(latest.includes(phrase), phrase);
   assert.doesNotMatch(latest, /磊扎|隐藏首领|最后一球/);

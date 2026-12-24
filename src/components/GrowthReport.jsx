@@ -26,6 +26,12 @@ import "../styles/growth-report.css";
 const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+// Growth is a receipt, not a waiting room. Keep the fill / level-up rhythm,
+// but let a multi-card batch reach its readable result quickly.
+const GROWTH_SEGMENT_BASE_MS = 180;
+const GROWTH_SEGMENT_SCALE_MS = 320;
+const GROWTH_LEVEL_HOLD_MS = 240;
+
 function Sparkle({ className = "", style }) {
   return (
     <svg className={"gr-spark " + className} style={style} viewBox="0 0 24 24" aria-hidden="true">
@@ -59,7 +65,7 @@ function useGrowthBar(entry, { delay = 0, onLevelUp, onDone } = {}) {
     }
     let t = delay;
     segs.forEach((seg, i) => {
-      const dur = Math.round(420 + 620 * Math.max(0.08, seg.to - seg.from));
+      const dur = Math.round(GROWTH_SEGMENT_BASE_MS + GROWTH_SEGMENT_SCALE_MS * Math.max(0.08, seg.to - seg.from));
       later(() => setState((s) => ({ ...s, level: seg.level, width: seg.from, animate: false })), t);
       later(() => {
         setState((s) => ({ ...s, width: seg.to, animate: true }));
@@ -73,7 +79,7 @@ function useGrowthBar(entry, { delay = 0, onLevelUp, onDone } = {}) {
           playGainMaterialize();
           cb.current.onLevelUp?.(nextLevel);
         }, t);
-        t += 520;
+        t += GROWTH_LEVEL_HOLD_MS;
       }
       if (i === segs.length - 1) {
         later(() => {
@@ -253,31 +259,38 @@ function GuidePage({ onNext, entry, byId }) {
   );
 }
 
-function SummaryRow({ entry, byId, index }) {
+function SummaryRow({ entry, byId, index, onInspect }) {
   const { t, tx, cardNameById } = useI18n();
   const card = byId?.get(entry.cardId);
   const displayName = card?.name || cardNameById(entry.cardId, entry.name);
-  const bar = useGrowthBar(entry, { delay: 260 + index * 380 });
+  const bar = useGrowthBar(entry, { delay: 120 + index * 120 });
   return (
     <li className={"gr-row" + (entry.leveledUp ? " is-level" : "") + (bar.pops ? " has-popped" : "")} style={{ "--i": index }}>
-      <span className="gr-row-thumb">
-        {card && <CardImage card={card} variant="normal" thumbnail className="gr-row-art" />}
-        {bar.pops > 0 && <span key={bar.pops} className="gr-row-burst" aria-hidden="true" />}
-      </span>
-      <span className="gr-row-main">
-        <span className="gr-row-head">
-          <b className="gr-row-name">{displayName}</b>
-          <span className="gr-exp-chip">EXP +{entry.gain}</span>
-          {entry.source && <small className="gr-row-src">{tx(entry.source)}</small>}
+      <button
+        type="button"
+        className="gr-row-button"
+        onClick={() => onInspect?.(entry)}
+        aria-label={t("查看 {name} 的升级变化", { name: displayName })}
+      >
+        <span className="gr-row-thumb">
+          {card && <CardImage card={card} variant="normal" thumbnail className="gr-row-art" />}
+          {bar.pops > 0 && <span key={bar.pops} className="gr-row-burst" aria-hidden="true" />}
         </span>
-        <ExpBar entry={entry} bar={bar} />
-      </span>
-      {entry.leveledUp && bar.pops > 0 && <span className="gr-row-up">{t("升级!")}</span>}
+        <span className="gr-row-main">
+          <span className="gr-row-head">
+            <b className="gr-row-name">{displayName}</b>
+            <span className="gr-exp-chip">EXP +{entry.gain}</span>
+            {entry.source && <small className="gr-row-src">{tx(entry.source)}</small>}
+          </span>
+          <ExpBar entry={entry} bar={bar} />
+        </span>
+        {entry.leveledUp && bar.pops > 0 && <span className="gr-row-up">{t("升级!")}</span>}
+      </button>
     </li>
   );
 }
 
-function SummaryPage({ entries, byId, onNext, nextLabel }) {
+function SummaryPage({ entries, byId, onNext, nextLabel, onInspect }) {
   const { t } = useI18n();
   const ups = entries.filter((e) => e.leveledUp).length;
   return (
@@ -288,7 +301,7 @@ function SummaryPage({ entries, byId, onNext, nextLabel }) {
       <h2 className="gr-title">{ups > 0 ? t("{n} 张卡牌升级了！", { n: ups }) : t("{n} 张卡牌获得经验", { n: entries.length })}</h2>
       <ul className="gr-rows">
         {entries.map((e, i) => (
-          <SummaryRow key={e.cardId} entry={e} byId={byId} index={i} />
+          <SummaryRow key={e.cardId} entry={e} byId={byId} index={i} onInspect={onInspect} />
         ))}
       </ul>
       <button type="button" className="gr-btn is-sun" onClick={onNext}>
@@ -305,7 +318,7 @@ function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
   const [lit, setLit] = useState(false);
   const [settled, setSettled] = useState(false);
   const bar = useGrowthBar(entry, {
-    delay: 520,
+    delay: 260,
     onLevelUp: () => setLit(true),
     onDone: () => setSettled(true),
   });
@@ -344,8 +357,21 @@ function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
               <Sparkle className="gr-effect-spark" /> {t("主效果提升 · Lv.{from} → Lv.{to}", { from: entry.fromLevel, to: entry.toLevel })}
             </p>
             <StatChange stat={entry.stat} />
-            <p className="gr-effect-line">{tx(entry.effectAfter)}</p>
-            {!entry.stat && <p className="gr-effect-hint">{t("产出、概率与加成数值随等级一起变强")}</p>}
+            {entry.stat ? (
+              <p className="gr-effect-line">{tx(entry.effectAfter)}</p>
+            ) : (
+              <p className="gr-effect-actual">
+                <b>{t("实际效果")}</b>
+                <span>{tx(entry.effectAfter)}</span>
+              </p>
+            )}
+            {!entry.stat && (
+              <p className="gr-effect-hint">
+                {entry.effectBefore === entry.effectAfter
+                  ? t("这次升级不改动固定规则，实际效果如上")
+                  : t("升级后的实际规则如上，可在卡牌详情继续查看增益关系")}
+              </p>
+            )}
           </>
         ) : (
           <>
@@ -371,7 +397,9 @@ export default function GrowthReport({ entries = [], byId, guide = false, onGuid
     const list = [];
     if (guide) list.push({ kind: "guide" });
     if (entries.length >= 2) list.push({ kind: "summary" });
-    const spots = entries.length === 1 ? entries : entries.filter((e) => e.leveledUp);
+    // Every changed card can be opened from the batch receipt, including a
+    // partial EXP gain that did not cross a level yet.
+    const spots = entries;
     spots.forEach((e, i) => list.push({ kind: "spot", entry: e, position: spots.length > 1 ? `${i + 1}/${spots.length}` : "" }));
     return list;
   }, [entries, guide]);
@@ -384,6 +412,14 @@ export default function GrowthReport({ entries = [], byId, guide = false, onGuid
     if (index + 1 < pages.length) setIndex(index + 1);
     else onClose?.();
   }, [index, onClose, onGuideSeen, pages]);
+
+  const inspectEntry = useCallback((entry) => {
+    const target = pages.findIndex((candidate) => candidate.kind === "spot" && candidate.entry?.cardId === entry?.cardId);
+    if (target >= 0) {
+      playClick();
+      setIndex(target);
+    }
+  }, [pages]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -406,7 +442,9 @@ export default function GrowthReport({ entries = [], byId, guide = false, onGuid
       <section className={"gr-sheet is-" + page.kind} role="dialog" aria-modal="true" aria-label={t("成长播报")} key={index}>
         <span className="gr-sheet-pattern" aria-hidden="true" />
         {page.kind === "guide" && <GuidePage onNext={next} entry={entries[0]} byId={byId} />}
-        {page.kind === "summary" && <SummaryPage entries={entries} byId={byId} onNext={next} nextLabel={nextLabel} />}
+        {page.kind === "summary" && (
+          <SummaryPage entries={entries} byId={byId} onNext={next} nextLabel={nextLabel} onInspect={inspectEntry} />
+        )}
         {page.kind === "spot" && (
           <SpotlightPage entry={page.entry} byId={byId} onNext={next} nextLabel={nextLabel} position={page.position} />
         )}

@@ -482,3 +482,50 @@ test("a real Genthru victory grants his medal once, whereas 086 bow escape only 
     assert.deepEqual(profile.wins, []);
   }
 });
+
+test("交换店悬赏兼容旧地图，验证目标和地点，只有正式首胜才发一次卡", () => {
+  for (const [npcId, bountyId, prize] of [
+    ["bounty_hunter", "antokiba_bounty_nen", "085"],
+    ["genthru", "antokiba_bounty_steal", "094"],
+  ]) {
+    const g = game({ veteran: true, firstSpell: true, count: 52 });
+    resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
+    assert.throws(() => g.request("arena/accept", { npcId, bountyId }), { code: "ARENA_NO_INVITE" });
+    g.book.islandMap.unlockedSites.push("antokiba_trade");
+    g.collection["1014|normal"] = 2;
+    assert.ok(g.view().activeBounties.includes(bountyId));
+    assert.throws(() => g.request("arena/accept", { npcId: "rookie", bountyId }), { code: "ARENA_NO_INVITE" });
+    const duel = g.request("arena/accept", { npcId, bountyId });
+    assert.equal(duel.battle.npcId, npcId);
+    assert.ok(g.view().activeBounties.includes(bountyId));
+    const won = g.request("battle/action", { kind: "spell", spellId: "1014" });
+    assert.equal(won.outcome.result, "win");
+    assert.ok(won.outcome.cards.some((c) => c.id === prize));
+    assert.ok(g.collection[prize + "|normal"]);
+    assert.ok(!g.view().activeBounties.includes(bountyId));
+    assert.equal(g.view().activeBounties.length, 1);
+    assert.throws(() => g.request("arena/accept", { npcId, bountyId }), { code: "ARENA_NO_INVITE" });
+  }
+});
+
+test("主线进度开放骰台和交换店的确定入口，保留旅途进度且只可完成一次", () => {
+  const newcomer = game({ lockedMap: true });
+  assert.deepEqual(newcomer.view().mapIntroductions, []);
+  assert.throws(() => newcomer.request("map/explore", { siteId: "antokiba_trade" }), { code: "MAP_SITE_LOCKED" });
+  const g = game({ veteran: true });
+  const cases = [["dorias_casino", "dorias_triple_dice"], ["antokiba_trade", "antokiba_trade_invite"]];
+  assert.deepEqual(g.view().mapIntroductions.map((entry) => entry.siteId), cases.map(([siteId]) => siteId));
+  const trips = g.book.stats.eventsDone;
+  const gauge = g.book.eventGauge.current;
+  for (const [siteId, eventId] of cases) {
+    const start = g.request("map/explore", { siteId, eventId: "ruler_banquet" });
+    assert.equal(start.event.id, eventId);
+    assert.throws(() => g.request("map/explore", { siteId }), { code: "ADVENTURE_BUSY" });
+    resolveUntilDone(g, start);
+    assert.ok(discovered(g.view(), siteId));
+    assert.throws(() => g.request("map/explore", { siteId }), { code: "MAP_SITE_LOCKED" });
+    assert.equal(g.book.stats.eventsDone, trips);
+    assert.equal(g.book.eventGauge.current, gauge);
+  }
+  assert.deepEqual(g.view().mapIntroductions, []);
+});

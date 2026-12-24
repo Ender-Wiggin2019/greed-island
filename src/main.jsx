@@ -40,6 +40,8 @@ import VersionGateDialog from "./components/VersionGateDialog.tsx";
 import { HelpSealGlyph, NenGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
 import ShopGuide from "./components/ShopGuide";
+import { AwardedCards, TravelTools } from "./components/TravelTools";
+import { FieldGuide } from "./components/FieldGuide";
 import { shouldBlockLeave } from "./utils/leave-guard";
 import UpdateToast from "../shared/ui/UpdateToast.jsx";
 import { AnnouncementDialog } from "../shared/ui/Announcements.jsx";
@@ -258,6 +260,7 @@ function Game({ fromTitle }) {
   const [history, setHistory] = useState([]);
   const [modal, setModal] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [receipt, setReceipt] = useState(null);
   const [opening, setOpening] = useState(null);
   const openingRef = useRef(null);
   openingRef.current = opening;
@@ -910,6 +913,7 @@ function Game({ fromTitle }) {
         deck: nextDeck,
         ...(meta?.presetId ? { presetId: meta.presetId } : {}),
         ...(meta?.presetName ? { presetName: meta.presetName } : {}),
+        ...(meta?.activatePreset === false ? { activatePreset: false } : {}),
         ...(meta?.enforceCooldown ? { enforceCooldown: true } : {}),
       },
     });
@@ -972,6 +976,11 @@ function Game({ fromTitle }) {
     } else {
       if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from), addToBalance: true });
       void refresh().catch(() => {});
+    }
+    // Only show confirmed grants. Eggs and battles already have their own reveal stages.
+    if (["widgets/interact", "spells/cast", "genie/wish", "easter-egg/trigger"].includes(route) &&
+        res?.cards?.length && !res.widget?.meta?.unifiedHatchAnimation && !res.cast?.battle && !res.cast?.event) {
+      setReceipt({ cards: res.cards, text: res.widget?.statusText || res.text, owner: res.session?.user?.id });
     }
     api("collection")
       .then((c) => {
@@ -1056,7 +1065,7 @@ function Game({ fromTitle }) {
   }, [growthExp, growthUid]);
 
   useEffect(() => {
-    if (growthShow || opening || tradeDialogOpen || pendingSeriesRewards || pendingDuelRewards || diceStageOpen || adventureStage) return;
+    if (growthShow || receipt || detail || journeyNotice || opening || tradeDialogOpen || pendingSeriesRewards || pendingDuelRewards || diceStageOpen || adventureStage) return;
     const { entries, fromPack } = growthPending.current;
     if (!entries.length) return;
     growthPending.current = { entries: [], fromPack: false };
@@ -1078,7 +1087,7 @@ function Game({ fromTitle }) {
       };
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [growthTick, growthShow, opening, tradeDialogOpen, pendingSeriesRewards, pendingDuelRewards, diceStageOpen, adventureStage]);
+  }, [growthTick, growthShow, receipt, detail, journeyNotice, opening, tradeDialogOpen, pendingSeriesRewards, pendingDuelRewards, diceStageOpen, adventureStage]);
   const closeGrowth = useCallback(() => setGrowthShow(null), []);
   const sessionRef = useRef(null);
   sessionRef.current = session;
@@ -1219,17 +1228,23 @@ function Game({ fromTitle }) {
     (route, body, from = null) => adventureCall(route, { ...body, expectedUserId: session?.user?.id }, from, { quiet: true }),
     [adventureCall, session?.user?.id],
   );
-  const openArena = useCallback(() => {
+  const exploreMapSite = useCallback(async (siteId) => {
+    const res = await mapCall("map/explore", { siteId });
+    openAdventureStage({ event: res.event });
+  }, [mapCall, openAdventureStage]);
+  const openArena = useCallback((target = null) => {
     if (!sessionRef.current?.adventure?.islandMap?.sites.some((s) => s.id === ARENA_SITE && s.discovered)) return;
-    setAdventureStage({ type: "arena", key: "a" + Date.now() });
+    setAdventureStage({ type: "arena", key: "a" + Date.now(),
+      ...(["arena", "genthru", "bounty"].includes(target) ? { entry: "brief", stageId: target } : {}),
+    });
   }, []);
   const showDuel = useCallback((battle) => {
     if (!battle) return;
     if (!battle.tutorial && battle.canSwitchPreset) setDuelBriefing({ battle, journey: null });
     else openAdventureStage({ battle });
   }, [openAdventureStage]);
-  const acceptArenaDuel = useCallback(async (npcId) => {
-    const res = await mapCall("arena/accept", { npcId });
+  const acceptArenaDuel = useCallback(async (npcId, bountyId) => {
+    const res = await mapCall("arena/accept", { npcId, ...(bountyId ? { bountyId } : {}) });
     showDuel(res?.battle);
   }, [mapCall, showDuel]);
   const startRpsMatch = useCallback(
@@ -1377,6 +1392,22 @@ function Game({ fromTitle }) {
       return pruned;
     });
   }, [ownedCardIds, bookDeckIds, byId, init, session?.user?.id]);
+
+  // Keep the individual NEW stickers visible on the first visit. A visit
+  // acknowledges the whole batch immediately, even if the tab is reloaded.
+  const visitedBook = useRef(null);
+  useEffect(() => {
+    const uid = session?.user?.id;
+    if (!uid || init !== "ready") return;
+    if (page === "book") {
+      visitedBook.current = uid;
+      safeSessionStorage((s) => s.removeItem(`gi:new-book-cards:${getStorageScope()}:${uid}`));
+    } else if (visitedBook.current === uid) {
+      visitedBook.current = null;
+      setRecentBookCardIds([]);
+      safeSessionStorage((s) => s.removeItem(`gi:new-book-cards:${getStorageScope()}:${uid}`));
+    }
+  }, [init, page, session?.user?.id, recentBookCardIds]);
 
   const readNewBookCard = useCallback((cardId) => {
     const userId = session?.user?.id;
@@ -1750,6 +1781,7 @@ function Game({ fromTitle }) {
     !pendingDuelRewards &&
     !adventureStage &&
     !detail &&
+    !receipt &&
     !modal &&
     !diceStageOpen &&
     !duelBriefing &&
@@ -1762,6 +1794,7 @@ function Game({ fromTitle }) {
     !showRulerSummon &&
     !opening &&
     !detail &&
+    !receipt &&
     !modal &&
     !diceStageOpen &&
     !adventureStage &&
@@ -1902,8 +1935,7 @@ function Game({ fromTitle }) {
     [recentBookCardIds, tutorialStep],
   );
   const bookNotice = bookNoticeKind(session?.book, activeNewBookCardIds);
-  const bookAlert = bookNotice === "unread" ? t("Book! 有未查看的新卡")
-    : bookNotice === "space" ? t("Book! 有空余出战格") : "";
+  const bookAlert = page !== "book" && bookNotice === "unread" ? t("Book! 有未查看的新卡") : "";
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
   const liveDice = useMemo(
     () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
@@ -2195,6 +2227,10 @@ function Game({ fromTitle }) {
                     onTrigger={triggerJourney}
                     onResume={resumeJourney}
                   />
+                  <TravelTools adventure={adventure} byId={byId} ownedCardIds={ownedCardIds} owned={owned}
+                    bookState={session.bookState} busy={Boolean(busy || triggeringJourney || adventureStage)}
+                    onCast={castSpell} onInspectCard={showDetail} onMap={openMapPage}
+                    onResume={() => adventure?.battle ? showDuel(adventure.battle) : resumeJourney()} />
                 </section>
               )}
 
@@ -2263,7 +2299,7 @@ function Game({ fromTitle }) {
           {init === "ready" && page === "shop" && (
             <>
               {session?.starterClaimed ? (
-                <section style={{ marginBottom: 14 }} aria-label={t("BOOK 秘宝工作台")}>
+                <section data-workbench="" tabIndex={-1} style={{ marginBottom: 14 }} aria-label={t("BOOK 秘宝工作台")}>
                   <LiveWorkbench
                     bookState={session?.bookState || session?.book}
                     deckCapacity={session?.book?.maxCapacity || 3}
@@ -2322,10 +2358,13 @@ function Game({ fromTitle }) {
           {init === "ready" && page === "map" && (
             <IslandMap
               islandMap={adventure?.islandMap}
+              mapIntroductions={adventure?.mapIntroductions}
+              onExplore={exploreMapSite}
               discoveredTrials={adventure?.discoveredTrials}
               nenArena={adventure?.nenArena}
               onOpenArena={openArena}
               arenaDuels={adventure?.arenaDuels}
+              activeBounties={adventure?.activeBounties}
               duelGate={adventure?.event ? { allowed: false, reason: t("请先完成当前奇遇。") } : adventure?.duelGate}
               arenaBusy={Boolean(busy)}
               arenaBattle={adventure?.battle}
@@ -2403,6 +2442,7 @@ function Game({ fromTitle }) {
                   <HelpSealGlyph size={18} />
                   {t("玛莎多拉商店指南")}
                 </h2>
+                <FieldGuide adventure={adventure} />
                 <ShopGuide />
               </section>
             </div>
@@ -2439,10 +2479,11 @@ function Game({ fromTitle }) {
             focus={page === "album" ? "collection" : "battle"}
             onSaveDeck={saveBookDeck}
             onRenamePreset={renamePreset}
+            onSetDuelPreset={selectDuelPreset}
             onBindCushion={bindCushion}
             onTriggerGmToy={triggerGmToy}
             onUpdateCardAffix={updateCardAffix}
-            onInspectCard={showDetail}
+            onInspectCard={(card, variant, draft) => setDetail({ card, variant, draft })}
             adventure={adventure}
             tutorialStep={tutorialStep}
             guideNewCardIds={activeNewBookCardIds}
@@ -2542,6 +2583,7 @@ function Game({ fromTitle }) {
             byId={byId}
             coins={displayedCoins}
             onChoose={chooseEvent}
+            onInspectCard={showDetail}
             onClose={closeEventStage}
             onOpenMap={openMapPage}
           />
@@ -2607,7 +2649,7 @@ function Game({ fromTitle }) {
         )}
 
         {/* Pack ladder: a lock just broke → ceremony + the gifted free pack */}
-        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !showRulerSummon && !opening && !pendingSeriesRewards && !pendingDuelRewards && !adventureStage && !diceStageOpen && (
+        {unlockEntries.length > 0 && !receipt && !detail && !journeyNotice && init === "ready" && page === "shop" && !showRulerSummon && !opening && !pendingSeriesRewards && !pendingDuelRewards && !adventureStage && !diceStageOpen && (
           <PackUnlockBanner entries={unlockEntries} onOpenNow={openUnlockedPack} onLater={dismissUnlock} />
         )}
 
@@ -2629,7 +2671,7 @@ function Game({ fromTitle }) {
 
         {/* Top-Layer Native <dialog> Modals */}
         {detail ? (
-          <Dialog title={t("卡牌鉴赏档案")} wide onClose={() => setDetail(null)}>
+          <Dialog key="inspection" title={t("卡牌鉴赏档案")} wide onClose={() => setDetail(null)}>
             <CardDetail
               key={detail.card.id + "-" + detail.variant}
               card={byId.get(detail.card.id) || detail.card}
@@ -2639,9 +2681,13 @@ function Game({ fromTitle }) {
               storyProgress={storyProgress}
               owned={owned}
               ownedCardIds={ownedCardIds}
-              book={session?.book}
+              book={detail.draft ? { ...session?.book, deck: detail.draft.deck } : session?.book}
+              editingDraft={Boolean(detail.draft)}
               onUpdateCardAffix={updateCardAffix}
-              onToggleBookDeck={toggleBookDeckCard}
+              onToggleBookDeck={detail.draft ? (id, include) => {
+                detail.draft.toggle(id, include);
+                setDetail(null);
+              } : toggleBookDeckCard}
               luck={session?.luck ?? 0}
               dice={liveDice}
               onLuckUpdated={handleLuckUpdated}
@@ -2654,8 +2700,16 @@ function Game({ fromTitle }) {
               onVisitSeries={() => {
                 setDetail(null);
                 if (opening) closeOpening();
+                setReceipt(null);
+                setJourneyNotice(null);
               }}
             />
+          </Dialog>
+        ) : receipt && (!receipt.owner || receipt.owner === session?.user?.id) ? (
+          <Dialog key="receipt" title={t("获得卡牌")} onClose={() => setReceipt(null)}
+            footer={<button type="button" className="gi-btn" onClick={() => setReceipt(null)}>{t("收下")}</button>}>
+            {receipt.text && <p className="gi-award-text"><CoinText text={tx(receipt.text)} /></p>}
+            <AwardedCards cards={receipt.cards} byId={byId} onInspect={showDetail} exp={growthExp} />
           </Dialog>
         ) : duelBriefing ? (
           (() => {
@@ -2877,6 +2931,7 @@ function Game({ fromTitle }) {
                 {tx(journeyNotice.title)}
               </h3>
               <p className="gi-wmodal-desc">{tx(journeyNotice.narration)}</p>
+              <AwardedCards cards={journeyNotice.grantedCards} byId={byId} onInspect={showDetail} exp={growthExp} />
               <div className="gi-wmodal-stage-pad">
                 <span className="gi-eyebrow">{t("奇遇收获")}</span>
                 <strong style={{ color: "var(--cream)", fontSize: 15 }}><CoinText text={journeyNotice.rewardText || ""} /></strong>

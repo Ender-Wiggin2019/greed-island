@@ -114,6 +114,7 @@
 .recap-row [data-effect=hurt] b{color:var(--coral-hi)}
 .recap p{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--on-night-line-2);font-size:clamp(13px,1.9vh,18px);font-weight:600}
 .finish-actions{gap:12px}
+.game .finish-review{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:4px 14px;border:1.5px solid var(--on-night-line-2);border-radius:999px;background:var(--night-800);color:var(--cream);font:400 clamp(14px,2vh,18px)/1.1 var(--font-display)}
 .game .finish-actions button{display:flex;align-items:center;gap:4px;min-height:50px;padding:4px clamp(16px,2.2vw,32px);font-size:clamp(19px,2.6vh,26px);white-space:nowrap}
 .game .skip{gap:12px;padding-inline:1.4em;overflow:hidden;position:relative}
 .game .skip:after{content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--sun);transform-origin:0 50%;transform:scaleX(var(--impact-progress,0))}

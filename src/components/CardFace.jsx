@@ -111,6 +111,11 @@ export default React.memo(function CardFace({
   previewFrame,
   phase = 0,
   className = "",
+  // CardFace is frequently rendered inside a gallery/deck button. Keep the
+  // printed description passive there; the surrounding card detail sheet
+  // exposes the interactive buff disclosure outside that button boundary.
+  showBuffDetails = false,
+  pipeline = null,
 }) {
   const { frame: activeFrame } = useCardFrame();
   const frame = previewFrame || activeFrame;
@@ -288,7 +293,14 @@ export default React.memo(function CardFace({
                       </i>
                     )}
                   </div>
-                  <p className="gi-effect-desc"><CardKeywords text={card.description} flavorCardId={card.id} /></p>
+                  <p className="gi-effect-desc">
+                    <CardKeywords
+                      text={card.description}
+                      flavorCardId={card.id}
+                      showBuffDetails={showBuffDetails}
+                      pipeline={pipeline}
+                    />
+                  </p>
                 </div>
               </div>
             </div>

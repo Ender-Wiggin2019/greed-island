@@ -13,8 +13,25 @@ export type CardType = "slot" | "spell" | "item" | "gm";
 
 export type CardTagId = "creature" | "consumable" | "gem" | "egg" | "armory";
 
+/**
+ * Book! collection filters. These are intentionally separate from CardTagId:
+ * the latter is gameplay taxonomy used by the pipeline, while these labels
+ * describe how a card behaves in the binder UI.
+ */
+export type CardFilterTagId =
+  | CardTagId
+  | "yield_short"
+  | "yield_long"
+  | "yield_timed";
+
 export interface CardTagDescriptor {
   id: CardTagId;
+  label: string;
+  accent: ActiveBuffAccent;
+}
+
+export interface CardFilterTagDescriptor {
+  id: CardFilterTagId;
   label: string;
   accent: ActiveBuffAccent;
 }

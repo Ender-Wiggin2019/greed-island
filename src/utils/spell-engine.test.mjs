@@ -1290,3 +1290,30 @@ test("buildTravelRoster & castSpell travelTarget: Chrollo/Hisoka progression, me
     ["player:hisoka", "player:chrollo"],
   );
 });
+
+test("Accompany offers the exorcist lead after Hisoka, with inventory-checked disarming and a separate supply route", () => {
+  const ctx = makeCtx({ collection: { "1039|normal": 4 } });
+  const book = makeBook();
+  const target = "event:exorcist_trail";
+  assert.ok(!buildTravelRoster(book, "1039").some((e) => e.id === target));
+  assert.throws(() => castSpell(book, { spellId: "1039", travelTarget: target }, ctx), { code: "SPELL_TARGET_INVALID" });
+  book.knownOpponents = ["hisoka"];
+  assert.ok(!buildTravelRoster(book, "1005").some((e) => e.id === target));
+  assert.ok(!EVENT_IDS.includes("exorcist_trail"));
+  const visit = () => {
+    const arrival = castSpell(book, { spellId: "1039", travelTarget: target }, ctx);
+    assert.equal(arrival.event.id, "exorcist_trail");
+    return chooseEvent(book, { choiceId: "trace" }, ctx);
+  };
+  const first = visit();
+  assert.equal(first.event.choices.find((c) => c.id === "disarm").enabled, false);
+  assert.throws(() => chooseEvent(book, { choiceId: "disarm" }, ctx), { code: "CHOICE_DISABLED" });
+  assert.equal(chooseEvent(book, { choiceId: "supply" }, ctx).outcome.delta.cards[0].id, "1034");
+  book.adventure.relics = [{ id: "countdown", value: 1 }];
+  visit();
+  const result = chooseEvent(book, { choiceId: "disarm" }, ctx);
+  assert.equal(result.ended, true);
+  assert.deepEqual(result.outcome.delta.packs, ["full_art"]);
+  assert.deepEqual(book.adventure.relics, []);
+  assert.throws(() => chooseEvent(book, { choiceId: "disarm" }, ctx), { code: "NO_EVENT" });
+});

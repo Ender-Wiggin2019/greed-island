@@ -973,7 +973,7 @@ export default function PackCounter({
             </select>
           )}
           <div className="pack-facts">
-            <span><Layers3 size={14} strokeWidth={2.2} /> {t("每包 {count} 张", { count: pack.cardsPerPack })}</span>
+            <span><Layers3 size={14} strokeWidth={2.2} /> {t(pack.id === "relic" ? "基础 {count} 张" : "每包 {count} 张", { count: pack.cardsPerPack })}</span>
             {hasSkullXray && (
               <span className="is-prism" title={t("021 骷髅眼镜正在透视当前卡包灵光")}>
                 <Eye size={14} strokeWidth={2.2} /> {t("骷髅眼镜透视中")}

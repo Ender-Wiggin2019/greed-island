@@ -11,6 +11,8 @@ import {
 } from "../book-engine";
 import { playAffixPeek } from "../utils/sound";
 import { useI18n } from "../i18n/react.jsx";
+import { BuffRelationList } from "./CardKeywords";
+import { getCardBuffRelations } from "../utils/card-buff-relations.js";
 import "../i18n/dict-ui-book.js";
 import "../styles/affix-detail.css";
 
@@ -271,6 +273,11 @@ export function AffixDetail({ affix, context = {}, onClose }) {
   const glyphId = exclusive ? "exclusive" : affix.id;
   const exCardId = exclusive ? context.cardId || String(affix.id || "").replace(/^ex-/, "") : null;
   const affixName = tx(affix.name);
+  const relationCardId = context.cardId || exCardId;
+  const buffRelations = relationCardId ? getCardBuffRelations(relationCardId, context.pipeline) : null;
+  const hasBuffRelations = Boolean(
+    buffRelations?.rule || buffRelations?.incoming?.length || buffRelations?.outgoing?.length,
+  );
 
   return (
     <CodexShell rank={affix.rank} onClose={onClose} label={t("{name} 词条详情", { name: affixName })}>
@@ -294,6 +301,12 @@ export function AffixDetail({ affix, context = {}, onClose }) {
         <RichEffect text={affix.detail || affix.text} />
       </div>
       <LiveState affix={affix} context={context} />
+      {hasBuffRelations && (
+        <section className="axd-relations" aria-label={t("增益关系") }>
+          <h4>{t("实际增益关系")}</h4>
+          <BuffRelationList cardId={relationCardId} pipeline={context.pipeline} compact />
+        </section>
+      )}
 
       {exclusive ? (
         <>

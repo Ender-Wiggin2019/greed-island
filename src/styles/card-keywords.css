@@ -19,6 +19,71 @@ mark.gi-keyword {
   text-shadow: none;
   white-space: normal;
 }
+
+/* A buff disclosure is deliberately a text control, not an icon glyph. It
+   keeps the printed card sentence intact while making the hidden direction of
+   a Book! effect discoverable from the face and the detail sheet. */
+.gi-buff-disclosure {
+  display: inline;
+  margin-inline-start: .35em;
+  white-space: normal;
+}
+.gi-buff-disclosure-btn {
+  display: inline;
+  padding: 0 .35em;
+  border: 1px solid currentColor;
+  border-radius: var(--r-pill, 999px);
+  background: color-mix(in srgb, var(--sun, #ffd23f) 22%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: .78em;
+  font-weight: 700;
+  line-height: 1.45;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.gi-buff-disclosure-btn:hover,
+.gi-buff-disclosure-btn:focus-visible { background: var(--sun, #ffd23f); color: var(--ink-900, #211436); }
+.gi-effect-desc .gi-buff-disclosure-btn { pointer-events: auto; }
+.gi-buff-relations {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: start;
+}
+.gi-buff-relations li,
+.gi-buff-relations [role="listitem"] {
+  display: grid;
+  gap: 1px;
+  padding: 5px 7px;
+  border-left: 3px solid var(--sun, #ffd23f);
+  background: color-mix(in srgb, var(--paper, #fff6e0) 68%, transparent);
+  color: var(--ink-900, #211436);
+  line-height: 1.4;
+}
+.gi-buff-relations li b,
+.gi-buff-relations [role="listitem"] b { font-size: .84em; }
+.gi-buff-relations li > span,
+.gi-buff-relations [role="listitem"] > span { font-weight: 600; }
+.gi-buff-relations li em,
+.gi-buff-relations [role="listitem"] em { color: var(--ink-soft, #6f647d); font-size: .84em; font-style: normal; }
+.gi-buff-relations li.gi-buff-rule,
+.gi-buff-relations [role="listitem"].gi-buff-rule { border-left-color: var(--sea, #48c7d9); }
+.gi-buff-relations li.gi-buff-chain,
+.gi-buff-relations [role="listitem"].gi-buff-chain { border-left-color: var(--violet, #9d75ff); }
+.gi-buff-relations li.gi-buff-empty,
+.gi-buff-relations [role="listitem"].gi-buff-empty { color: var(--ink-soft, #6f647d); }
+.gi-buff-relations.is-compact { gap: 4px; }
+.gi-buff-relations.is-compact li,
+.gi-buff-relations.is-compact [role="listitem"] { padding: 4px 6px; }
+.gi-buff-relations.is-inline {
+  display: grid;
+  gap: 4px;
+  margin-top: .45em;
+}
 .gi-effect-desc mark.gi-keyword {
   padding: 0;
   font-weight: inherit;
@@ -52,3 +117,36 @@ mark.gi-keyword {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+
+.gb-insp-relations {
+  display: grid;
+  gap: 7px;
+  padding: 8px 10px;
+}
+.gb-insp-relations-toggle {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sky-hi);
+  font: 700 12px/1.35 var(--font-body);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.gb-insp-relations-toggle small {
+  color: var(--on-night-3);
+  font-size: 11px;
+  font-weight: 400;
+  text-decoration: none;
+}
+.gb-insp-relations .gi-buff-relations li {
+  border-left-color: var(--sky);
+  background: color-mix(in srgb, var(--night-700) 72%, transparent);
+  color: var(--on-night-2);
+}
+.gb-insp-relations .gi-buff-relations li b { color: var(--sun-hi); }
+.gb-insp-relations .gi-buff-relations li em { color: var(--on-night-3); }

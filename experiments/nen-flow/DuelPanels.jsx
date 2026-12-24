@@ -4,6 +4,7 @@ import { Coins } from "../../src/components/Coin.jsx";
 import { STAGES, THREATS } from "./engine.js";
 import { Face, Cue, Rail, Status, Handoff, Pad } from "./panels.jsx";
 import { cardFace } from "./art.js";
+import { BattleStatusDetails, BattleStatusList } from "../../src/components/duel/BattleStatusDetails.jsx";
 
 export function Roster({ level, choose, close, records }) {
   const dialog = useRef(null);
@@ -168,9 +169,10 @@ function SpellCard({ spell, i, play, disabled, view }) {
 
 // Keep the exact same portrait, HUD, scenery and hand area throughout
 // the rally. Only the contents of the speech bubble and the dock change.
-export function Battle({ stage, view, screen, g, beat, press, notice, use, fleeBow, pending, event, outcome, next }) {
+export function Battle({ stage, view, screen, g, beat, press, notice, use, fleeBow, pending, event, outcome, next, onOpenReview }) {
   const [page, setPage] = useState(0);
   const [target, setTarget] = useState(null);
+  const [statusDetail, setStatusDetail] = useState(null);
   const playing = screen === "play",
     impact = screen === "impact";
   React.useEffect(() => {
@@ -179,6 +181,12 @@ export function Battle({ stage, view, screen, g, beat, press, notice, use, fleeB
   }, [view.turn]);
   const { choices, threat, protection, phase, damage } = view.rhythm;
   const spells = choices.map((id) => view.spells.find((spell) => spell.id === id)).filter(Boolean);
+  const playerStatuses = Array.isArray(view.player?.buffs)
+    ? view.player.buffs
+    : Array.isArray(view.player?.status)
+      ? view.player.status
+      : [];
+  const npcStatuses = Array.isArray(view.npcBuffs) ? view.npcBuffs : [];
   const pages = Math.ceil(spells.length / 3);
   const shown = spells.slice(page * 3, page * 3 + 3);
   const offense = phase === "attack",
@@ -242,6 +250,10 @@ export function Battle({ stage, view, screen, g, beat, press, notice, use, fleeB
           ))}
       </Cue>
       <div className={"play-dock dock" + (playing ? "" : " cast-dock " + (impact ? "impact" : phase))}>
+        <div className="rhythm-battle-statuses" aria-label="双方战斗状态">
+          <BattleStatusList statuses={playerStatuses} side="player" ariaLabel="我方状态" onSelect={setStatusDetail} compact />
+          <BattleStatusList statuses={npcStatuses} side="npc" ariaLabel="对手状态" onSelect={setStatusDetail} compact />
+        </div>
         {playing ? (
           <>
             <Rail game={g} beat={beat} notice={notice} />
@@ -346,6 +358,11 @@ export function Battle({ stage, view, screen, g, beat, press, notice, use, fleeB
           </div>
         )}
       </div>
+      <BattleStatusDetails
+        status={statusDetail}
+        sideLabel={statusDetail?.side === "npc" ? "对手状态" : "我方状态"}
+        onClose={() => setStatusDetail(null)}
+      />
     </>
   );
 }
@@ -434,7 +451,7 @@ function ImpactDock({ view, event, outcome, next }) {
   );
 }
 
-export function Finish({ stage, outcome, home, retry, next, live }) {
+export function Finish({ stage, outcome, home, retry, next, live, onReview }) {
   const { history, damage, kept } = outcome.rhythm;
   const hits = history.reduce((n, x) => n + x.score.hits, 0),
     total = history.reduce((n, x) => n + x.score.total, 0);
@@ -502,6 +519,12 @@ export function Finish({ stage, outcome, home, retry, next, live }) {
             </>
           )}
         </p>
+        {onReview && (
+          <button className="gi-btn gi-btn--paper finish-review" type="button" onClick={onReview}>
+            <GreedRingGlyph size={16} />
+            查看战斗回顾
+          </button>
+        )}
         <div className="finish-actions">
           <button className={"gi-btn home-btn" + (live ? "" : " gi-btn--paper")} onClick={home}>
             {live

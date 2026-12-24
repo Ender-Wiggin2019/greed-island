@@ -84,6 +84,49 @@ export const ENCOUNTERS = [
   },
 ];
 
+/**
+ * Antokiba bounty-board contracts.  These are adapters for the existing
+ * `nen_arena` battle route, not new map landmarks or new story characters.
+ * `magnet` is the information / nen duel against the known bounty hunter;
+ * `clash` is the card-steal duel against the existing Bomber encounter.
+ * The reward cards are existing rare Book! cards and are granted only on a
+ * first clear by the battle settlement layer.
+ */
+export const ANTOKIBA_BOUNTY_BATTLE_SPECS = Object.freeze({
+  magnet: Object.freeze({
+    id: "antokiba_bounty_nen",
+    siteId: "antokiba_trade",
+    mode: "magnet",
+    npcId: "bounty_hunter",
+    encounterId: "bounty",
+    title: "悬赏令 · 念战",
+    opponentName: "赏金猎人",
+    description: "用念视看清悬赏猎人的口袋，再以现有战斗咒语赢下正面念战。",
+    recommendedSpellIds: Object.freeze(["1015", "1039"]),
+    reward: Object.freeze({ cardId: "085", variant: "normal", label: "替身之铠", rank: "S" }),
+  }),
+  clash: Object.freeze({
+    id: "antokiba_bounty_steal",
+    siteId: "antokiba_trade",
+    mode: "clash",
+    npcId: "genthru",
+    encounterId: "genthru",
+    title: "悬赏令 · 夺卡战",
+    opponentName: "炸弹魔",
+    description: "用凶弹打乱防线，在既有夺卡战规则下夺走对手口袋中的稀有卡。",
+    recommendedSpellIds: Object.freeze(["1029", "1021", "1034"]),
+    reward: Object.freeze({ cardId: "094", variant: "normal", label: "盗贼之剑", rank: "S" }),
+  }),
+});
+
+// The board is derived from permanent map progress. Old saves have the
+// same offers as new arrivals. Only a formal win records a completed event.
+export function pendingAntokibaBounty(book, npcId) {
+  const spec = Object.values(ANTOKIBA_BOUNTY_BATTLE_SPECS).find((s) => s.npcId === npcId);
+  if (!spec || !arenaOpen(book) || !book.islandMap.unlockedSites.includes(spec.siteId)) return null;
+  return book.adventure?.visited?.includes(spec.id) ? null : spec;
+}
+
 export function meetingForStage(id) {
   return ENCOUNTERS.find((episode) => episode.id === id);
 }
@@ -136,4 +179,16 @@ export function rememberMeeting(book, id, mode = null, advantage = false) {
     if (advantage) Object.assign(old, { mode, advantage: true });
   } else duels.push({ id, mode, advantage });
   state.duels = duels;
+}
+
+/** Issues both existing Antokiba bounty-board invitations without inventing a
+ * new persistence key.  The normal arena gate still decides when they appear
+ * in `duelInvitations` and when `arena/accept` may start them. */
+export function issueAntokibaBountyInvitations(book) {
+  rememberMeeting(book, "bounty", ANTOKIBA_BOUNTY_BATTLE_SPECS.magnet.mode);
+  rememberMeeting(book, "genthru", ANTOKIBA_BOUNTY_BATTLE_SPECS.clash.mode);
+  return [
+    { npcId: ANTOKIBA_BOUNTY_BATTLE_SPECS.magnet.npcId, mode: ANTOKIBA_BOUNTY_BATTLE_SPECS.magnet.mode },
+    { npcId: ANTOKIBA_BOUNTY_BATTLE_SPECS.clash.npcId, mode: ANTOKIBA_BOUNTY_BATTLE_SPECS.clash.mode },
+  ];
 }

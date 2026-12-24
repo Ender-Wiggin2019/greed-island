@@ -12,13 +12,23 @@ export interface BookStageProps {
   focus?: "battle" | "collection";
   onSaveDeck?: (
     deck: string[],
-    meta?: { presetId?: BookPresetId; presetName?: string; enforceCooldown?: boolean },
+    meta?: {
+      presetId?: BookPresetId;
+      presetName?: string;
+      enforceCooldown?: boolean;
+      /** Save an inactive preset without replacing the live Book! deck. */
+      activatePreset?: boolean;
+    },
   ) => Promise<unknown> | void;
   onRenamePreset?: (presetId: BookPresetId, name: string) => Promise<unknown> | void;
+  onSetDuelPreset?: (presetId: BookPresetId) => Promise<unknown> | void;
   onBindCushion?: (creatureId: string | null) => Promise<unknown> | void;
   onTriggerGmToy?: (cardId: string) => Promise<unknown> | void;
   onUpdateCardAffix?: (cardId: string, equipped: string[]) => Promise<unknown> | void;
-  onInspectCard?: (card: Record<string, unknown>, variant: string) => void;
+  onInspectCard?: (card: Record<string, unknown>, variant: string, draft?: {
+    deck: string[];
+    toggle: (cardId: string, include: boolean) => void;
+  }) => void;
   onClose?: () => void;
   adventure?: Record<string, unknown> | null;
   tutorialStep?: string;

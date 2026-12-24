@@ -53,6 +53,7 @@ export function Top({
   onPractice,
   onExitPractice,
   overrideStage,
+  onOpenReview,
 }) {
   const { level, screen, muted } = state;
   const stage = overrideStage || STAGES[level],
@@ -114,9 +115,16 @@ export function Top({
           <SoundGlyph muted={muted} size={22} />
         </Control>
         {playing ? (
-          <Control label="暂停" onClick={pause} className="pause-btn">
-            <NenGlyph name="pause" size={21} />
-          </Control>
+          <>
+            {onOpenReview && (
+              <Control label="战斗回顾" onClick={onOpenReview} className="review-btn">
+                <GreedRingGlyph size={20} />
+              </Control>
+            )}
+            <Control label="暂停" onClick={pause} className="pause-btn">
+              <NenGlyph name="pause" size={21} />
+            </Control>
+          </>
         ) : (
           <Control label="玩法说明" onClick={help} className="help-btn">
             <NenGlyph name="help" size={24} />

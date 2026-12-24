@@ -7,6 +7,7 @@ import { resumeTrial } from "../../domain/nen-session.js";
 import { nenEncounter } from "./NenEncounter.jsx";
 import scoreCss from "../../../experiments/nen-flow/style.css?inline";
 import tokens from "../../styles/tokens.css?inline";
+import battleCss from "../../styles/adventure-battle.css?inline";
 import { acquireScrollLock } from "../../utils/scroll-lock.js";
 import { suspendIslandMusic } from "../../utils/sound.js";
 import { recoverRhythmAction } from "./rhythm-recovery.js";
@@ -29,7 +30,7 @@ function Stage({ onAction, profile, match, onArena, ...props }) {
   }, []);
   return (
     <>
-      <style>{tokens + "\n" + scoreCss + "\n" + arenaCss + "\n" + stageStyle}</style>
+      <style>{tokens + "\n" + scoreCss + "\n" + arenaCss + "\n" + battleCss + "\n" + stageStyle}</style>
       <dialog
         className="live-stage"
         aria-label={props.battle && !training ? "节奏对决" : "念力修行"}

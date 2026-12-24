@@ -330,6 +330,8 @@ export interface CommitPresetInput {
   presetName?: string;
   now?: number;
   ignoreCooldown?: boolean;
+  /** Save the named preset without replacing the currently active Book! deck. */
+  activatePreset?: boolean;
 }
 
 export interface CommitPresetResult {
@@ -344,6 +346,10 @@ export interface CommitPresetResult {
 
 /**
  * Commits Book! deck & preset changes with ZERO global swap cooldown.
+ * `activatePreset: false` is an edit-only commit for an inactive preset. It
+ * updates that preset's saved deck and name while leaving the live deck,
+ * activePresetId, and all runtime timers untouched. A later explicit commit
+ * with `activatePreset: true` performs the normal runtime rebase.
  * - Kept cards preserve exact live timers/charges (reordering never resets anything!).
  * - Short-cycle added/removed timed output cards reset cleanly.
  * - Long-cycle sanctuaries & eggs snapshot their elapsed ms on removal and resume
@@ -370,7 +376,8 @@ export function commitBookPresetDraft(
     ? input.presetId
     : norm.activePresetId;
 
-  const diff = diffDeckResetImpact(committedDeck, draftDeck, {
+  const keepActiveDeck = input.activatePreset === false && targetPresetId !== norm.activePresetId;
+  const diff = diffDeckResetImpact(keepActiveDeck ? norm.presets[targetPresetId].deck : committedDeck, draftDeck, {
     catalogById: ctx.catalogById,
     widgets: bookState.widgets ?? ctx.widgets,
     vaults: (bookState.vaults as DiffDeckContext["vaults"]) ?? ctx.vaults,
@@ -390,6 +397,23 @@ export function commitBookPresetDraft(
     name: nextName,
     deck: [...draftDeck],
   };
+
+  // Editing an inactive preset must never rebase live timers or replace the
+  // main Book! deck. The caller still receives the edit diff for UI feedback,
+  // but runtime state remains byte-for-byte on the active configuration.
+  if (keepActiveDeck) {
+    bookState.activePresetId = norm.activePresetId;
+    bookState.presets = nextPresets;
+    bookState.deck = committedDeck;
+    bookState.deckSwitchCooldownUntil = 0;
+    return {
+      ok: true,
+      diff,
+      activePresetId: norm.activePresetId,
+      presets: nextPresets,
+      deckSwitchCooldownUntil: 0,
+    };
+  }
 
   if (!bookState.widgets || typeof bookState.widgets !== "object") {
     bookState.widgets = {};

@@ -15,6 +15,8 @@ export interface BookPresetBarProps {
   cooldownRemainingMs?: number;
   onSelectPreset: (id: BookPresetId) => void;
   onRenamePreset?: (id: BookPresetId, newName: string) => void;
+  onSetPrimaryPreset?: (id: BookPresetId) => void | Promise<unknown>;
+  onSetDuelPreset?: (id: BookPresetId) => void | Promise<unknown>;
 }
 
 /**
@@ -27,6 +29,8 @@ export function BookPresetBar({
   draftPresetId,
   onSelectPreset,
   onRenamePreset,
+  onSetPrimaryPreset,
+  onSetDuelPreset,
 }: BookPresetBarProps) {
   const { t, tx } = useI18n();
   const [editingId, setEditingId] = useState<BookPresetId | null>(null);
@@ -75,37 +79,74 @@ export function BookPresetBar({
         }
         return (
           <div key={id} className={"gb-preset" + (isDraftSelected ? " is-on" : "")}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isDraftSelected}
-              className="gb-preset-tab"
-              title={isLiveActive ? t("正在使用") : t("切换到这套配置")}
-              onClick={() => {
-                if (isDraftSelected) return;
-                playDialClick();
-                onSelectPreset(id);
-              }}
-            >
-              {isLiveActive && <i className="gb-preset-live" aria-label={t("正在使用")} />}
-              <span>{displayName}</span>
-              {duelPresetId === id && duelPresetId !== activePresetId && (
-                <em className="gb-preset-duel" title={t("对决默认出战页")}>{t("对决")}</em>
-              )}
-            </button>
-            {onRenamePreset && isDraftSelected && (
+            <div className="gb-preset-row">
               <button
                 type="button"
-                className="gb-preset-edit"
-                title={t("改名")}
-                aria-label={t("给 {name} 改名", { name: displayName })}
+                role="tab"
+                aria-selected={isDraftSelected}
+                className="gb-preset-tab"
+                title={isLiveActive ? t("正在使用") : t("切换到这套配置")}
                 onClick={() => {
-                  setNameInput(displayName);
-                  setEditingId(id);
+                  if (isDraftSelected) return;
+                  playDialClick();
+                  onSelectPreset(id);
                 }}
               >
-                <Pencil size={12} />
+                {isLiveActive && <i className="gb-preset-live" aria-label={t("正在使用")} />}
+                <span>{displayName}</span>
               </button>
+              {onRenamePreset && isDraftSelected && (
+                <button
+                  type="button"
+                  className="gb-preset-edit"
+                  title={t("改名")}
+                  aria-label={t("给 {name} 改名", { name: displayName })}
+                  onClick={() => {
+                    setNameInput(displayName);
+                    setEditingId(id);
+                  }}
+                >
+                  <Pencil size={12} />
+                </button>
+              )}
+            </div>
+            {(isLiveActive || duelPresetId === id) && (
+              <div className="gb-preset-status" aria-label={t("配置状态")}>
+                {isLiveActive && <em className="gb-preset-main" title={t("当前主卡组")}>{t("主卡组")}</em>}
+                {duelPresetId === id && (
+                  <em className="gb-preset-duel" title={t("对决默认出战页")}>{t("对战")}</em>
+                )}
+              </div>
+            )}
+            {isDraftSelected && (onSetPrimaryPreset || onSetDuelPreset) && (
+              <div className="gb-preset-tools">
+                {!isLiveActive && onSetPrimaryPreset && (
+                  <button
+                    type="button"
+                    className="gb-preset-action"
+                    title={t("将这套配置设为主卡组")}
+                    onClick={() => {
+                      playClick();
+                      void onSetPrimaryPreset(id);
+                    }}
+                  >
+                    {t("设为主卡组")}
+                  </button>
+                )}
+                {onSetDuelPreset && duelPresetId !== id && (
+                  <button
+                    type="button"
+                    className="gb-preset-action is-duel"
+                    title={t("将这套配置标记为对战默认")}
+                    onClick={() => {
+                      playClick();
+                      void onSetDuelPreset(id);
+                    }}
+                  >
+                    {t("设为对战")}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         );
@@ -116,6 +157,7 @@ export function BookPresetBar({
 
 export interface BookDraftConfirmBarProps {
   isDirty: boolean;
+  editOnly?: boolean;
   diff: BookDraftDiff;
   cooldownRemainingMs?: number;
   saving: boolean;
@@ -127,6 +169,7 @@ export interface BookDraftConfirmBarProps {
 /** "Changes not live yet" bar. Phone: floats above the tab bar so it is never scrolled away. */
 export function BookDraftConfirmBar({
   isDirty,
+  editOnly = false,
   diff,
   saving,
   deckCount,
@@ -144,10 +187,10 @@ export function BookDraftConfirmBar({
     <div className="gb-draft" role="status" aria-live="polite">
       <div className="gb-draft-text">
         <b>
-          {t("出战页改动还没生效")}
+          {t(editOnly ? "备用配置尚未保存" : "出战页改动还没生效")}
           {typeof deckCount === "number" ? t(" · {n} 张", { n: deckCount }) : ""}
         </b>
-        {restarts.length > 0 && <small>{t("重新计时：{names}", { names: restarts.join(sep) })}</small>}
+        {!editOnly && restarts.length > 0 && <small>{t("重新计时：{names}", { names: restarts.join(sep) })}</small>}
       </div>
       <div className="gb-draft-actions">
         <button
@@ -170,7 +213,7 @@ export function BookDraftConfirmBar({
             onConfirm();
           }}
         >
-          {saving ? t("保存中…") : t("确认生效")}
+          {saving ? t("保存中…") : t(editOnly ? "保存配置" : "确认生效")}
         </button>
       </div>
     </div>

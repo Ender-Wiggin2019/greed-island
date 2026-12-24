@@ -546,6 +546,162 @@
 .ds-flag.is-stun { background: var(--sun); }
 .ds-flag.is-pinned { background: var(--pink); }
 
+/* Shared clickable state chips and the explanation sheet. */
+.battle-status-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.battle-status-list li { margin: 0; padding: 0; }
+.battle-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 25px;
+  padding: 3px 7px 3px 6px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--sea);
+  color: var(--ink-900);
+  font: 400 12px/1 var(--font-display);
+  cursor: pointer;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ink-900) 75%, transparent);
+}
+.battle-status-chip:hover { transform: translateY(-1px); }
+.battle-status-chip:active { transform: translateY(1px); box-shadow: none; }
+.battle-status-chip b { font: 400 12px/1 var(--font-num); }
+.battle-status-chip svg { flex: none; }
+.battle-status-chip.status-alert { background: var(--sun); }
+.battle-status-chip.status-shield,
+.battle-status-chip.status-npcWall { background: var(--sea-hi); }
+.battle-status-chip.status-wall { background: var(--sea); }
+.battle-status-chip.status-reflect,
+.battle-status-chip.status-charged { background: var(--sun); }
+.battle-status-chip.status-holyWater { background: var(--sky); }
+.battle-status-chip.status-veil { background: var(--violet); }
+.battle-status-chip.status-fortress { background: var(--leaf); }
+.battle-status-chip.status-stunned { background: var(--sun-deep); }
+.battle-status-chip.status-pinned { background: var(--pink); }
+.battle-status-chip.status-aimed { background: var(--sky); }
+.battle-status-chip.status-decoy { background: var(--paper-2); border-style: dashed; }
+.battle-status-list.is-npc .battle-status-chip { border-color: var(--ink-900); }
+.battle-status-list.is-compact .battle-status-chip { min-height: 22px; padding: 2px 6px; font-size: 11px; }
+.battle-status-detail-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: color-mix(in srgb, var(--night-950) 78%, transparent);
+}
+.battle-status-detail {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 2.5px solid var(--ink-900);
+  box-shadow: var(--pop-panel);
+}
+.battle-status-detail header,
+.battle-status-detail-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.battle-status-detail-title { justify-content: flex-start; }
+.battle-status-detail-title small { color: var(--ink-soft); font: 700 11px/1 var(--font-body); }
+.battle-status-detail-title h3 { margin: 3px 0 0; font: 400 22px/1.1 var(--font-display); color: var(--ink-900); }
+.battle-status-detail-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: 11px;
+  background: var(--sea-hi);
+  color: var(--ink-900);
+}
+.battle-status-detail-icon.status-alert,
+.battle-status-detail-icon.status-reflect,
+.battle-status-detail-icon.status-charged { background: var(--sun); }
+.battle-status-detail-icon.status-stunned { background: var(--sun-deep); }
+.battle-status-detail-icon.status-pinned { background: var(--pink); }
+.battle-status-detail-icon.status-fortress { background: var(--leaf); }
+.battle-status-detail-count,
+.battle-status-detail-short,
+.battle-status-detail-copy,
+.battle-status-detail-source { margin: 0; }
+.battle-status-detail-count { font: 400 15px/1 var(--font-num); color: var(--coral-deep); }
+.battle-status-detail-short { font: 700 14px/1.35 var(--font-body); color: var(--ink-900); }
+.battle-status-detail-copy { font: 500 14px/1.55 var(--font-body); color: var(--ink-700); }
+.battle-status-detail-source { padding-top: 7px; border-top: 1px dashed var(--paper-line); font: 600 12px/1.3 var(--font-body); color: var(--ink-soft); }
+.battle-state-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: 0 2px 0 var(--ink-900);
+}
+.battle-state-card-head { display: flex; align-items: center; gap: 7px; }
+.battle-state-card-head h3 { margin: 0; font: 400 17px/1 var(--font-display); }
+.battle-state-card p,
+.battle-state-card small { margin: 0; }
+.battle-state-card p { font: 700 13px/1.3 var(--font-body); }
+.battle-state-card small { color: var(--ink-soft); font: 500 12px/1.45 var(--font-body); }
+
+/* Chat-style battle history. */
+.ds-feed-tools { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 5px; }
+.ds-history-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 3px 9px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font: 400 12px/1 var(--font-display);
+  cursor: pointer;
+}
+.ds-history-open:hover { transform: translateY(-1px); }
+.ds-history-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 170;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: color-mix(in srgb, var(--night-950) 82%, transparent);
+}
+.ds-history {
+  width: min(680px, 100%);
+  max-height: min(82vh, 720px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border: 2.5px solid var(--ink-900);
+  box-shadow: var(--pop-panel);
+}
+.ds-history-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 2px solid var(--ink-900); background: var(--paper-2); color: var(--ink-900); }
+.ds-history-head h2 { margin: 0; font: 400 21px/1.1 var(--font-display); }
+.ds-history-head small { display: block; margin-top: 3px; color: var(--ink-soft); font: 600 11px/1.3 var(--font-body); }
+.ds-history-close { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 9px; border: 1.5px solid var(--ink-900); border-radius: var(--r-pill); background: var(--paper); color: var(--ink-900); font: 400 12px/1 var(--font-display); cursor: pointer; }
+.ds-history-log { overflow: auto; display: grid; align-content: start; gap: 8px; padding: 14px; background: var(--paper); }
+.ds-history-row { display: flex; gap: 7px; align-items: flex-start; }
+.ds-history-row.is-you { justify-content: flex-end; }
+.ds-history-row.is-you .ds-history-bubble { background: var(--sun-hi); }
+.ds-history-row.is-npc .ds-history-bubble { background: color-mix(in srgb, var(--coral) 17%, var(--paper)); }
+.ds-history-row.is-sys .ds-history-bubble { background: var(--paper-2); }
+.ds-history-speaker { flex: none; min-width: 34px; padding-top: 6px; color: var(--ink-soft); font: 700 11px/1 var(--font-body); }
+.ds-history-row.is-you .ds-history-speaker { order: 2; text-align: right; }
+.ds-history-bubble { max-width: min(86%, 540px); padding: 8px 10px; border: 1.5px solid var(--ink-900); border-radius: 12px; box-shadow: 0 2px 0 color-mix(in srgb, var(--ink-900) 70%, transparent); color: var(--ink-900); font: 500 13px/1.45 var(--font-body); }
+.ds-history-empty { margin: auto; color: var(--ink-soft); font: 500 14px/1.4 var(--font-body); }
+.ds-history-foot { padding: 9px 14px; border-top: 1.5px dashed var(--paper-line); background: var(--paper); color: var(--ink-soft); font: 600 11px/1.3 var(--font-body); }
+
 /* ---------- Feed (one beat at a time) ---------- */
 
 .ds-feed {

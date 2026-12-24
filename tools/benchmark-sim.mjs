@@ -51,7 +51,8 @@ import { computeCardLevelFromExp } from "../src/domain/cards-catalog.ts";
 import { countBattleSpells } from "../src/domain/duel-engine.ts";
 import { MAIN_STORY_EVENTS } from "../src/domain/event-engine.ts";
 import { evaluateActiveBuffs, evaluateWidgetViews } from "../src/domain/widgets-engine.ts";
-import { basePagesFor, discountRateForPack, effectivePackCost, evaluateBookDeck, MAX_BOOK_CARDS, isGameDeckCard } from "../src/book-engine.js";
+import { deckPricing, effectiveRateForPack } from "../src/domain/pack-pricing.js";
+import { basePagesFor, effectivePackCost, evaluateBookDeck, MAX_BOOK_CARDS, isGameDeckCard } from "../src/book-engine.js";
 
 const CATALOG = rawCatalog.map((c) => ({ ...c, id: String(c.id) }));
 const CATALOG_BY_ID = new Map(CATALOG.map((c) => [c.id, c]));
@@ -285,14 +286,14 @@ function buildRecommendedDeck({ bookState, owned, collectibleSize, alts, profile
 // Match the shop's affordability check. List prices would bias the simulation
 // toward cheaper packs and change the number of duplicates a player gets.
 function paidPackPrices({ bookState, packById, owned, alts, coins, luck, now }) {
-  const ctx = { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins };
+  const allAlts = new Set([...alts, ...(bookState.catalogAltUnlocked || []), ...(bookState.catalogStereoUnlocked || [])]);
+  const ctx = { now, ownedCardIds: owned, altCardIds: allAlts, walletCoins: coins };
   const deck = evaluateBookDeck({ bookState, catalogById: CATALOG_BY_ID, ...ctx });
   const buffs = evaluateActiveBuffs(bookState, { ...ctx, luck, basePages: deck.baseSlots });
+  const pricing = deckPricing(deck, buffs);
   return (id) => {
-    const reserved = bookState.activeTempBuffs?.find(
-      b => b?.kind === "reserved_discount" && b.packId === id && (b.chargesLeft ?? 1) > 0,
-    );
-    const rate = Math.max(discountRateForPack(deck, id), buffs.shopDiscountPct / 100, (Number(reserved?.value) || 0) / 100);
+    if (bookState.freePacks?.[id] > 0 && id !== "stereo_art") return 0;
+    const rate = effectiveRateForPack(id, pricing.discountRate, pricing.streakDiscount, bookState.activeTempBuffs, now);
     return effectivePackCost(packById.get(id).cost, rate, { maxRate: 0.8 });
   };
 }

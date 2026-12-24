@@ -1,7 +1,8 @@
-import { arenaOpen, hasMetStage, realNpc, rememberMeeting } from "./domain/arena-encounters.js";
+import { arenaOpen, pendingAntokibaBounty, hasMetStage, realNpc, rememberMeeting } from "./domain/arena-encounters.js";
 import { completeExchange, prepareRhythm, rhythmView, THREATS } from "./domain/rhythm-battle.js";
 import { ECONOMY } from "./domain/economy-config.ts";
 import { describeSubAffix } from "./domain/sub-affixes.ts";
+import { buildBattleStatusViews } from "./domain/battle-state-descriptions.js";
 
 /* v4 spells / battles / events / relics (docs/gameplay-v4.md §7).
  *
@@ -1850,6 +1851,11 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
   };
 
   for (const c of cards) recordGrant(c.id, c.variant, c.rolledAffixes);
+  const contract = state.fromArena && result === "win" && pendingAntokibaBounty(bookState, state.npcId);
+  if (contract && recordGrant(contract.reward.cardId, contract.reward.variant)) {
+    adv.visited.push(contract.id);
+    say("sys", `${contract.title}首胜，获得「${contract.reward.label}」。`);
+  }
   if (mods.peekSpellAfter) {
     const sid = pickOne(PEEK_SPELLS, random);
     if (recordGrant(sid, "normal")) {
@@ -2226,15 +2232,17 @@ export function battleView(battle, ctx = {}) {
   const topRank = battle.flags.probe && battle.pouch.cards.length
     ? battle.pouch.cards[bestIndex(battle.pouch.cards)].rank
     : null;
-  const p = battle.player;
-  const status = [];
-  if (p.shields > 0) status.push({ kind: "shield", label: "念甲防盾", count: p.shields });
-  if (p.wall > 0) status.push({ kind: "wall", label: "防壁", count: p.wall });
-  if (p.reflect > 0) status.push({ kind: "reflect", label: "反射", count: p.reflect });
-  if (p.holyWater > 0) status.push({ kind: "holyWater", label: "圣水", count: p.holyWater });
-  if (p.veil > 0) status.push({ kind: "veil", label: "暗幕", count: p.veil });
-  if (p.fortress) status.push({ kind: "fortress", label: "坚牢", count: 1 });
   const bookState = ctx.bookState || null;
+  const p = battle.player;
+  const statusViews = buildBattleStatusViews({
+    player: p,
+    npc: battle.npc,
+    alert: battle.npc.alert,
+    maxAlert: battle.npc.maxAlert,
+    flags: battle.flags,
+    fakeDecoyAvailable: !battle.flags?.fakeDecoyUsed && !!bookState && spellCount(bookState, ctx, "1020") > 0,
+  });
+  const status = statusViews.player;
   const spells = spellInventory(ctx.collection, bookState || {}, ctx.catalogById)
     .filter((s) => isBattleSpellDef(s))
     .map(({ id, name, count, text, battleText, group, battleGroup, rank, phase, canTargetPouch }) => ({
@@ -2262,6 +2270,7 @@ export function battleView(battle, ctx = {}) {
     alertExposed: Boolean((battle.npc.alert || 0) >= MAX_ALERT || battle.npc.charged),
     pinned: battle.npc.pinned || 0,
     npcStatus: { wall: battle.npc.wall > 0, stunned: battle.npc.stunned > 0, pinned: (battle.npc.pinned || 0) > 0 },
+    npcBuffs: statusViews.npc,
     pouch: {
       coins: battle.pouch.coinsRevealed ? battle.pouch.coins : null,
       hasNew: battle.pouch.cards.some((c) => !ownsCard(ctx, c.id)),
@@ -2283,7 +2292,7 @@ export function battleView(battle, ctx = {}) {
     maxTurns: battle.maxTurns,
     player: {
       shields: p.shields, wall: p.wall, reflect: p.reflect, holyWater: p.holyWater,
-      veil: p.veil, fortress: !!p.fortress, status,
+      veil: p.veil, fortress: !!p.fortress, status, buffs: statusViews.player,
       stealChooseCard: !!mods.stealChooseCard,
       canChooseRevealed: true,
       wallToReflect: !!mods.wallToReflect,
@@ -2306,7 +2315,9 @@ export function battleView(battle, ctx = {}) {
     canPass: battle.flags.castsThisTurn > 0,
     fleeChance: fleeChancePct(battle, mods),
     questStacks: Math.max(0, Math.floor(Number(mods.questStacks) || 0)),
-    log: battle.log.slice(-6),
+    // The engine keeps at most 24 lines in the stored battle log. Expose all
+    // of that bounded history so the stage can render a real battle review.
+    log: battle.log.slice(-24),
   };
 }
 
@@ -2718,6 +2729,22 @@ const EVENT_LIST = [
 ];
 
 const SPECIAL_EVENTS = Object.freeze({
+  // A lead in the Accompany list, never a random detour. The training
+  // silhouette stays separate from the player who borrowed the name.
+  exorcist_trail: Object.freeze({
+    id: "exorcist_trail", title: "旅团的线索 · 寻找除念师", kind: "daily", cardId: "1034",
+    artKey: "event-exorcist_trail",
+    nodes: [
+      { id: "lead", text: "西索借用了库洛洛的名字，旅团在岛上寻找除念师。你打算从哪条线索查起？", choices: [
+        { id: "trace", label: "追查生命之音的解除条件", next: "echo", gain: { text: "你对照了幸存玩家的说法。握手时留下的念弹，和贴在卡上的咒语，是两回事。" } },
+        { id: "alias", label: "核对名单上的同名玩家", gain: { spell: "1015", text: "你在笔记里标明了西索用过的名字，收好一张「念视」。战斗场里的团长是比斯吉重现的念影。" } },
+      ] },
+      { id: "echo", text: "带着生命之音的人不能久等。你想现在处理身上的念弹，还是带一张净化回去备用？", choices: [
+        { id: "disarm", label: "请除念师解除身上的生命之音", need: { relic: "countdown" }, gain: { disarm: true, text: "手腕的倒数停了。" } },
+        { id: "supply", label: "带走一张净化", gain: { spell: "1034", text: "你收好「净化」。回到商店点「咒语」，在倒计时归零前施放就能拆弹。" } },
+      ] },
+    ],
+  }),
   hisoka_alias_reveal: Object.freeze({
     id: "hisoka_alias_reveal",
     title: "同行名单 · 「库洛洛」的真面目",
@@ -2760,7 +2787,9 @@ export const EVENT_IDS = Object.freeze(EVENT_LIST.map((ev) => ev.id));
 
 const TRAVEL_EVENT_CONTACTS = Object.freeze([
   { eventId: "bisky_training", person: "比司吉", subtitle: "修行笔记 · 加速 Book! 成长", cardId: "037" },
-  { eventId: "bounty_notice", person: "绝兹绝拉（酒馆）", subtitle: "悬赏令 · 连胜赏金与保留卡线索", cardId: "1038" },
+  { eventId: "bounty_notice", person: "绝兹绝拉（酒馆）", subtitle: "悬赏令 · 累计赢下三场夺卡对决", cardId: "1038" },
+  { eventId: "sealed_wine", person: "酒馆老板", subtitle: "封坛生酒券 · 拆包酿酒", cardId: "006" },
+  { eventId: "bomber_handshake", person: "自称送礼的玩家", subtitle: "炸弹魔的握手 · 当心生命之音", cardId: "1029" },
   { eventId: "spell_market", person: "玛莎多拉摊主", subtitle: "咒语市集 · 折扣购入咒语卡", cardId: "1032" },
   { eventId: "dorias_dice", person: "多利亚斯庄家", subtitle: "二十面赌台 · 风险骰子对赌", cardId: "025" },
   { eventId: "gold_dust_trader", person: "金粉商人", subtitle: "称重收卡 · 领取金粉袋信物", cardId: "046" },
@@ -2825,7 +2854,7 @@ export function buildTravelRoster(bookState, spellId = "1039") {
         group: "special",
         kind: "arena_duel",
         name: "库洛洛·鲁西鲁",
-        subtitle: metChrollo ? "幻影旅团团长 · 盗贼的极意" : "名单上多出的另一个库洛洛……",
+        subtitle: metChrollo ? "比斯吉重现的团长念影 · 盗贼的极意" : "比斯吉的念影训练 · 模拟团长的招式",
         badge: metChrollo ? "念力对决" : "幻影旅团",
         stageId: "chrollo",
         portraitId: "chrollo",
@@ -2839,7 +2868,7 @@ export function buildTravelRoster(bookState, spellId = "1039") {
       group: "special",
       kind: "arena_duel",
       name: "库洛洛·鲁西鲁",
-      subtitle: "幻影旅团团长 · 盗贼的极意",
+      subtitle: "比斯吉重现的团长念影 · 盗贼的极意",
       badge: "念力对决",
       stageId: "chrollo",
       portraitId: "chrollo",
@@ -2888,6 +2917,10 @@ export function buildTravelRoster(bookState, spellId = "1039") {
 
   // 3. Island event characters & destinations (1039 Accompany)
   if (sid === "1039") {
+    if (metHisoka) roster.push({
+      id: "event:exorcist_trail", group: "event", kind: "event", eventId: "exorcist_trail",
+      name: "旅团的线索 · 除念师", subtitle: "追查假名、解除生命之音或领取净化", badge: "调查", cardId: "1034",
+    });
     roster.push({
       id: "random:event",
       group: "event",
@@ -2976,7 +3009,7 @@ function resolveTravelTarget(bookState, spellId, travelTarget, consume, delta, e
         appendText(delta, `${verb} ON！借用假名的魔术师正晃着扑克牌向你招手～♠`);
         return;
       }
-      throw fail("ARENA_LOCKED", "先完成主线「比斯吉的试炼」解锁战斗场，再飞往团长面前开战。", 409);
+      throw fail("ARENA_LOCKED", "先完成主线「比斯吉的试炼」解锁战斗场，再挑战团长的念影。", 409);
     }
     consume();
     rememberMeeting(bookState, entry.stageId);
@@ -2984,7 +3017,7 @@ function resolveTravelTarget(bookState, spellId, travelTarget, consume, delta, e
     appendText(
       delta,
       unlockedChrollo
-        ? `${verb} ON！穿越星辰光环，真正的「库洛洛·鲁西鲁」正翻开《盗贼的极意》等着你！`
+        ? `${verb} ON！穿越星辰光环，比斯吉重现的「团长」念影翻开了《盗贼的极意》！`
         : `${verb} ON，目的地——库洛洛（西索）！魔术师笑着迎了上来～♠`,
     );
     return;
@@ -3078,6 +3111,9 @@ function relicOf(choice) {
 function choiceAvailability(bookState, choice, ctx, state) {
   const need = choice.need || {};
   const adv = bookState?.adventure || {};
+  if (need.relic && !adv.relics?.some((r) => r.id === need.relic)) {
+    return { enabled: false, reason: "身上没有生命之音" };
+  }
   if (need.flag && !(state?.flags || []).includes(need.flag)) {
     return { enabled: false, reason: need.flag === "mark" ? "进洞前没有留下记号" : "条件未满足" };
   }
@@ -3218,6 +3254,7 @@ function applyEventEffects(bookState, ev, eff, ctx, delta, state, random) {
   if (eff.spell) grantCard(bookState, ctx, delta, eff.spell, "normal", random);
   if (eff.randomSpell) grantCard(bookState, ctx, delta, randomSpellId(random), "normal", random);
   if (eff.relic) addRelic(bookState, eff.relic, ctx);
+  if (eff.disarm) defuseCountdown(bookState, delta, "生命之音已解除。");
   if (eff.clue) {
     const clue = pickClue(bookState, ctx, random);
     if (clue) {
@@ -3327,7 +3364,7 @@ export const RELICS = Object.freeze({
   bisky_notes: Object.freeze({ id: "bisky_notes", name: "比司吉修行笔记", max: 5, start: 0,
     text: "接下来 5 次照料秘宝，Book! 成长卡经验 +1" }),
   sealed_wine: Object.freeze({ id: "sealed_wine", name: "封坛生酒券", max: 8, start: 0,
-    text: "再拆 8 包后开封，按返奖额度最多获得 260 金币" }),
+    text: "累计拆满 8 包后开封，按返奖额度最多获得 260 金币" }),
   countdown: Object.freeze({ id: "countdown", name: "生命之音倒计时", max: 4, start: 4,
     text: "4 包内赢 1 场对决或施放「净化」拆弹，否则爆炸" }),
 });

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Crosshair, Shield, Sparkles, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Crosshair, MessageCircle, Sparkles, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Coin, Coins } from "./Coin";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import { CoinText } from "./CoinText";
@@ -14,6 +14,8 @@ import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
 import { getRarityTier } from "../utils/rarity";
 import { prefersReducedMotion } from "../utils/coin-fx";
 import { useI18n } from "../i18n/react.jsx";
+import { BattleReview } from "./duel/BattleReview.jsx";
+import { BattleStatusDetails, BattleStatusList } from "./duel/BattleStatusDetails.jsx";
 import {
   playBomberTick,
   playClick,
@@ -368,8 +370,15 @@ function IntentRow({ intent, charging, exposed }) {
   );
 }
 
-function FoeFlags({ npcStatus }) {
+function FoeFlags({ npcStatus, npcBuffs, onStatus }) {
   const { t } = useI18n();
+  if (Array.isArray(npcBuffs) && npcBuffs.length > 0) {
+    return (
+      <div className="ds-flags">
+        <BattleStatusList statuses={npcBuffs} side="npc" ariaLabel={t("对手状态")} onSelect={onStatus} compact />
+      </div>
+    );
+  }
   if (!npcStatus?.wall && !npcStatus?.stunned && !npcStatus?.pinned) return null;
   return (
     <ul className="ds-flags" aria-label={t("对手状态")}>
@@ -446,36 +455,36 @@ function PortraitStage({ portraitKey, name, mood, fx, fxKey, alert, exposed, stu
   );
 }
 
-function FeedLine({ line, pending, foeName, playing, error, onAdvance, onSkip }) {
+function FeedLine({ line, pending, foeName, playing, error, onAdvance, onSkip, onOpenHistory }) {
   const { t, tx } = useI18n();
   const who = pending ? "pending" : line?.who || "sys";
   const speaker = who === "npc" ? tx(foeName) : who === "you" ? t("你") : who === "pending" ? "" : t("战报");
   const text = pending ? t("念力涌动中……") : tx(line?.text || "");
   return (
-    <div
-      className={"ds-feed is-" + who + (line?.tone ? " tone-" + line.tone : "") + (playing ? " is-live" : "")}
-      onClick={playing ? onAdvance : undefined}
-      role="log"
-      aria-live="polite"
-    >
+    <div className={"ds-feed is-" + who + (line?.tone ? " tone-" + line.tone : "") + (playing ? " is-live" : "")} onClick={playing ? onAdvance : undefined} role="log" aria-live="polite">
       <div className="ds-feed-bubble" key={`${who}-${text}`}>
         {speaker && <span className="ds-feed-speaker">{speaker}</span>}
-        <p className="ds-feed-text">
-          <CoinText text={text} />
-        </p>
+        <p className="ds-feed-text"><CoinText text={text} /></p>
         {playing && (
-          <button
-            type="button"
-            className="ds-skip"
-            onClick={(e) => {
-              e.stopPropagation();
-              playClick();
-              onSkip();
-            }}
-          >
+          <button type="button" className="ds-skip" onClick={(e) => { e.stopPropagation(); playClick(); onSkip(); }}>
             {t("跳过")}
           </button>
         )}
+      </div>
+      <div className="ds-feed-tools">
+        <button
+          type="button"
+          className="ds-history-open"
+          onClick={(e) => {
+            e.stopPropagation();
+            playClick();
+            onOpenHistory?.();
+          }}
+          aria-label={t("打开战斗回顾")}
+        >
+          <MessageCircle size={13} aria-hidden="true" />
+          <span>{t("战斗回顾")}</span>
+        </button>
       </div>
       {error && !playing && (
         <p className="ds-error" role="alert">
@@ -603,11 +612,15 @@ function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenT
   );
 }
 
-function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, activeLogText, meHit }) {
+function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, activeLogText, meHit, onStatus }) {
   const { t, tx, cardNameById } = useI18n();
   const lootCards = Array.isArray(view.loot?.cards) ? view.loot.cards : [];
   const lootCoins = Math.max(0, Number(view.loot?.coins) || 0);
-  const status = Array.isArray(view.player?.status) ? view.player.status : [];
+  const status = Array.isArray(view.player?.buffs)
+    ? view.player.buffs
+    : Array.isArray(view.player?.status)
+      ? view.player.status
+      : [];
   const armory = Array.isArray(view.activeArmory) ? view.activeArmory : [];
   const hasDecoy = Boolean(view.player?.hasFakeDecoy);
   const empty = lootCards.length === 0 && lootCoins <= 0;
@@ -659,24 +672,13 @@ function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, a
             </span>
           )}
           {status.length > 0 || hasDecoy ? (
-            <ul className="ds-status" aria-label={t("你的防护")}>
-              {status.map((s) => {
-                const sLabel = tx(s.label);
-                return (
-                  <li key={s.kind} className={"ds-pip is-" + s.kind} title={sLabel}>
-                    <BattleStatusGlyph kind={s.kind} size={13} />
-                    <span>{sLabel}</span>
-                    {s.kind !== "fortress" && <b>{s.count}</b>}
-                  </li>
-                );
-              })}
-              {hasDecoy && (
-                <li className="ds-pip is-decoy" title={t("手头持有「赝品」：被偷时有概率暗中掉包并震晕对手")}>
-                  <Shield size={12} aria-hidden="true" />
-                  <span>{t("赝品诱饵")}</span>
-                </li>
-              )}
-            </ul>
+            <BattleStatusList
+              statuses={status.length > 0 ? status : [{ id: "decoy", label: t("赝品诱饵"), short: t("被偷时可能掉包"), detail: t("对手发动偷窃时，有机会把目标换成赝品，并令对手震晕一回合。"), count: 1, unit: "" }]}
+              side="player"
+              ariaLabel={t("你的防护")}
+              onSelect={onStatus}
+              compact
+            />
           ) : null}
           {armory.length > 0 && (
             <ul className="ds-armory" aria-label={t("Book! 出战武装")}>
@@ -945,7 +947,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
  * Outcome
  * ------------------------------------------------------------------------- */
 
-function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onClose }) {
+function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onClose, onReview }) {
   const { t, tx } = useI18n();
   const btnRef = useRef(null);
   useEffect(() => {
@@ -1005,6 +1007,12 @@ function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onC
             {t("已继续保持日常页「{name}」运转", { name: tx(keptPresetName) })}
           </p>
         )}
+        {onReview && (
+          <button type="button" className="gi-btn gi-btn--paper ds-outcome-review" onClick={onReview}>
+            <MessageCircle size={15} aria-hidden="true" />
+            {t("查看战斗回顾")}
+          </button>
+        )}
         <button
           ref={btnRef}
           type="button"
@@ -1038,6 +1046,9 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const [chosenPouchIndex, setChosenPouchIndex] = useState(null);
   const [zoomState, setZoomState] = useState(null);
   const [outcome, setOutcome] = useState(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [statusDetail, setStatusDetail] = useState(null);
+  const [history, setHistory] = useState(() => normalizeLog(battle?.log));
   const [error, setError] = useState("");
   const [nudge, setNudge] = useState("");
   const [fx, setFx] = useState({ foe: null, me: null, key: 0 });
@@ -1068,6 +1079,13 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
       return phaseRef.current === "idle" ? battle : cur;
     });
   }, [battle]);
+
+  useEffect(() => {
+    if (!battle?.id) return;
+    setHistory(normalizeLog(battle.log));
+    setHistoryOpen(false);
+    setStatusDetail(null);
+  }, [battle?.id]);
 
   useEffect(() => {
     const cards = view?.pouch?.cards || [];
@@ -1376,6 +1394,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     try {
       const res = await onAction(payload, lootRef.current);
       const nextLines = normalizeLog(res?.log);
+      if (nextLines.length) setHistory((current) => [...current, ...nextLines].slice(-24));
       const pending = { battle: res?.battle || null, ended: Boolean(res?.ended), outcome: res?.outcome || null, spell };
       setSelectedId(null);
       setHoverId(null);
@@ -1612,7 +1631,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
             </div>
             <AlertTrack value={alertVal} max={maxAlert} exposed={exposed} preview={alertPreview} />
             <IntentRow intent={view.intent} charging={charging} exposed={exposed} />
-            <FoeFlags npcStatus={view.npcStatus} />
+            <FoeFlags npcStatus={view.npcStatus} npcBuffs={view.npcBuffs} onStatus={setStatusDetail} />
           </div>
         </section>
 
@@ -1624,6 +1643,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           error={error}
           onAdvance={advance}
           onSkip={finishPlayback}
+          onOpenHistory={() => setHistoryOpen(true)}
         />
 
         <PouchPage
@@ -1645,6 +1665,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           onZoomArmory={openArmoryZoom}
           activeLogText={activeLogText}
           meHit={fx.me === "hit"}
+          onStatus={setStatusDetail}
         />
       </main>
 
@@ -1797,8 +1818,24 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
               : null
           }
           onClose={onClose}
+          onReview={() => setHistoryOpen(true)}
         />
       )}
+
+      {historyOpen && (
+        <BattleReview
+          lines={history}
+          title={t("战斗回顾")}
+          subtitle={t("按时间顺序查看本场夺卡战战报。")}
+          labels={{ you: t("你"), npc: localizedFoeName, sys: t("战报") }}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
+      <BattleStatusDetails
+        status={statusDetail}
+        sideLabel={statusDetail?.side === "npc" ? t("对手状态") : t("我方状态")}
+        onClose={() => setStatusDetail(null)}
+      />
     </div>
   );
 }

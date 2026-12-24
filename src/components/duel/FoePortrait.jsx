@@ -1,4 +1,5 @@
 import React, { useId, useState } from "react";
+import { FOE_PORTRAIT_SHEETS, foePortraitSheet } from "./foe-portrait-assets.js";
 
 /* ============================================================================
  * FoePortrait — illustrated duel opponents (Book! edition)
@@ -967,15 +968,28 @@ const SHEETS = {
   "npc-bounty-hunter": "/art/duel/bounty-hunter.webp",
   "npc-gang-boss": "/art/duel/gang-boss.webp",
   "npc-wanderer": "/art/duel/wanderer.webp",
+  ...FOE_PORTRAIT_SHEETS,
 };
 
 const FALLBACK_KEY = "npc-pickpocket";
 
-export const FOE_PORTRAIT_KEYS = Object.keys(FOES);
+export const FOE_PORTRAIT_KEYS = Object.freeze([...new Set([...Object.keys(FOES), ...Object.keys(SHEETS)])]);
+
+function portraitKeyIsKnown(key) {
+  return Object.hasOwn(FOES, key) || Boolean(foePortraitSheet(key));
+}
+
+// Bisky and Hisoka have raster sheets but no classic vector rig. If an
+// imported sheet fails at runtime, keep the portrait stage usable with the
+// neutral rookie rig rather than silently treating them as the pickpocket.
+function vectorFoeFor(key) {
+  return FOES[key] || FOES["npc-rookie"];
+}
 
 /** Portrait accent: the ground colour, exposed so the stage can tint itself. */
 export function foeAccent(portraitKey) {
-  return (FOES[portraitKey] || FOES[FALLBACK_KEY]).ground;
+  const key = portraitKeyIsKnown(portraitKey) ? portraitKey : FALLBACK_KEY;
+  return vectorFoeFor(key).ground;
 }
 
 function resolveMood(foe, mood) {
@@ -988,7 +1002,7 @@ function resolveMood(foe, mood) {
  * @param {{ portraitKey?: string, mood?: string, size?: number|string, className?: string, title?: string }} props
  */
 export default function FoePortrait({ portraitKey, mood = "idle", size, className = "", title }) {
-  const key = Object.hasOwn(FOES, portraitKey) ? portraitKey : FALLBACK_KEY;
+  const key = portraitKeyIsKnown(portraitKey) ? portraitKey : FALLBACK_KEY;
   const [failedSheet, setFailedSheet] = useState(null);
   const sheet = SHEETS[key];
   const frame = Object.hasOwn(FRAMES, mood) ? FRAMES[mood] : FRAMES.idle;
@@ -1014,7 +1028,7 @@ export default function FoePortrait({ portraitKey, mood = "idle", size, classNam
           />
         </span>
       ) : (
-        <VectorPortrait foe={FOES[key]} mood={mood} />
+        <VectorPortrait foe={vectorFoeFor(key)} mood={mood} />
       )}
     </span>
   );

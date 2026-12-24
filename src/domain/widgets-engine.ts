@@ -297,7 +297,7 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "7018": "池塘繁殖速度 +50%，并使右侧所有【生物】双倍概率 +10%",
   "unnumbered-antique-clock": "使右侧紧邻 1 张计时秘宝加速 +20%～+40%",
   "unnumbered-cursed-statue-of-lady-luck": "拆包时一半几率奇运 -5、一半几率暴涨 +25",
-  "unnumbered-holy-golden-flag": "对决正面交锋不逃跑时，胜战战利品金币 +25%",
+  "unnumbered-holy-golden-flag": "对决获胜时，战斗结算金币 +25%，旅途推进 +10%",
   "unnumbered-non-beckoning-cat": "金币收益减少 15%，换取常驻全幅异画概率 ×1.45",
   "unnumbered-white-spear-of-glory": "对决首回合进攻必破防壁，且首次偷牌不增加警戒",
 });
@@ -1186,7 +1186,7 @@ export function evaluateActiveBuffs(
       case "unnumbered-holy-golden-flag":
         duelCoinMult += 0.25 * mult;
         eventProgressMult += 0.1;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "神圣金旗 · 胜战金币+25%", detail: "对决获胜金币加成 +25%，旅途推进 +10%", accent: "sun", icon: "stamp" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: `神圣金旗 · 胜战金币 +${Math.round(25 * mult)}%`, detail: `对决获胜时，战斗结算金币 +${Math.round(25 * mult)}%，旅途推进 +10%`, accent: "sun", icon: "stamp" });
         break;
       case "unnumbered-white-spear-of-glory":
         firstStrikePierce = true;

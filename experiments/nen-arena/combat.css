@@ -217,6 +217,27 @@
   font-style: normal;
   color: var(--sea-hi);
 }
+.na-battle-buffs {
+  position: absolute;
+  top: calc(100% + 40px);
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: var(--arena-width);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.na-battle-buffs .battle-status-list {
+  max-width: 48%;
+  pointer-events: auto;
+}
+.na-battle-buffs .battle-status-list.is-npc { justify-content: flex-end; }
+.na-battle-buffs .battle-status-chip {
+  box-shadow: 0 2px 0 var(--ink-900), 0 0 0 2px var(--night-900);
+}
 .na-field {
   display: grid;
   position: relative;

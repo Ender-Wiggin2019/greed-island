@@ -28,6 +28,7 @@ import {
   AFFIX_FILTERS,
   BINDER_TABS,
   DEFAULT_FILTERS,
+  FILTER_HELP,
   PER_PAGE,
   RANK_FILTERS,
   SORTS,
@@ -458,6 +459,7 @@ export default function BookStage({
   focus = "battle",
   onSaveDeck,
   onRenamePreset,
+  onSetDuelPreset,
   onBindCushion,
   onTriggerGmToy,
   onUpdateCardAffix,
@@ -482,8 +484,10 @@ export default function BookStage({
   const [optimisticDeck, setOptimisticDeck] = useState(null);
   const [draftDeck, setDraftDeck] = useState(null);
   const [draftPresetId, setDraftPresetId] = useState(null);
+  const [draftBaselineDeck, setDraftBaselineDeck] = useState(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [unclaimedModalOpen, setUnclaimedModalOpen] = useState(false);
+  const [pendingDraftAction, setPendingDraftAction] = useState("confirm");
   const [leaveInterceptOpen, setLeaveInterceptOpen] = useState(false);
   // Where to go once the leave dialog is settled: a "#page" hash when the
   // player tried to switch pages, null for Book!'s own close button.
@@ -530,21 +534,41 @@ export default function BookStage({
   const presets = presetInfo.presets;
   const currentDraftPresetId = draftPresetId ?? activePresetId;
   const deck = draftDeck ?? optimisticDeck ?? serverDeck;
+  const editingInactivePreset = currentDraftPresetId !== activePresetId;
+  // A selected inactive preset is a view/edit target, not a request to swap
+  // the live Book! deck. Keep a local baseline while the save response makes
+  // its way back through session props, so an edit-only save stays selected.
+  const committedPresetDeck = editingInactivePreset
+    ? (draftBaselineDeck || presets[currentDraftPresetId]?.deck || [])
+    : serverDeck;
   const cardAffixes = useMemo(() => book?.cardAffixes || {}, [book?.cardAffixes]);
   const cooldownUntil = Math.max(0, Number(book?.deckSwitchCooldownUntil) || 0);
   const cooldownRemainingMs = Math.max(0, cooldownUntil - now);
   const draftDiff = useMemo(
     () =>
-      diffDeckResetImpact(serverDeck, deck, {
+      diffDeckResetImpact(committedPresetDeck, deck, {
         catalogById: byId,
         widgets: bookState?.widgets,
         vaults: bookState?.vaults,
       }),
-    [bookState?.vaults, bookState?.widgets, byId, deck, serverDeck],
+    [bookState?.vaults, bookState?.widgets, byId, committedPresetDeck, deck],
   );
-  const isDraftDirty = Boolean(
-    draftDiff.changed || (draftPresetId !== null && draftPresetId !== activePresetId),
+  // Explicitly setting an inactive preset as primary compares against the
+  // live main deck. Editing that preset alone never consumes the main deck's
+  // unclaimed output, so it must not open the loss confirmation.
+  const activationDiff = useMemo(
+    () =>
+      editingInactivePreset
+        ? diffDeckResetImpact(serverDeck, deck, {
+            catalogById: byId,
+            widgets: bookState?.widgets,
+            vaults: bookState?.vaults,
+          })
+        : draftDiff,
+    [bookState?.vaults, bookState?.widgets, byId, deck, draftDiff, editingInactivePreset, serverDeck],
   );
+  const leaveDiff = editingInactivePreset ? { ...draftDiff, hasUnclaimedLoss: false } : draftDiff;
+  const isDraftDirty = Boolean(draftDiff.changed);
   dirtyRef.current = isDraftDirty;
 
   // Switching to another page with unsaved changes asks first (main.jsx
@@ -965,7 +989,7 @@ export default function BookStage({
   );
 
   const executeSaveDraft = useCallback(
-    async ({ closeAfter = false } = {}) => {
+    async ({ closeAfter = false, activatePreset = currentDraftPresetId === activePresetId } = {}) => {
       if (savingDraft) return false;
       if (pipeline.overCapacity) {
         reject(t("页数不够：需要 {req} 页，当前只有 {cap} 页", { req: fmtNum(pipeline.requiredPages), cap: fmtNum(pipeline.totalCapacity) }));
@@ -977,13 +1001,26 @@ export default function BookStage({
           presetId: currentDraftPresetId,
           presetName: presets[currentDraftPresetId]?.name,
           enforceCooldown: false,
+          activatePreset,
         });
         dirtyRef.current = false; // saved: the navigation that follows must pass the guard
-        setDraftDeck(null);
-        setDraftPresetId(null);
+        if (activatePreset) {
+          setDraftDeck(null);
+          setDraftPresetId(null);
+          setDraftBaselineDeck(null);
+        } else {
+          // Keep the inactive preset open after an edit-only save. The main
+          // deck remains rendered from serverDeck, while this local draft is
+          // the saved configuration the player is still inspecting.
+          const savedDeck = [...deck];
+          setDraftPresetId(currentDraftPresetId);
+          setDraftDeck(savedDeck);
+          setDraftBaselineDeck(savedDeck);
+        }
         setUnclaimedModalOpen(false);
         setLeaveInterceptOpen(false);
-        say(t("出战页已生效"), "info");
+        setPendingDraftAction("confirm");
+        say(activatePreset ? t("出战页已生效") : t("配置已保存，主卡组未切换"), "info");
         if (closeAfter) performClose();
         return true;
       } catch (e) {
@@ -993,7 +1030,7 @@ export default function BookStage({
         setSavingDraft(false);
       }
     },
-    [currentDraftPresetId, deck, onSaveDeck, performClose, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, presets, reject, savingDraft, say, t, tx],
+    [activePresetId, currentDraftPresetId, deck, onSaveDeck, performClose, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, presets, reject, savingDraft, say, t, tx],
   );
 
   const requestConfirmDraft = useCallback(() => {
@@ -1002,17 +1039,52 @@ export default function BookStage({
       reject(t("页数不够：需要 {req} 页，当前只有 {cap} 页", { req: fmtNum(pipeline.requiredPages), cap: fmtNum(pipeline.totalCapacity) }));
       return;
     }
-    if (draftDiff.hasUnclaimedLoss) {
+    const activatePreset = currentDraftPresetId === activePresetId;
+    if (activatePreset && draftDiff.hasUnclaimedLoss) {
+      setPendingDraftAction("confirm");
       setUnclaimedModalOpen(true);
       return;
     }
-    void executeSaveDraft({ closeAfter: false });
-  }, [draftDiff.hasUnclaimedLoss, executeSaveDraft, isDraftDirty, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, reject, t]);
+    void executeSaveDraft({ closeAfter: false, activatePreset });
+  }, [activePresetId, currentDraftPresetId, draftDiff.hasUnclaimedLoss, executeSaveDraft, isDraftDirty, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, reject, t]);
+
+  const requestSetPrimaryPreset = useCallback(() => {
+    if (currentDraftPresetId === activePresetId) return;
+    if (pipeline.overCapacity) {
+      reject(t("页数不够：需要 {req} 页，当前只有 {cap} 页", { req: fmtNum(pipeline.requiredPages), cap: fmtNum(pipeline.totalCapacity) }));
+      return;
+    }
+    setPendingDraftAction("activate");
+    if (activationDiff.hasUnclaimedLoss) {
+      setUnclaimedModalOpen(true);
+      return;
+    }
+    void executeSaveDraft({ closeAfter: false, activatePreset: true });
+  }, [activationDiff.hasUnclaimedLoss, activePresetId, currentDraftPresetId, executeSaveDraft, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, reject, t]);
+
+  const markDuelPreset = useCallback(
+    async (presetId) => {
+      if (isDraftDirty) {
+        say(t("请先保存这套配置，再标记对战"), "warn");
+        return;
+      }
+      if (typeof onSetDuelPreset !== "function") return;
+      try {
+        await onSetDuelPreset(presetId);
+        say(t("已标记为对战配置"), "info");
+      } catch (e) {
+        say(e?.message ? tx(e.message) : t("对战标记没保存成功，稍后再试。"), "warn");
+      }
+    },
+    [isDraftDirty, onSetDuelPreset, say, t, tx],
+  );
 
   const discardDraft = useCallback(() => {
     dirtyRef.current = false;
     setDraftDeck(null);
     setDraftPresetId(null);
+    setDraftBaselineDeck(null);
+    setPendingDraftAction("confirm");
     setUnclaimedModalOpen(false);
     setLeaveInterceptOpen(false);
   }, []);
@@ -1021,10 +1093,16 @@ export default function BookStage({
     (nextPresetId) => {
       const targetPreset = presets[nextPresetId];
       if (!targetPreset) return;
+      if (isDraftDirty) {
+        say(t("当前配置有改动，请先保存或撤销"), "warn");
+        return;
+      }
+      const nextDeck = [...targetPreset.deck];
       setDraftPresetId(nextPresetId);
-      setDraftDeck([...targetPreset.deck]);
+      setDraftDeck(nextDeck);
+      setDraftBaselineDeck(nextDeck);
     },
-    [presets],
+    [isDraftDirty, presets, say, t],
   );
 
   const commitDeck = useCallback(
@@ -1060,7 +1138,11 @@ export default function BookStage({
         setDraftDeck(null);
         saveChain.current = saveChain.current
           .catch(() => {})
-          .then(() => onSaveDeck?.(next, { presetId: currentDraftPresetId, enforceCooldown: false }))
+          .then(() => onSaveDeck?.(next, {
+            presetId: currentDraftPresetId,
+            enforceCooldown: false,
+            activatePreset: true,
+          }))
           .catch((e) => {
             say(e?.message ? tx(e.message) : t("保存失败，已恢复。"), "warn");
             if (seq === saveSeq.current) setOptimisticDeck(null);
@@ -2074,6 +2156,11 @@ export default function BookStage({
           </div>
         )}
       </div>
+      {FILTER_HELP[filters.affix] && (
+        <p className="gb-filter-help" role="note">
+          {t(FILTER_HELP[filters.affix])}
+        </p>
+      )}
 
       <div className="gb-desk">
         <div className="gb-spread">
@@ -2107,6 +2194,8 @@ export default function BookStage({
               draftPresetId={currentDraftPresetId}
               onSelectPreset={selectPresetTab}
               onRenamePreset={onRenamePreset}
+              onSetPrimaryPreset={requestSetPrimaryPreset}
+              onSetDuelPreset={markDuelPreset}
             />
 
             {deck.length >= MAX_BOOK_CARDS && (
@@ -2433,6 +2522,7 @@ export default function BookStage({
 
       <BookDraftConfirmBar
         isDirty={isDraftDirty}
+        editOnly={editingInactivePreset}
         diff={draftDiff}
         saving={savingDraft}
         deckCount={deck.length}
@@ -2465,7 +2555,14 @@ export default function BookStage({
             }}
             onNudge={nudgeCard}
             onToggleAffix={toggleAffix}
-            onDetail={(card, variant) => onInspectCard?.(card, variant)}
+            onDetail={(card, variant) => onInspectCard?.(card, variant, {
+              deck,
+              toggle: (cardId, include) => {
+                if (include) addCard(cardId);
+                else removeCard(cardId);
+                setSelected(null);
+              },
+            })}
             onClose={() => setSelected(null)}
             deckCreatures={deckCreatures}
             cushionTargetId={bookState?.cushionTargetId || null}
@@ -2515,17 +2612,23 @@ export default function BookStage({
 
       <BookUnclaimedConfirmModal
         open={unclaimedModalOpen}
-        diff={draftDiff}
+        diff={pendingDraftAction === "activate" ? activationDiff : draftDiff}
         saving={savingDraft}
         onConfirm={() => {
-          void executeSaveDraft({ closeAfter: false });
+          void executeSaveDraft({
+            closeAfter: false,
+            activatePreset: pendingDraftAction === "activate" || currentDraftPresetId === activePresetId,
+          });
         }}
-        onCancel={() => setUnclaimedModalOpen(false)}
+        onCancel={() => {
+          setUnclaimedModalOpen(false);
+          setPendingDraftAction("confirm");
+        }}
       />
 
       <BookLeaveInterceptModal
         open={leaveInterceptOpen}
-        diff={draftDiff}
+        diff={leaveDiff}
         saving={savingDraft}
         onConfirmAndLeave={() => {
           void executeSaveDraft({ closeAfter: true });

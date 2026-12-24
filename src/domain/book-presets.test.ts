@@ -40,6 +40,41 @@ test("default presets use neutral names (配置 1/2/3), migrate old prescriptive
   assert.equal(state.presets.preset_1.name, "挂机暴富组");
 });
 
+test("editing an inactive preset keeps the main deck and live timers until explicit activation", () => {
+  const now = 12_000_000;
+  const bookState = {
+    deck: ["022"],
+    activePresetId: "preset_1" as const,
+    presets: {
+      preset_1: { id: "preset_1" as const, name: "配置 1", deck: ["022"] },
+      preset_2: { id: "preset_2" as const, name: "配置 2", deck: ["046"] },
+      preset_3: { id: "preset_3" as const, name: "配置 3", deck: [] },
+    },
+    deckSwitchCooldownUntil: 0,
+    widgets: {
+      "022": { cardId: "022", charges: 1, accrualAt: now - 60_000 },
+    } as Record<string, WidgetStateEntry>,
+  };
+
+  const edited = commitBookPresetDraft(
+    bookState,
+    { presetId: "preset_2", deck: ["046", "009"], now, activatePreset: false },
+  );
+  assert.equal(edited.ok, true);
+  assert.equal(bookState.activePresetId, "preset_1");
+  assert.deepEqual(bookState.deck, ["022"]);
+  assert.deepEqual(bookState.presets.preset_2.deck, ["046", "009"]);
+  assert.equal(bookState.widgets["022"].accrualAt, now - 60_000);
+
+  const activated = commitBookPresetDraft(
+    bookState,
+    { presetId: "preset_2", deck: ["046", "009"], now: now + 1_000, activatePreset: true },
+  );
+  assert.equal(activated.ok, true);
+  assert.equal(bookState.activePresetId, "preset_2");
+  assert.deepEqual(bookState.deck, ["046", "009"]);
+});
+
 test("zero global swap CD; preset switches preserve earned full short-cycle charges & pause long-cycle sanctuaries", () => {
   assert.equal(DECK_SWAP_COOLDOWN_MS, 0);
   const now = 10_000_000;

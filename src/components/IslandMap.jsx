@@ -19,6 +19,10 @@ import RpsTournamentModal from "./RpsTournamentModal";
 import DodgeballArenaModal from "./DodgeballArenaModal";
 import MapMinigameModal from "./MapMinigameModal";
 import NenArenaEntry from "./NenArenaEntry";
+import { BountyBoard } from "./BountyBoard";
+import { ShadowTraining } from "./ShadowTraining";
+import { LADDER } from "../../experiments/nen-arena/roster.js";
+import { canEnterLadder } from "../../experiments/nen-arena/progress.js";
 import "../styles/island-map.css";
 
 function SecretLandmarkCard({ entry, byId, now, coins, onLaunchTrial }) {
@@ -231,6 +235,8 @@ function revealArenaEntry(detailRef) {
  *
  * @param {{
  *   islandMap: any,
+ *   mapIntroductions?: Array<{siteId: string, label: string}>,
+ *   onExplore?: (siteId: string) => Promise<void>,
  *   discoveredTrials?: import("../domain/designated-trials.ts").DesignatedTrialMapEntryView[] | null,
  *   byId: ReadonlyMap<string, any> | null,
  *   coins?: number | null,
@@ -244,7 +250,8 @@ function revealArenaEntry(detailRef) {
  *   onOpenShop?: () => void,
  *   onOpenTradeShop?: () => void,
  *   nenArena?: Record<string, any> | null,
- *   onOpenArena?: (() => void) | null,
+ *   onOpenArena?: ((target?: string) => void) | null,
+ *   activeBounties?: string[],
  *   arenaDuels?: Array<{ npcId: string, name: string, tutorial: boolean, advantage: boolean }>,
  *   arenaBusy?: boolean,
  *   duelGate?: { allowed?: boolean, reason?: string } | null,
@@ -256,6 +263,8 @@ function revealArenaEntry(detailRef) {
  */
 export default function IslandMap({
   islandMap,
+  mapIntroductions = [],
+  onExplore,
   discoveredTrials = [],
   byId,
   coins = null,
@@ -273,6 +282,7 @@ export default function IslandMap({
   nenArena = null,
   onOpenArena = null,
   arenaDuels = [],
+  activeBounties = [],
   arenaBusy = false,
   duelGate = null,
   onAcceptDuel = null,
@@ -297,6 +307,7 @@ export default function IslandMap({
   }, [initialSiteId, sites, visibleSites, arenaBattle]);
 
   const [selectedId, setSelectedId] = useState(defaultSiteId);
+  const [training, setTraining] = useState(false);
   const [selectedStages, setSelectedStages] = useState({});
   const [openModalSiteId, setOpenModalSiteId] = useState(null);
   const [launching, setLaunching] = useState(false);
@@ -433,7 +444,7 @@ export default function IslandMap({
           </span>
           <h2>岛屿常驻地图尚未绘制</h2>
           <p>
-            在魔法商店推进岛屿旅途，每当你触发一次稀有奇遇事件，都会在贪婪之岛地图上永久点亮一座原著地标与专属常驻小游戏。
+            在商店拆包、照料秘宝。等旅途条亮起，点「出发」推进主线，沿途发现的地点会永久留在地图上。
           </p>
           {onOpenShop && (
             <button
@@ -453,6 +464,10 @@ export default function IslandMap({
     );
   }
 
+  const offer = mapIntroductions.find((entry) => entry.siteId === selectedSite.id);
+  const arenaFound = sites.some((site) => site.id === "nen_arena" && site.discovered);
+  const ladderReady = arenaFound && nenArena && canEnterLadder({ ...nenArena, journey: true, done: nenArena.done || [] });
+  const ladderMet = LADDER.filter((id) => nenArena?.known?.includes(id)).length;
   const selectedRewardCard = selectedSite?.rewardCardId
     ? byId?.get?.(selectedSite.rewardCardId) || {
         id: selectedSite.rewardCardId,
@@ -488,7 +503,7 @@ export default function IslandMap({
           <header className="imap-board-head">
             <strong>
               <Compass size={16} aria-hidden="true" />
-              <span>稀有事件地标 · 已发现 {discoveredCount}/{totalMinigames}</span>
+              <span>岛屿地标 · 已发现 {discoveredCount}/{totalMinigames}</span>
             </strong>
             <span className="imap-board-coord">GI · SECTOR 01–{String(visibleSites.length).padStart(2, "0")}</span>
           </header>
@@ -540,6 +555,7 @@ export default function IslandMap({
               const isMinigame = site.status === "minigame";
               const lockedFog = Boolean(site.unlockEventId) && !site.discovered;
               const isNenArena = site.id === "nen_arena";
+              const readyToExplore = lockedFog && mapIntroductions.some((entry) => entry.siteId === site.id);
               return (
                 <button
                   key={site.id}
@@ -553,11 +569,14 @@ export default function IslandMap({
                   }
                   style={{ "--pin-x": `${site.xPct}%`, "--pin-y": `${site.yPct}%` }}
                   aria-pressed={isSelected}
-                  aria-label={lockedFog ? `未探索坐标 · ${site.region}` : `${t(site.name)} · ${t(site.subtitle)}`}
+                  aria-label={readyToExplore ? `可探索 · ${site.name}` : lockedFog ? `未探索坐标 · ${site.region}` : `${t(site.name)} · ${t(site.subtitle)}`}
                   onClick={() => {
                     playClick();
                     setSelectedId(site.id);
                     if (isNenArena) revealArenaEntry(detailRef);
+                    else if (readyToExplore || site.id === "antokiba_trade") {
+                      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: "nearest" }));
+                    }
                   }}
                 >
                   <span className="imap-pin-orb">
@@ -580,11 +599,32 @@ export default function IslandMap({
                       </span>
                     )}
                   </span>
-                  <span className="imap-pin-tag">{lockedFog ? "未探索" : t(site.badgeLabel || site.name)}</span>
+                  <span className="imap-pin-tag">{readyToExplore ? t(site.id === "antokiba_trade" ? "拜访交换店" : "探索骰台") : lockedFog ? "未探索" : t(site.badgeLabel || site.name)}</span>
                 </button>
               );
             })}
           </div>
+          {arenaFound && onOpenArena && (
+            <div className="gi-map-ladder">
+              <TrophyCupGlyph size={26} />
+              <span><strong>{t("安多奇拔 · 三人连擂")}</strong>
+                <small>{ladderReady ? t("一套咒语，连赢三人") : t("旅途结识擂主 {count}/3", { count: ladderMet })}</small>
+              </span>
+              <button type="button" className="gi-btn gi-btn--sm" disabled={arenaBusy}
+                onClick={() => { playClick(); onOpenArena("arena"); }}>
+                {t(ladderReady ? "前往连擂" : "参赛条件")}
+              </button>
+            </div>
+          )}
+          {arenaFound && nenArena?.done?.includes("arena") && (
+            <div className="gi-map-ladder">
+              <TrophyCupGlyph size={26} />
+              <span><strong>{t("五人念影特训")}</strong><small>{t("比斯吉的彩蛋 · 极难")}</small></span>
+              <button type="button" className="gi-btn gi-btn--sm gi-btn--sea" disabled={arenaBusy}
+                onClick={() => { playClick(); setTraining(true); }}>{t("挑战念影")}</button>
+              {training && <ShadowTraining onClose={() => setTraining(false)} />}
+            </div>
+          )}
         </section>
 
         {/* Selected Landmark Detail & Action Card */}
@@ -605,11 +645,11 @@ export default function IslandMap({
                         ? "大后期主线解锁"
                         : selectedSite.id === "limeiro_quiz"
                           ? "终局主线解锁"
-                          : "中期奇遇解锁"}
+                          : offer ? "主线已达成" : "主线或奇遇解锁"}
                   </span>
                 </div>
                 <div className="imap-detail-head">
-                  <h2>未探索坐标</h2>
+                  <h2>{offer ? t(selectedSite.name) : t("未探索坐标")}</h2>
                   <span>{selectedSite.id === "antokiba_trade" ? "悬赏都市深处的神秘商铺" : "旅途深处的未知试炼"}</span>
                 </div>
               </div>
@@ -622,19 +662,24 @@ export default function IslandMap({
                       : selectedSite.id === "limeiro_quiz"
                         ? "云海之上隐约浮现白石尖塔——踏入贪婪之岛终局阶段后，受邀的资深猎人方可登临这座殿堂。"
                         : selectedSite.id === "antokiba_trade"
-                          ? "悬赏都市的街角隐约传来商贩叫卖声——推进岛屿旅途步入中期后，触发偶遇事件即可永久开启这处神秘店铺。"
-                          : "这处常驻试炼坐标尚未绘入地图。继续在魔法商店推进岛屿旅途，等待奇遇指引揭开迷雾！"}
+                          ? "完成旅途第五章可直接拜访交换店。已完成 10 次旅途，且收录 36 种非咒语卡或已解锁指定包、稀有包的旅人也可提前拜访。"
+                          : "完成旅途第三章「多利亚斯的奇运酒馆」，就能从地图直接前往命运骰台。"}
                 </p>
-                <button
-                  type="button"
-                  className="gi-btn gi-btn--night gi-btn--lg imap-detail-cta"
-                  onClick={() => {
+                {launchError?.id === selectedSite.id && <p className="rps-error" role="alert">{tx(launchError.message)}</p>}
+                <button type="button" disabled={launching}
+                  className={"gi-btn gi-btn--lg imap-detail-cta" + (offer ? "" : " gi-btn--night")}
+                  onClick={async () => {
                     playClick();
-                    onOpenShop?.();
+                    if (!offer || !onExplore) return onOpenShop?.();
+                    setLaunchError(null);
+                    setLaunching(true);
+                    try { await onExplore(offer.siteId); }
+                    catch (err) { setLaunchError({ id: offer.siteId, message: err?.message || "暂时无法探索，请重试。" }); }
+                    finally { setLaunching(false); }
                   }}
                 >
-                  <Lock size={15} aria-hidden="true" />
-                  <span>回商店推进旅途以探索</span>
+                  {offer ? <Compass size={16} /> : <Lock size={15} aria-hidden="true" />}
+                  <span>{t(offer?.label || "回商店推进旅途以探索")}</span>
                 </button>
               </div>
             </>
@@ -811,6 +856,10 @@ export default function IslandMap({
                     <span>{t(selectedSite.actionLabel)}</span>
                     <ArrowRight size={17} aria-hidden="true" />
                   </button>
+                )}
+                {selectedSite.id === "antokiba_trade" && (
+                  <BountyBoard ready={arenaFound} busy={arenaBusy} battle={arenaBattle} gate={duelGate}
+                    activeBounties={activeBounties} onAccept={onAcceptDuel} onResume={onResumeDuel} onPractice={onOpenArena} />
                 )}
               </div>
             </>

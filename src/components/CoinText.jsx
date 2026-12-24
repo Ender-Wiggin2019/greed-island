@@ -25,12 +25,28 @@ export function splitCoinText(text) {
   return parts;
 }
 
-export function CoinText({ text, size = "xs", className = "", keywords = false }) {
+export function CoinText({
+  text,
+  size = "xs",
+  className = "",
+  keywords = false,
+  flavorCardId = undefined,
+  pipeline = null,
+  showBuffDetails = true,
+}) {
   const { tx } = useI18n();
   const parts = splitCoinText(tx(text));
   const nodes = parts.map((p, i) =>
     typeof p !== "string" ? <Coins key={i} value={p.value} sign={p.sign} size={size} />
-      : keywords ? <CardKeywords key={i} text={p} /> : p,
+      : keywords ? (
+        <CardKeywords
+          key={i}
+          text={p}
+          flavorCardId={flavorCardId}
+          pipeline={pipeline}
+          showBuffDetails={showBuffDetails}
+        />
+      ) : p,
   );
   return className ? <span className={className}>{nodes}</span> : <>{nodes}</>;
 }

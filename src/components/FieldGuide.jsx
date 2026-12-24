@@ -1,0 +1,69 @@
+import React, { useState } from "react";
+import { battleStateHelpEntries } from "../domain/battle-state-descriptions.js";
+import { describeSubAffix, SUB_AFFIX_DEFS, SUB_AFFIX_RANKS } from "../domain/sub-affixes.ts";
+import { DEFAULT_EXP_THRESHOLDS, THREE_TIER_EXP_THRESHOLDS } from "../domain/cards-catalog.ts";
+import { BOOK_PAGE_UNLOCKS } from "../book-engine";
+import { useI18n } from "../i18n/react.jsx";
+import { CoinText } from "./CoinText";
+
+const topics = [
+  ["旅途", [
+    ["怎么主动发动同行？", "不用等热气球到站。拆到 1039 同行后，点旅途条下的「同行」，选择人物、地点或随机奇遇，确认才扣卡。在夺卡对决中，同行能带着战利品脱身。"],
+    ["同行、磁力能找谁？", "同行能去人物奇遇，也能找见过的猎人。磁力可追踪猎人。点开下方名单，查看你这份存档能去的地点和会触发的对决。"],
+    ["如何上擂台？", "旅途中完成比斯吉的试炼，就能在地图进入岩石荒地战斗场。结识河滩扒手、西索和炸弹魔后，点大地图上的「三人连擂」直接备战。普通修行使用借来的咒语，接受正式战书要用自己的牌。"],
+    ["地图地点一定要等奇遇吗？", "不用。第三章后，点地图上的「探索骰台」。第五章后，交换店也可直接拜访。第一次探索完成后地点会永久开放，不扣旅途进度。"],
+    ["悬赏都市有哪些挑战？", "收录 24 种非咒语卡后，留意旅途中的猜拳大会告示。解锁交换店后，在店铺下方的告示板可找赏金猎人和炸弹魔赴约。赢下三人连擂后，大地图还有五人念影特训。模拟对练不消耗牌，也不发放战利品。"],
+    ["悬赏令和生命之音怎么算？", "同行去酒馆找绝兹绝拉可以接悬赏令。正式夺卡对决累计获胜 3 场可领奖。身中生命之音时，在倒计时耗尽前用 1034 净化，或赢一场正式夺卡对决。找到炸弹魔不会自动拆弹。见过西索后，还能用同行去「旅团的线索 · 除念师」，追查生命之音并请求解除。"],
+    ["如何救治生病的村民？", "持有 163 时，可用 1034 净化，或带上 084 圣骑士的首饰、017 大天使的气息出发。病村奇遇也能消耗一粒 065 魔女的回春药。首次治愈送 25 金币。把 263 健康的村民放入主卡组，每次旅途可得基础补给 8 金币。"],
+    ["道具和限时奖励在哪？", "点「道具」查找旅途信物、剩余次数和倒计时。灯神或失物速递送来的卡可以直接点开看。需要一张咒语时，试试让失物速递寻找咒语包裹。"],
+  ]],
+  ["卡组", [
+    ["卡位不够，怎么放下更多张卡？", "初始有 3 页。持有不同卡牌达到 " + BOOK_PAGE_UNLOCKS.map((s) => s.uniqueCards).join("、") + " 种，基础容量就会依次升到 4、5、6 页。加页后最多共 14 页，出战上限 48 张。多数卡占 1 页，少数占半页、更多页或不占页。卡片数量和占用页数分开计算。"],
+    ["哪些卡能加页？", "002 一坪的海岸线增加 4 页，057 藏身处不动产增加 2 页，039 大政治家的蛋孵化后增加 2 页。035 变色龙猫自身不占页并加 1 页，拟态 002 或 057 时还能复制加页效果。固定页数不随增幅翻倍。"],
+    ["怎么让卡片不占页？", "030、035、080、673 天生不占页。副词条「扩容」达到 A 级最多占半页，S 级不占页，SS 级还增加 1 页。066 魔女的瘦身药能让目标永久少占 1 页，最多给 3 张卡使用。"],
+    ["加成可以接力吗？", "把增益来源放在左边，受益卡放在右边。能传递增幅的卡会按自己的实际强度继续往右增益，不会传回左边。固定次数、额外页数等按各卡说明结算。查看卡片详情可查增益来源和目标。"],
+    ["主卡组和对战卡组怎么选？", "编辑备用卡组时，工作台仍按主卡组运行。想更换工作台，点「设为主卡组」。对战时可以另选出战卡组。进入一次 Book! 即可消除新卡红点。"],
+  ]],
+  ["成长", [
+    ["经验从哪来？", "拆包拿到可成长卡的重复普通版，基础经验 +1。指定包、指定三连的普通重复卡 +2，稀有包 +3。全幅异画即使首次获得也有 3 点基础经验。黄莺糖等道具也能提供经验，悟性会加快成长。"],
+    ["距升级还差几张？", "五级卡从 1 级到满级累计需要 " + DEFAULT_EXP_THRESHOLDS.join(" / ") + " 点经验。三级卡则是 " + THREE_TIER_EXP_THRESHOLDS.join(" / ") + " 点。奇蛋另看孵化进度。成长报告里点开一张卡就能对比升级变化。"],
+    ["怎么多拿重复卡？", "购满 20 包后，再用金币买基础包，有 20% 机会加送一张已持有且未满级的 B～D 级普通成长卡。断缘的卡不会入选。开包播报速度可在设置里调整。"],
+  ]],
+  ["状态", battleStateHelpEntries().map((effect) => [effect.label, effect.detail])],
+  ["词条", Object.keys(SUB_AFFIX_DEFS).map((id) => [
+    SUB_AFFIX_DEFS[id].name, SUB_AFFIX_RANKS.map((rank) => rank + " · " + describeSubAffix({ id, rank }).detail).join("\n"),
+  ])],
+];
+
+export function FieldGuide({ adventure }) {
+  const { t, tx } = useI18n();
+  const [topic, setTopic] = useState(0);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const entries = term ? topics.flatMap(([, list]) => list)
+    .filter(([title, body]) => (tx(title) + tx(body)).toLowerCase().includes(term)) : topics[topic][1];
+  return <div className="gi-field-guide">
+    <div className="gi-guide-welcome">
+      <img src="/art/intro/attendant.webp" alt="" />
+      <p>{t("我是爱莲娜。想找人、配卡，还是看懂对手的下一招？选个话题，我来解释。")}</p>
+    </div>
+    <input aria-label={t("搜索帮助")} type="search" placeholder={t("搜卡位、拆弹、经验、防壁…")} value={query}
+      onChange={(event) => setQuery(event.target.value)} />
+    <div className="gi-guide-topics">
+      {topics.map(([title], index) => <button key={title} type="button" aria-pressed={index === topic && !term}
+        onClick={() => { setTopic(index); setQuery(""); }}>{t(title)}</button>)}
+    </div>
+    <div key={topic + ":" + term} className="gi-guide-questions">
+      {entries.map(([title, body], index) => <details key={title} open={index === 0 || Boolean(term)}>
+        <summary>{tx(title)}</summary>
+        <p><CoinText text={tx(body)} /></p>
+        {title === "同行、磁力能找谁？" && ["1039", "1005"].map((id) => {
+          const destinations = adventure?.travelRoster?.[id];
+          return destinations?.length ? <p key={id}><strong>{id === "1039" ? t("同行") : t("磁力")} · </strong>
+            {destinations.map((place) => tx(place.name)).join("、")}</p> : null;
+        })}
+      </details>)}
+      {!entries.length && <p>{t("没找到相关条目。试试卡名中的两个字，或直接选择上方话题。")}</p>}
+    </div>
+  </div>;
+}

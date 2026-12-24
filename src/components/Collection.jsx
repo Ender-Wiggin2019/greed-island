@@ -66,6 +66,8 @@ import { formatRankLimit, getFinishLabel, getRarityTier } from "../utils/rarity"
 import { getParallaxCardAsset, getParallaxRaritySpec } from "../utils/parallax-cards.ts";
 import { artSource } from "../utils/art-sources.js";
 import { isRegisteredStereoCard, normalizeStereoUnlocked } from "../utils/stereo-collection.js";
+import { evaluateBookPipeline } from "../domain/book-pipeline.ts";
+import { basePagesFor } from "../book-engine";
 import { playClick } from "../utils/sound";
 import { useI18n } from "../i18n/react.jsx";
 import "../i18n/dict-ui-book.js";
@@ -128,6 +130,7 @@ export function CardDetail({
   book = null,
   onUpdateCardAffix = null,
   onToggleBookDeck = null,
+  editingDraft = false,
   luck = 0,
   dice = null,
   onLuckUpdated = null,
@@ -210,6 +213,25 @@ export function CardDetail({
   const isSpell = card.type === "spell";
   const spellLeft = isSpell && ownsCard ? spellsLeftOf(card.id, spells, totalCopies, book) : null;
   const eventOnly = !ownsCard && isEventOnly(card);
+  const livePipeline = useMemo(() => {
+    const deck = Array.isArray(book?.deck) ? book.deck.map(String) : [];
+    if (deck.length === 0) return null;
+    const ownedCount = ownedCardIds instanceof Set
+      ? ownedCardIds.size
+      : Array.isArray(ownedCardIds)
+        ? ownedCardIds.length
+        : 0;
+    return evaluateBookPipeline({
+      deck,
+      basePages: book?.baseSlots ?? basePagesFor(ownedCount),
+      cardExp: book?.cardExp || {},
+      v5Affixes: book?.v5Affixes || {},
+      widgets: book?.widgets || {},
+      activeOverlays: book?.activeOverlays || [],
+      altCardIds,
+      cushionTargetId: book?.cushionTargetId || null,
+    });
+  }, [altCardIds, book, ownedCardIds]);
 
   async function handleToggleAffix(affixId) {
     if (!onUpdateCardAffix || affixBusy || !ownsCard) return;
@@ -242,7 +264,7 @@ export function CardDetail({
   }
 
   const affixStatus = inBook
-    ? t("Book! 中 · 生效")
+    ? t(editingDraft ? "当前编辑的卡组" : "Book! 中 · 生效")
     : ownsCard
       ? t("未放入 Book!")
       : catalogUnlocked
@@ -337,7 +359,14 @@ export function CardDetail({
           {variant === "stereo" && canViewStereo ? (
             <StereoDetailFace key={card.id} card={card} asset={stereoAsset} flipped={flipped} />
           ) : (
-            <CardFace card={card} variant={variant === "stereo" ? "alt" : variant} tilt={!flipped} flipped={flipped} />
+            <CardFace
+              card={card}
+              variant={variant === "stereo" ? "alt" : variant}
+              tilt={!flipped}
+              flipped={flipped}
+              showBuffDetails
+              pipeline={livePipeline}
+            />
           )}
         </div>
 
@@ -412,7 +441,9 @@ export function CardDetail({
         {variant === "stereo" && !flipped && stereoAction(card.id) && (
           <p className="stereo-action-hint">{t("轻点卡面{action}，拖动查看景深。", { action: tx(stereoAction(card.id)) })}</p>
         )}
-        <p className="detail-desc"><CardKeywords text={displayDesc} flavorCardId={card.id} /></p>
+        <p className="detail-desc">
+          <CardKeywords text={displayDesc} flavorCardId={card.id} pipeline={livePipeline} />
+        </p>
 
         {/* What this card does in Book!: primary affix, growth, sub-affixes, deck toggle */}
         {isDeckEligible && primarySummary && (
@@ -430,7 +461,9 @@ export function CardDetail({
                 <strong>{tx(primarySummary.name)}</strong>
                 {ownsCard && <b className="dap-level">Lv.{primarySummary.level}</b>}
               </div>
-              <p className="dap-effect"><CoinText keywords text={tx(primarySummary.effectLine)} /></p>
+              <p className="dap-effect">
+                <CoinText keywords text={tx(primarySummary.effectLine)} flavorCardId={card.id} pipeline={livePipeline} showBuffDetails={false} />
+              </p>
               {ownsCard && (
                 <div className="dap-growth">
                   <div className="dap-track" aria-hidden="true">
@@ -488,7 +521,7 @@ export function CardDetail({
                 onClick={handleToggleDeck}
               >
                 <BookDeckGlyph size={15} />
-                <span>{inBook ? t("从 Book! 取出") : t("放入 Book! 生效")}</span>
+                <span>{editingDraft ? t(inBook ? "从当前配置取出" : "放入当前配置") : inBook ? t("从 Book! 取出") : t("放入 Book! 生效")}</span>
               </button>
             )}
           </section>
@@ -507,7 +540,9 @@ export function CardDetail({
               </div>
               <span className="cap-status">{ownsCard ? t("已解锁") : tx(specialEffect.modeLabel)}</span>
             </div>
-            <p className="cap-desc"><CoinText keywords text={tx(specialEffect.summary)} /></p>
+            <p className="cap-desc">
+              <CoinText keywords text={tx(specialEffect.summary)} flavorCardId={card.id} pipeline={livePipeline} showBuffDetails={false} />
+            </p>
           </section>
         )}
 

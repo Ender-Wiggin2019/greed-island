@@ -733,7 +733,7 @@ function outcomeGains(outcome) {
   return { coins, luck, cards, packs, affixChanges, highlights };
 }
 
-function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
+function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix, onInspectCard }) {
   const { t, tx } = useI18n();
   const btnRef = useRef(null);
   useEffect(() => {
@@ -805,8 +805,11 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
       {/* Rich reward chips: alt-art, EXP, eggs, sanctuaries, buffs, coins, vouchers, cards */}
       {hasGain && (
         <div className="evm-gains">
-          {nonAffixHighlights.map((h, i) => (
-            <span
+          {nonAffixHighlights.map((h, i) => {
+            const inspect = h.cardId && onInspectCard && byId?.get(String(h.cardId));
+            const Gain = inspect ? "button" : "span";
+            return <Gain
+              {...(inspect ? { type: "button", onClick: () => onInspectCard(inspect, h.kind === "altArt" ? "alt" : "normal") } : {})}
               key={`h${i}`}
               className={"evm-gain is-hi is-hi-" + (h.kind || "buff")}
               style={{ "--i": i }}
@@ -830,8 +833,8 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
                 <b>{tx(h.label)}</b>
                 {h.detail && <small>{h.detail}</small>}
               </span>
-            </span>
-          ))}
+            </Gain>;
+          })}
           {g.coins !== 0 && (
             <span
               className={"evm-gain is-coins" + (g.coins < 0 ? " is-minus" : " is-coin-gain")}
@@ -860,7 +863,9 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
             </span>
           ))}
           {displayCards.map((c, i) => (
-            <span
+            <button type="button"
+              disabled={!onInspectCard || !byId?.has(String(c.id))}
+              onClick={() => onInspectCard?.(byId.get(String(c.id)), c.variant || "normal")}
               key={`c${i}`}
               className={"evm-gain is-card" + (c.variant === "alt" ? " is-alt-card" : "")}
               style={{ "--i": nonAffixHighlights.length + g.packs.length + i + 1 }}
@@ -868,9 +873,9 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
               <Thumb id={c.id} variant={c.variant} className="evm-gain-thumb" />
               <span className="evm-gain-copy">
                 <b>{cardName(byId, c.id)}</b>
-                {c.variant === "alt" && <small>全幅异画</small>}
+                <small>{c.variant === "alt" ? t("全幅异画") + " · " : ""}{t("查看详情")}</small>
               </span>
-            </span>
+            </button>
           ))}
         </div>
       )}
@@ -934,12 +939,13 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
  *   event: any,
  *   byId: ReadonlyMap<string, any> | null,
  *   coins?: number | null,
+ *   onInspectCard?: ((card: any, variant: string) => void) | null,
  *   onChoose?: (choiceId: string, el: HTMLElement | null, targetCardId?: string | null) => Promise<any>,
  *   onClose?: () => void,
  *   onOpenMap?: () => void,
  * }} props
  */
-export default function EventStage({ event, byId, coins = null, onChoose, onClose, onOpenMap = null }) {
+export default function EventStage({ event, byId, coins = null, onChoose, onClose, onOpenMap = null, onInspectCard = null }) {
   const { t, tx } = useI18n();
   const [view, setView] = useState(event || null);
   const [phase, setPhase] = useState("choose"); // choose | committing | resolving | outcome
@@ -1001,6 +1007,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
 
   useEffect(() => {
     const onKey = (e) => {
+      if (document.querySelector("dialog[open]")) return;
       if (inspectedAffix) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -1199,6 +1206,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
                 result={result}
                 byId={byId}
                 onNext={next}
+                onInspectCard={onInspectCard}
                 onOpenMap={onOpenMap}
                 onInspectAffix={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
               />
