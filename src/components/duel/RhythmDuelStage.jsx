@@ -14,7 +14,7 @@ import { recoverRhythmAction } from "./rhythm-recovery.js";
 
 // Reuse the portable stage verbatim. Keep its fullscreen layout, animations,
 // and input buttons out of the book/shop's CSS and tab order.
-function Stage({ onAction, profile, match, onArena, ...props }) {
+function Stage({ onAction, profile, match, onArena, allowPractice, ...props }) {
   const dialog = useRef(null);
   const [training, setTraining] = useState(false);
   useLayoutEffect(() => {
@@ -57,7 +57,7 @@ function Stage({ onAction, profile, match, onArena, ...props }) {
             key="battle"
             nen={nenEncounter}
             {...props}
-            onPractice={() => setTraining(true)}
+            onPractice={allowPractice ? () => setTraining(true) : undefined}
             onAction={(payload, from) =>
               onAction(payload, from, {
                 quiet: true,

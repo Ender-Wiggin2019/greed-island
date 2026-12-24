@@ -801,13 +801,22 @@
   background: var(--paper-2);
   color: var(--ink-900);
   font: inherit;
-  touch-action: none;
+  /* Touch starts as native vertical scrolling; BookStage promotes a held
+     card to a drag and suppresses the move only after the long-press. */
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .gb-pocket.is-filled {
   cursor: grab;
   background: var(--ink-900);
   box-shadow: 0 4px 0 rgba(10, 6, 34, 0.7);
   transition: transform var(--dur-2) var(--ease-pop);
+}
+.gb-stage.is-dragging .gb-pocket.is-filled { touch-action: none; }
+.gb-pocket.is-pressing {
+  transform: scale(0.93);
+  transition: transform 0.22s ease-out;
 }
 .gb-pocket.is-filled:hover { transform: translateY(-3px) rotate(-1deg); }
 .gb-pocket.is-selected {
@@ -1496,6 +1505,8 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   font: inherit;
   box-shadow: 0 3px 0 rgba(22, 19, 46, 0.22);
   touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
   cursor: pointer;
   transition: transform var(--dur-2) var(--ease-pop);
 }
@@ -1517,6 +1528,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
 }
 .gb-sleeve.is-owned { background: var(--ink-900); }
 .gb-sleeve.is-owned[data-card-drag] { cursor: grab; }
+.gb-stage.is-dragging .gb-sleeve.is-owned { touch-action: none; }
 .gb-sleeve.is-owned:hover { transform: translateY(-4px) rotate(-1.2deg); }
 .gb-sleeve.is-selected { outline: 3px solid var(--sun); outline-offset: 2px; transform: translateY(-4px); }
 .gb-sleeve.is-lifted { opacity: 0.3; }
@@ -2118,8 +2130,8 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   }
   .gb-pcell .gb-pfoot { width: 100%; height: 14px; }
   .gb-pfoot em { font-size: 11px; }
-  /* Empty / locked pockets let a vertical swipe scroll the page; filled ones are drag handles. */
-  .gb-pocket:not(.is-filled) { touch-action: pan-y; }
+  /* Filled, empty and locked pockets all yield the first vertical swipe to the page. */
+  .gb-pocket { touch-action: pan-y; }
   .gb-pno { top: -7px; left: -6px; min-width: 18px; height: 18px; font-size: 11px; }
   .gb-empty-plate { font-size: 12px; }
   .gb-pocket.is-locked { padding: 4px 2px; gap: 3px; }

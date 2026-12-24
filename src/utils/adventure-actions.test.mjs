@@ -496,6 +496,75 @@ test("casting a spell consumes spellsUsed, never the collection copy", () => {
   );
 });
 
+test("first 1039 acquisition queues one persistent guide across reload, ack, spend, and re-obtain", () => {
+  const initialCollection = {};
+  const bookState = v4State();
+  const first = settleOpenedPack({
+    bookState,
+    pack: { id: "spell", cost: 20, cardsPerPack: 1 },
+    draws: [{ id: "1039", variant: "normal" }],
+    collection: initialCollection,
+    catalogById,
+    now: NOW,
+    random: () => 0.5,
+  });
+  const collected = applyCollectionDelta(initialCollection, first.collectionDelta);
+  assert.equal(bookState.adventure.accompanyGuidePending, true);
+  assert.ok(bookState.catalogUnlocked.includes("1039"));
+  assert.equal(buildBookSession({ bookState, collection: collected, catalogById, now: NOW }).adventure.accompanyGuidePending, true);
+
+  const inFlight = prepareBookState(JSON.parse(JSON.stringify(bookState)), { collection: collected, catalogById, now: NOW + 1 });
+  assert.equal(inFlight.bookState.adventure.accompanyGuidePending, true, "an in-flight save keeps the guide pending");
+  const ack = applyAdventureAction(
+    "adventure/ack",
+    { kind: "accompany-guide", expectedUserId: "player-1" },
+    ctxFor(inFlight.bookState, collected),
+  );
+  assert.deepEqual(ack.response, {
+    text: "",
+    cards: [],
+    packs: [],
+    relicEvents: [],
+    bookTriggers: [],
+    newlyUnlockedPacks: [],
+  });
+  assert.equal(inFlight.bookState.adventure.accompanyGuidePending, undefined);
+  const reloaded = prepareBookState(JSON.parse(JSON.stringify(inFlight.bookState)), { collection: collected, catalogById, now: NOW + 2 }).bookState;
+  assert.equal(reloaded.adventure.accompanyGuidePending, undefined);
+
+  const spent = applyAdventureAction(
+    "spells/cast",
+    { spellId: "1039", travelTarget: "random:event" },
+    ctxFor(reloaded, collected, { random: () => 0.25 }),
+  );
+  assert.equal(reloaded.spellsUsed["1039"], 1, "using the spell spends its cast charge");
+  assert.equal(spent.collectionDelta.length, 0, "spell use does not remove the binder copy");
+
+  const afterReobtain = settleOpenedPack({
+    bookState: reloaded,
+    pack: { id: "spell", cost: 20, cardsPerPack: 1 },
+    draws: [{ id: "1039", variant: "normal" }],
+    collection: {},
+    catalogById,
+    now: NOW + 3,
+    random: () => 0.5,
+  });
+  assert.ok(afterReobtain.collectionDelta.some((change) => change.cardId === "1039" && change.delta === 1));
+  assert.equal(reloaded.adventure.accompanyGuidePending, undefined, "re-obtaining a spent card does not reopen the guide");
+
+  const oldRecorded = v4State({ catalogUnlocked: ["1039"] });
+  settleOpenedPack({
+    bookState: oldRecorded,
+    pack: { id: "spell", cost: 20, cardsPerPack: 1 },
+    draws: [{ id: "1039", variant: "normal" }],
+    collection: {},
+    catalogById,
+    now: NOW,
+    random: () => 0.5,
+  });
+  assert.equal(oldRecorded.adventure.accompanyGuidePending, undefined, "old recorded saves do not prompt");
+});
+
 test("battles: fleeing or winning never drives coins or copies negative", () => {
   for (let seed = 1; seed <= 40; seed += 1) {
     const random = seeded(seed);

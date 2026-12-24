@@ -2010,7 +2010,7 @@ function rhythmAction(bookState, state, action, ctx, mods, delta, random, lines,
     if (!amount) state.npc.stunned = Math.max(1, state.npc.stunned);
     say("you", amount ? `趁隙奇袭，击落了 ${amount} 金币。` : "贴身一击，对手眩晕。");
   }
-  if (!offense) {
+  if (!offense && !ended) {
     say("npc", `${NPCS[state.npcId].name}使出了「${THREATS[enemy].name}」！`);
     if (state.npc.stunned > 0) {
       state.npc.stunned--;
@@ -2040,7 +2040,7 @@ function rhythmAction(bookState, state, action, ctx, mods, delta, random, lines,
     spellName: sid ? SPELLS[sid].name : null,
     enemy: offense ? null : enemy,
     protection: offense ? null : protection,
-    effect: offense
+    effect: ended === "escaped" ? "escape" : offense
       ? taken.length
         ? "take"
         : sid

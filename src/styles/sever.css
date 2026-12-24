@@ -195,7 +195,16 @@
   border: 0;
   background: transparent;
   cursor: grab;
-  touch-action: none;
+  /* Keep the binder's native vertical scroll until BookStage's long-press
+     state promotes this card to an active drag. */
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.gb-stage.is-dragging .sv-card { touch-action: none; }
+.sv-card.is-pressing {
+  transform: scale(0.93);
+  transition: transform 0.22s ease-out;
 }
 .sv-card:disabled { cursor: default; }
 .sv-torn {

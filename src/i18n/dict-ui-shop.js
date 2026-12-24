@@ -88,7 +88,6 @@ registerDict({
   "{count} 张卡": { ja: "{count} 枚", en: "{count} cards" },
   "秘密斗篷隐身绕开": { ja: "秘密のマントで姿を隠して回避", en: "Slip Past with Secret Cape" },
   "用 1 张同行直接绕开": { ja: "同行（アカンパニー）1枚で回避", en: "Bypass with 1 Accompany" },
-  "亮牌迎战": { ja: "カードを見せて応戦", en: "Accept Duel" },
   "024 如果电视 · 频道预告": { ja: "024 もしもテレビ · チャンネル予告", en: "024 Hypothetical T.V. · Channel Preview" },
   "战斗 · 猎人交锋": { ja: "バトル · ハンター対決", en: "Battle · Hunter Duel" },
   "负面 · 岛屿波折": { ja: "アクシデント · 島の試練", en: "Hazard · Island Setback" },

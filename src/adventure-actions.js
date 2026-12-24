@@ -177,6 +177,35 @@ export const DUEL_VISIBLE_CARD_IDS = new Set([
 
 const ANGEL_BREATH_ID = "017";
 const SILVER_HOUND_ID = "098";
+const ACCOMPANY_GUIDE_CARD_ID = "1039";
+
+function ensureAccompanyGuideState(bookState) {
+  if (!bookState.adventure || typeof bookState.adventure !== "object") bookState.adventure = {};
+  if (Object.prototype.hasOwnProperty.call(bookState.adventure, "accompanyGuidePending")) {
+    bookState.adventure.accompanyGuidePending = Boolean(bookState.adventure.accompanyGuidePending);
+  }
+  return bookState.adventure;
+}
+
+/** Record the first real 1039 acquisition before the caller persists its delta. */
+function noteAccompanyGuideAcquisition(bookState, { priorRecorded = false } = {}) {
+  if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+  if (!bookState.catalogUnlocked.includes(ACCOMPANY_GUIDE_CARD_ID)) {
+    bookState.catalogUnlocked.push(ACCOMPANY_GUIDE_CARD_ID);
+  }
+  if (!priorRecorded) {
+    ensureAccompanyGuideState(bookState).accompanyGuidePending = true;
+    return true;
+  }
+  return false;
+}
+
+function noteAccompanyGuideFromCollectionDelta(bookState, changes, options = {}) {
+  const acquired = (changes || []).some((change) =>
+    String(change?.cardId ?? change?.id ?? "") === ACCOMPANY_GUIDE_CARD_ID && int(change?.delta) > 0,
+  );
+  return acquired ? noteAccompanyGuideAcquisition(bookState, options) : false;
+}
 
 export const ADVENTURE_ROUTES = Object.freeze([
   "intro/register",
@@ -657,6 +686,9 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.consumables = raw?.consumables && typeof raw.consumables === "object" ? { ...raw.consumables } : (bookState.consumables ?? {});
   clearObsoleteSlimmingRepair(bookState);
   bookState.catalogUnlocked = Array.from(new Set([...(Array.isArray(raw?.catalogUnlocked) ? raw.catalogUnlocked : []), ...owned]));
+  const accompanyGuide = ensureAccompanyGuideState(bookState);
+  if (raw?.adventure?.accompanyGuidePending === true) accompanyGuide.accompanyGuidePending = true;
+  else delete accompanyGuide.accompanyGuidePending;
   bookState.catalogAltUnlocked = Array.from(new Set([...(Array.isArray(raw?.catalogAltUnlocked) ? raw.catalogAltUnlocked : []), ...physicalAlts]));
   // A pre-stereo alt (or ownership of a card with layered art) never grants
   // this edition. Preserve the permanent unlock even after salvage.
@@ -975,6 +1007,7 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     growth: evaluation.growth,
     packLadder: packLadderView(bookState, ladderFacts({ owned: sets.owned, catalogById: byId, paidPacksCount, bookState })),
     pendingUnlocks: [...(bookState?.pendingUnlocks || [])],
+    accompanyGuidePending: Boolean(bookState?.adventure?.accompanyGuidePending),
     freePacks: { ...(bookState?.freePacks || {}) },
     tutorial: { step: bookState?.tutorial?.step || "done" },
     luckVisible: Boolean(evaluation.luckVisible),
@@ -1440,6 +1473,8 @@ export function settleOpenedPack({
   const byId = catalogMap(catalogById, catalog);
   const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
   const alts = effectiveAltSet(physicalAlts, bookState);
+  const accompanyGuideRecordedBefore = owned.has(ACCOMPANY_GUIDE_CARD_ID)
+    || (Array.isArray(bookState.catalogUnlocked) && bookState.catalogUnlocked.includes(ACCOMPANY_GUIDE_CARD_ID));
   const evaluation = ev || evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
   // V5 simplified affix system: never roll legacy D/C/B/A universal affixes on pulls!
   const enriched = (draws || []).map((d) => {
@@ -1583,6 +1618,9 @@ export function settleOpenedPack({
     collectionAfter = applyCollectionDelta(collection, collectionDelta);
     after = collectionSets(collectionAfter, byId);
   }
+  noteAccompanyGuideFromCollectionDelta(bookState, collectionDelta, {
+    priorRecorded: accompanyGuideRecordedBefore,
+  });
 
   const newlyUnlockedPacks = refreshPackUnlocks(
     bookState,
@@ -1988,6 +2026,8 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
   const luck = clampLuck(ctx.luck ?? 0);
   const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
   const alts = effectiveAltSet(physicalAlts, bookState);
+  const accompanyGuideRecordedBefore = owned.has(ACCOMPANY_GUIDE_CARD_ID)
+    || (Array.isArray(bookState.catalogUnlocked) && bookState.catalogUnlocked.includes(ACCOMPANY_GUIDE_CARD_ID));
   const ev = evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
   const sctx = spellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, alts, ev, random, now });
   const total = blankDelta();
@@ -2768,7 +2808,10 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     }
 
     case "battle/action": {
-      if (input.kind === "rhythm_start" && !bookState.adventure?.battle?.rhythm && !arenaOpen(bookState))
+      // A spell can find a real rival before the practice arena opens.
+      // The live judge checks the pending battle, rival, turn and id. This
+      // must not unlock training, invitation rewards or arena progression.
+      if (input.kind === "rhythm_start" && input.rule !== "nen-v2" && !bookState.adventure?.battle?.rhythm && !arenaOpen(bookState))
         throw ruleError("ARENA_LOCKED", "请先完成比斯吉的试炼。", 409);
       const duelSctx = duelSpellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, alts, ev, random, now });
       const res = battleAction(bookState, {
@@ -3071,6 +3114,10 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         } else {
           changed = false;
         }
+      } else if (kind === "accompany-guide") {
+        const adventure = ensureAccompanyGuideState(bookState);
+        if (adventure.accompanyGuidePending) delete adventure.accompanyGuidePending;
+        else changed = false;
       } else {
         throw ruleError("ACK_INVALID", "Unknown acknowledgement", 400);
       }
@@ -3596,6 +3643,9 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
 
   // Collection copies never go negative either (throws COLLECTION_UNDERFLOW).
   const collectionAfter = applyCollectionDelta(collection, total.collection);
+  noteAccompanyGuideFromCollectionDelta(bookState, total.collection, {
+    priorRecorded: accompanyGuideRecordedBefore,
+  });
   const after = collectionSets(collectionAfter, byId);
   const limeiroSync = syncLimeiroAccessOnBook(bookState, { owned: after.owned, now });
   if (limeiroSync.autoUnlockedNow && response.islandMap) {

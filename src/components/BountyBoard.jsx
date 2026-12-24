@@ -31,7 +31,7 @@ export function BountyBoard({ ready, busy, battle, gate, activeBounties, onAccep
       <button className="gi-btn gi-btn--sm" disabled={!onResume || blocked} onClick={onResume}>
         {t("继续对决 · {name}", { name: battle.name })}
       </button> : <>
-      <p>{t("正式对战消耗自己的咒语卡。赴约后可选择节奏迎战或亮牌迎战。")}</p>
+      <p>{t("节奏对决中，连胜三段或夺光对手的卡就能完成悬赏。实战消耗自己的咒语卡。")}</p>
       {Object.values(ANTOKIBA_BOUNTY_BATTLE_SPECS).map((spec) => {
         const invite = activeBounties.includes(spec.id);
         return <div className="gi-bounty" key={spec.id}>

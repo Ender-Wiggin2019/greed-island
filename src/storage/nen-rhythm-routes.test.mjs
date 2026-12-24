@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore } from "./index.js";
+import { usesRhythmDuel } from "../domain/rhythm-battle.js";
 import { RhythmGame, stageFor } from "../domain/nen-rhythm.js";
 import { recoverRhythmAction } from "../components/duel/rhythm-recovery.js";
 import { createEmptyIslandMapState } from "../domain/island-map.ts";
@@ -12,11 +13,11 @@ function post(body = {}) {
   return { method: "POST", body };
 }
 
-function hunter() {
+function hunter({ trained = true } = {}) {
   const islandMap = createEmptyIslandMapState();
   islandMap.unlocked = true;
   islandMap.gateVersion = 2;
-  islandMap.unlockedSites = ["masadora_shop", "nen_arena"];
+  islandMap.unlockedSites = trained ? ["masadora_shop", "nen_arena"] : ["masadora_shop"];
   const store = createMemorySnapshotStore({
     version: 2,
     activeProfileId: "hunter",
@@ -49,9 +50,7 @@ function hunter() {
           tutorial: { step: "done" },
           firstSpellPackOpened: true,
           firstSpellDuelCompleted: true,
-          // These routes model a save after the mandatory 比斯吉 greeting;
-          // a bare map flag must not make rhythm combat available.
-          eventGauge: { completedMainStoryIds: ["story_bisky_trial"] },
+          eventGauge: { completedMainStoryIds: trained ? ["story_bisky_trial"] : [] },
           islandMap,
         },
         openings: [],
@@ -210,4 +209,34 @@ test("rhythm_score replays the server chart and rhythm_use spends one spell and 
   assert.equal(afterReplay.adventure.battle.turn, 2);
   assert.equal(afterReplay.adventure.battle.loot.cards.length, lootBefore + 1);
   assert.equal(afterReplay.bookState.spellsUsed["1021"], spellsUsedBefore + 1);
+});
+
+test("new spell duels use Nen before and after training, without opening the arena early", async () => {
+  for (const trained of [false, true]) {
+    const { api } = hunter({ trained });
+    const initial = await startClash(api);
+    assert.ok(usesRhythmDuel(initial));
+    const body = { kind: "rhythm_start", rule: "nen-v2", battleId: initial.id, turn: initial.turn };
+    const started = await api("battle/action", post(body));
+    assert.equal(started.battle.rhythm.rule, "nen-v2");
+    assert.equal(started.battle.rhythm.phase, "play");
+    const resumed = await battleFrom(api);
+    assert.equal(resumed.canSwitchPreset, false);
+    assert.ok(usesRhythmDuel(resumed));
+    assert.equal(resumed.rhythm.seed, started.battle.rhythm.seed);
+    if (!trained) {
+      const fresh = await api("auth/me");
+      assert.equal(fresh.adventure.islandMap?.sites?.some(s => s.id === "nen_arena" && s.discovered) ?? false, false);
+      await assert.rejects(() => api("arena/start", post({ stageId: "basics" })), { code: "ARENA_LOCKED" });
+    }
+  }
+});
+
+test("the old hand UI is only needed for legacy hands already underway or scripted old saves", () => {
+  const view = { npcId: "bounty_hunter", canSwitchPreset: true };
+  assert.equal(usesRhythmDuel(view), true);
+  assert.equal(usesRhythmDuel({ ...view, npcId: "genthru" }), true);
+  assert.equal(usesRhythmDuel({ ...view, tutorial: true }), false);
+  assert.equal(usesRhythmDuel({ ...view, canSwitchPreset: false }), false);
+  assert.equal(usesRhythmDuel({ ...view, canSwitchPreset: false, rhythm: { phase: "guard" } }), true);
 });

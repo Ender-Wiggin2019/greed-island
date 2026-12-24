@@ -231,3 +231,28 @@ test("nen-v2 sneak only opens a hidden target for 1007, and expires on use", () 
   assert.equal(book.spellsUsed["1021"], undefined);
   if (cast.battle) assert.equal(cast.battle.rhythm.sneak, false);
 });
+
+test("Nen: 1039 can carry loot away between phrases without a counterattack or a win", () => {
+  for (const phase of ["attack", "guard"]) {
+    const book = makeBook();
+    const ctx = makeCtx();
+    ctx.collection["1039|normal"] = 1;
+    ctx.owned.add("1039");
+    startBattle(book, { npcId: "bounty_hunter" }, ctx);
+    const state = book.adventure.battle;
+    battleAction(book, action(book, "rhythm_start", { rule: "nen-v2" }), ctx);
+    const r = state.rhythm;
+    r.phase = phase;
+    r.score = { passed: phase === "attack", hits: 3, total: 4 };
+    assert.ok(!battleView(state, { ...ctx, bookState: book }).rhythm.choices.includes("1039"));
+    state.loot.coins = 16;
+    assert.ok(battleView(state, { ...ctx, bookState: book }).rhythm.choices.includes("1039"));
+    const escaped = battleAction(book, action(book, "rhythm_use", { spellId: "1039" }), ctx);
+    assert.equal(escaped.outcome.result, "escaped");
+    assert.equal(escaped.outcome.coins, 16);
+    assert.equal(escaped.outcome.rhythm.history.at(-1).effect, "escape");
+    assert.equal(escaped.delta.accompanyBonus, 50);
+    assert.equal(book.spellsUsed["1039"], 1);
+    assert.equal(book.stats.battlesWon, 0);
+  }
+});
