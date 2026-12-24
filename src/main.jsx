@@ -148,11 +148,9 @@ import {
 import { getStoryProgress } from "./utils/story-collections";
 import { includeOpeningInCollection } from "./utils/collection";
 import {
-  bookNoticeKind,
+  isBookPage,
   markBookCardRead,
-  findNewlyAddedBookCards,
-  mergeNewBookGuideIds,
-  pruneBookGuideIds,
+  updateBookDiscoveries,
 } from "./utils/book-guide";
 import { installGestureGuards } from "./utils/gestures";
 import {
@@ -165,7 +163,7 @@ import {
   setMusicScene,
   subscribeMusic,
   subscribeSound,
-  suspendAudioForBackground,
+  bindPlatformAudio,
   toggleMusicMuted,
 } from "./utils/sound";
 import "./style.css";
@@ -304,9 +302,8 @@ function Game({ fromTitle, fromCloud }) {
   const [pendingDuelRewards, setPendingDuelRewards] = useState(null);
   const queuedDuelRewardsRef = useRef(null);
   const queuedDuelSeriesRef = useRef(null);
-  const [recentBookCardIds, setRecentBookCardIds] = useState([]);
+  const [bookDiscoveries, setBookDiscoveries] = useState(null);
   const [bookFocusCardId, setBookFocusCardId] = useState(null);
-  const prevOwnedBookRef = useRef({ userId: null, ids: null });
   const [recentFloorEvent, setRecentFloorEvent] = useState(null);
   const [recentHarvest, setRecentHarvest] = useState(null);
   const [diceStageOpen, setDiceStageOpen] = useState(false);
@@ -364,7 +361,7 @@ function Game({ fromTitle, fromCloud }) {
   useEffect(() => subscribeMusic(setMusicMutedState), []);
 
   useEffect(() => {
-    if (page === "book" || page === "album") setMusicScene("book");
+    if (isBookPage(page)) setMusicScene("book");
     else setMusicScene("shop");
   }, [page]);
 
@@ -1377,75 +1374,28 @@ function Game({ fromTitle, fromCloud }) {
     [session?.book?.deck],
   );
 
-  // Keep read receipts per player and tab, outside gameplay saves.
-  useEffect(() => {
-    const userId = session?.user?.id || null;
-    if (init !== "ready" || !userId || byId.size === 0) return;
-    const storageKey = `gi:new-book-cards:${getStorageScope()}:${userId}`;
-    if (prevOwnedBookRef.current.userId !== userId) {
-      prevOwnedBookRef.current = { userId, ids: new Set(ownedCardIds) };
-      const saved = safeSessionStorage((s) => {
-        const raw = s.getItem(storageKey);
-        return raw ? JSON.parse(raw) : [];
-      });
-      const pruned = pruneBookGuideIds(Array.isArray(saved) ? saved : [], {
-        ownedCardIds,
-        deckIds: bookDeckIds,
-        byId,
-      });
-      setRecentBookCardIds(pruned);
-      return;
-    }
-    const added = findNewlyAddedBookCards({
-      prevOwnedIds: prevOwnedBookRef.current.ids,
-      nextOwnedIds: ownedCardIds,
-      deckIds: bookDeckIds,
-      byId,
-    });
-    prevOwnedBookRef.current.ids = new Set(ownedCardIds);
-    setRecentBookCardIds((prev) => {
-      const merged = added.length > 0 ? mergeNewBookGuideIds(prev, added) : prev;
-      const pruned = pruneBookGuideIds(merged, {
-        ownedCardIds,
-        deckIds: bookDeckIds,
-        byId,
-      });
-      if (pruned.length === prev.length && pruned.every((id, idx) => id === prev[idx])) return prev;
-      safeSessionStorage((s) => s.setItem(storageKey, JSON.stringify(pruned)));
-      return pruned;
-    });
-  }, [ownedCardIds, bookDeckIds, byId, init, session?.user?.id]);
-
-  // Keep the individual NEW stickers visible on the first visit. A visit
-  // acknowledges the whole batch immediately, even if the tab is reloaded.
-  const visitedBook = useRef(null);
+  // Older builds kept a per-tab queue that could outlive a visit through
+  // the shop's album link. Retire only that queue, never the game save.
   useEffect(() => {
     const uid = session?.user?.id;
-    if (!uid || init !== "ready") return;
-    if (page === "book") {
-      visitedBook.current = uid;
-      safeSessionStorage((s) => s.removeItem(`gi:new-book-cards:${getStorageScope()}:${uid}`));
-    } else if (visitedBook.current === uid) {
-      visitedBook.current = null;
-      setRecentBookCardIds([]);
-      safeSessionStorage((s) => s.removeItem(`gi:new-book-cards:${getStorageScope()}:${uid}`));
-    }
-  }, [init, page, session?.user?.id, recentBookCardIds]);
+    if (uid) safeSessionStorage((s) => s.removeItem(`gi:new-book-cards:${getStorageScope()}:${uid}`));
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (init !== "ready" || !userId || byId.size === 0) return;
+    setBookDiscoveries((previous) => updateBookDiscoveries(previous, {
+      userId, page, ownedCardIds, deckIds: bookDeckIds, byId,
+    }));
+  }, [ownedCardIds, bookDeckIds, byId, init, page, session?.user?.id]);
 
   const readNewBookCard = useCallback((cardId) => {
-    const userId = session?.user?.id;
-    if (!userId) return;
-    const storageKey = `gi:new-book-cards:${getStorageScope()}:${userId}`;
-    setRecentBookCardIds((previous) => {
-      const remaining = markBookCardRead(previous, cardId);
-      if (remaining !== previous) {
-        safeSessionStorage((s) => remaining.length
-          ? s.setItem(storageKey, JSON.stringify(remaining))
-          : s.removeItem(storageKey));
-      }
-      return remaining;
+    setBookDiscoveries((current) => {
+      if (!current?.visiting) return current;
+      const ids = markBookCardRead(current.ids, cardId);
+      return ids === current.ids ? current : { ...current, ids };
     });
-  }, [session?.user?.id]);
+  }, []);
 
   const openBookPage = useCallback((focusCardId = null) => {
     playClick();
@@ -1545,10 +1495,9 @@ function Game({ fromTitle, fromCloud }) {
     const onRouteChange = () => {
       const target = parsePage();
       const fromPage = pageRef.current;
-      const inBook = (p) => p === "book" || p === "album";
       // Book! with unsaved changes: stay on the page and let BookStage ask
       // whether to save; it navigates to the target itself afterwards.
-      if (inBook(fromPage) && !inBook(target) && shouldBlockLeave(window.location.hash || "#shop")) {
+      if (isBookPage(fromPage) && !isBookPage(target) && shouldBlockLeave(window.location.hash || "#shop")) {
         window.history.replaceState(window.history.state, "", "#" + fromPage);
         return;
       }
@@ -1559,7 +1508,7 @@ function Game({ fromTitle, fromCloud }) {
       // Leaving the page drops every burst source: credit held coins now.
       releaseCoins();
       const nextPage = target;
-      if (nextPage !== "book" && nextPage !== "album") lastNonBookPage.current = nextPage;
+      if (!isBookPage(nextPage)) lastNonBookPage.current = nextPage;
       if (nextPage !== "shop") setCounterFocus(null);
       if (nextPage !== "map") setMapFocusSiteId(null);
       setPage(nextPage);
@@ -1768,7 +1717,7 @@ function Game({ fromTitle, fromCloud }) {
     return next;
   }, [capabilities.cloudSync, platform, refresh]);
 
-  useEffect(() => platform?.lifecycle.onHide(suspendAudioForBackground), [platform]);
+  useEffect(() => bindPlatformAudio(platform?.lifecycle), [platform]);
 
   useEffect(() => {
     if (init !== "ready" || !progress) return undefined;
@@ -2082,15 +2031,10 @@ function Game({ fromTitle, fromCloud }) {
     0,
   );
   const shopAlert = Boolean(session?.starterClaimed) && Boolean(activeTrip || journeyReady || freePackTotal > 0);
-  const activeNewBookCardIds = useMemo(
-    () =>
-      tutorialStep === "open" || tutorialStep === "place"
-        ? []
-        : recentBookCardIds,
-    [recentBookCardIds, tutorialStep],
-  );
-  const bookNotice = bookNoticeKind(session?.book, activeNewBookCardIds);
-  const bookAlert = page !== "book" && bookNotice === "unread" ? t("Book! 有未查看的新卡") : "";
+  const activeNewBookCardIds = bookDiscoveries && bookDiscoveries.userId === session?.user?.id &&
+    tutorialStep !== "open" && tutorialStep !== "place" ? bookDiscoveries.ids : [];
+  const bookAlert = !isBookPage(page) && !bookDiscoveries?.visiting && activeNewBookCardIds.length
+    ? t("Book! 有新卡，打开即清除提醒") : "";
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
   const liveDice = useMemo(
     () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
@@ -2644,7 +2588,7 @@ function Game({ fromTitle, fromCloud }) {
         </main>
 
         {/* Full-screen Book! Binder Stage rendered outside <main>'s z-index: 1 trap */}
-        {init === "ready" && (page === "book" || page === "album") && session && (
+        {init === "ready" && isBookPage(page) && session && (
           <BookStage
             session={session}
             cards={cards}

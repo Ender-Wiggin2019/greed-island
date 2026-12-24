@@ -19,6 +19,8 @@ const MASTER_LEVEL = 0.95;
 let audioCtx = null;
 let noiseBuffer = null;
 let bus = null;
+let resumeAttempt = null;
+let audioInBackground = false;
 // Only an explicit choice (including the existing HUD switch) permits audio.
 let soundChosen = false;
 let muted = true;
@@ -218,10 +220,8 @@ export function getCtx() {
       return null;
     }
   }
-  if (audioCtx.state === "suspended") {
-    audioCtx.resume().catch(() => {});
-  }
   initMasterBus(audioCtx);
+  if (audioCtx.state === "suspended" || audioCtx.state === "interrupted") resumeAudioForForeground();
   return audioCtx;
 }
 
@@ -370,7 +370,7 @@ const bgmState = {
   heat: 0,
   streak: 0,
   running: false,
-  visibilityBound: false,
+  lifecycleBound: false,
   buffer: null,
   loading: null,
   source: null,
@@ -396,14 +396,33 @@ function findLoopPoints(buffer) {
   return { loopStart: head / buffer.sampleRate, loopEnd: (tail + 1) / buffer.sampleRate };
 }
 
-export function suspendAudioForBackground() {
-  try {
-    if (audioCtx && audioCtx.state === "running") {
-      audioCtx.suspend().catch(() => {});
+// A WebView may finish suspending the audio hardware after the host has
+// already sent onShow. Recheck that transition without waking a hidden page.
+export function bindPlatformAudio(lifecycle) {
+  if (!lifecycle) return;
+  let inBackground = false;
+  const offHide = lifecycle.onHide(() => {
+    inBackground = true;
+    pauseAudioForBackground();
+    const ctx = audioCtx;
+    if (ctx?.state !== "running") return;
+    try {
+      void ctx.suspend().then(() => {
+        if (!inBackground && ctx === audioCtx) resumeAudioForForeground();
+      }).catch(() => {});
+    } catch {
+      // Some hosts don't support explicit suspension.
     }
-  } catch {
-    /* ignore */
-  }
+  });
+  const offShow = lifecycle.onShow(() => {
+    inBackground = false;
+    resumeAudioForForeground();
+  });
+  return () => {
+    inBackground = true;
+    offHide();
+    offShow();
+  };
 }
 
 function loadBgm(ctx) {
@@ -474,10 +493,19 @@ function startBgmLoop() {
   bgmState.gain = g;
   bgmState.startedAt = t0 - (offset - src.loopStart);
   bgmState.running = true;
+  src.onended = () => {
+    // A loop normally never ends. If the browser tears it down during an
+    // interruption, clear the guard so the next foreground event can create
+    // one replacement source. Ignore an older source finishing its fade-out.
+    if (bgmState.source !== src) return;
+    bgmState.running = false;
+    bgmState.source = null;
+    bgmState.gain = null;
+  };
   applyBgmScene();
 }
 
-function stopBgmLoop() {
+function stopBgmLoop(immediate = false) {
   const { source, gain } = bgmState;
   bgmState.running = false;
   bgmState.source = null;
@@ -486,6 +514,13 @@ function stopBgmLoop() {
   const t = audioCtx.currentTime;
   bgmState.offset = bgmState.loopStart + Math.max(0, t - bgmState.startedAt);
   try {
+    // A suspended context freezes its clock. A queued fade would play the
+    // old loop on top of the replacement when the player returns.
+    if (immediate) {
+      source.stop(t);
+      source.disconnect?.();
+      return;
+    }
     gain.gain.cancelScheduledValues(t);
     gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), t);
     gain.gain.linearRampToValueAtTime(0.0001, t + BGM_FADE_OUT);
@@ -510,16 +545,66 @@ export function suspendIslandMusic() {
   };
 }
 
-function syncBgmState() {
-  if (typeof window === "undefined") return;
-  if (!bgmState.visibilityBound && typeof document !== "undefined") {
-    bgmState.visibilityBound = true;
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) stopBgmLoop();
-      else syncBgmState();
+function pauseAudioForBackground() {
+  audioInBackground = true;
+  // Rapid app switching can suspend again while the last resume is pending.
+  // That old promise must not block the next real foreground transition.
+  resumeAttempt = null;
+  stopBgmLoop(true);
+}
+
+export function resumeAudioForForeground(event) {
+  if (typeof document !== "undefined" && document.hidden) return;
+  audioInBackground = false;
+  if (muted || !audioCtx) return;
+  if (audioCtx.state === "running") {
+    syncBgmState();
+    return;
+  }
+  // Safari and embedded WebViews can report an interrupted audio session.
+  if (audioCtx.state !== "suspended" && audioCtx.state !== "interrupted") return;
+  const gesture = ["pointerdown", "touchstart", "keydown"].includes(event?.type);
+  // Hosts can send show, focus and pageshow together. Coalesce them, but
+  // let a real gesture retry immediately if autoplay is awaiting permission.
+  const now = Date.now();
+  if (resumeAttempt && now - resumeAttempt.time < 2000 && !(gesture && !resumeAttempt.gesture)) return;
+  const attempt = { time: now, gesture };
+  resumeAttempt = attempt;
+  try {
+    Promise.resolve(audioCtx.resume()).catch(() => {}).finally(() => {
+      if (resumeAttempt !== attempt) return;
+      resumeAttempt = null;
+      syncBgmState();
+    });
+  } catch {
+    resumeAttempt = null;
+  }
+}
+
+function bindAudioLifecycle() {
+  if (bgmState.lifecycleBound) return;
+  bgmState.lifecycleBound = true;
+  if (typeof document !== "undefined") {
+    document.addEventListener?.("visibilitychange", () => {
+      if (document.hidden) pauseAudioForBackground();
+      else resumeAudioForForeground();
     });
   }
-  if (scoreOwners || muted || musicMuted || (typeof document !== "undefined" && document.hidden)) {
+  for (const type of ["blur", "pagehide"]) window.addEventListener?.(type, pauseAudioForBackground);
+  for (const type of ["focus", "pageshow"]) window.addEventListener?.(type, resumeAudioForForeground);
+  // Retry only interrupted sessions. Never start sound before a player opts in.
+  const retry = (event) => {
+    if (audioInBackground || (audioCtx && audioCtx.state !== "running")) resumeAudioForForeground(event);
+  };
+  for (const type of ["pointerdown", "touchstart", "keydown"]) {
+    window.addEventListener?.(type, retry, { capture: true, passive: true });
+  }
+}
+
+function syncBgmState() {
+  if (typeof window === "undefined") return;
+  bindAudioLifecycle();
+  if (audioInBackground || scoreOwners || muted || musicMuted || (typeof document !== "undefined" && document.hidden)) {
     stopBgmLoop();
     return;
   }

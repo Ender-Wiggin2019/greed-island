@@ -415,7 +415,7 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
           {item.deckCard && <EditionLayers affixes={item.equipped} />}
         </span>
         <SleeveShine />
-        {unread && <span className="book-card-unread-dot" aria-hidden="true" />}
+        {unread && <span className="gb-new-card-label" aria-hidden="true">{t("新")}</span>}
         {item.inDeck ? (
           <span className="gb-ribbon">{t("出战")}</span>
         ) : null}
@@ -1830,8 +1830,7 @@ export default function BookStage({
     if (at !== safePage) setPageIdx(at);
   }, [pages, phase, safePage, tutorialPlace]);
 
-  // Explicit card links may still surface their target page; ordinary unread
-  // cards only carry the binder dot and never change filters or pages.
+  // Only explicit links may change filters or pages. New cards just get a label.
   const focusGuideSettledFor = useRef(null);
   const focusGuideSwitchedFor = useRef(null);
   useEffect(() => {

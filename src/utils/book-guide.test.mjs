@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import catalog from "../../data/cards.json" with { type: "json" };
 import {
-  bookNoticeKind,
+  updateBookDiscoveries,
+  isBookPage,
   markBookCardRead,
   findNewlyAddedBookCards,
   mergeNewBookGuideIds,
@@ -71,13 +72,50 @@ test("Reading one Book! card does not clear other cards, equip anything or drop 
   assert.deepEqual(pending, ids);
 });
 
-test("Book! dot shows for unread cards OR an available whole pocket, including page-free cards", () => {
-  const full = { deck: ["022", "049"], usedSlots: 2, maxCapacity: 2 };
-  assert.equal(bookNoticeKind(full, ["013"]), "unread");
-  assert.equal(bookNoticeKind(full, []), null);
-  assert.equal(bookNoticeKind({ ...full, usedSlots: 1 }, []), "space");
-  assert.equal(bookNoticeKind({ ...full, usedSlots: 1.5 }, []), null);
-  assert.equal(bookNoticeKind({ ...full, maxCapacity: 3, maxCards: 2 }, []), null);
-  assert.equal(bookNoticeKind({ ...full, maxCapacity: 3, overCapacity: true }, []), null);
-  assert.equal(bookNoticeKind(undefined, []), null);
+function sync(previous, page, ids, userId = "player", deckIds = []) {
+  return updateBookDiscoveries(previous, { userId, page, ownedCardIds: new Set(ids), deckIds, byId });
+}
+
+for (const route of ["album", "book"]) {
+  test(`Opening #${route} acknowledges the whole batch without inspecting each card`, () => {
+    const old = ["022", "049"];
+    const next = [...old, "013", "1015"];
+    let state = sync(null, "shop", old);
+    assert.deepEqual(state.ids, []);
+    state = sync(state, "shop", next);
+    assert.deepEqual(state.ids, ["013", "1015"]);
+    assert.equal(state.visiting, false);
+    state = sync(state, route, next);
+    assert.ok(isBookPage(route) && state.visiting);
+    assert.deepEqual(state.ids, ["013", "1015"], "one visit may highlight the discoveries");
+    state = sync(state, route === "album" ? "book" : "album", next);
+    state = sync(state, "shop", next);
+    assert.equal(state.visiting, false);
+    assert.deepEqual(state.ids, []);
+    assert.deepEqual(sync(state, "shop", [...next, "032"]).ids, ["032"]);
+  });
+}
+
+test("A reload, a temporarily incomplete snapshot or a different profile cannot resurrect read cards", () => {
+  const owned = ["022", "049", "013"];
+  let state = sync(null, "shop", owned);
+  assert.deepEqual(state.ids, []);
+  state = sync(state, "shop", ["022"]);
+  state = sync(state, "shop", owned);
+  assert.deepEqual(state.ids, []);
+  state = sync(state, "shop", [...owned, "1015"]);
+  assert.deepEqual(state.ids, ["1015"]);
+  assert.deepEqual(sync(state, "shop", ["032"], "other").ids, []);
+  assert.deepEqual(sync(null, "shop", [...owned, "1015"]).ids, []);
+});
+
+test("Empty slots, unequipping a card and returning from Book! do not trigger a reminder", () => {
+  let state = sync(null, "shop", ["022"]);
+  state = sync(state, "shop", ["022", "013"], "player", ["022", "013"]);
+  assert.deepEqual(state.ids, []);
+  state = sync(state, "book", ["022", "013", "049"]);
+  assert.deepEqual(state.ids, ["049"]);
+  state = sync(state, "shop", ["022", "013", "049"]);
+  assert.deepEqual(state.ids, []);
+  assert.equal(sync(state, "shop", ["022", "013", "049"]), state);
 });

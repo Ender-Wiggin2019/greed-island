@@ -16,7 +16,7 @@ test("Book! players only see announcements published after their profile was cre
   assert.deepEqual(announcementsForPlayer(notices, null), notices);
 });
 
-test("Book! travel announcement is newest, persistent and v2-only, and Nen announcements remain spoiler-safe", (t) => {
+test("Book! keeps older notices and seen receipts without advertising the travel changes", (t) => {
   const previousWindow = globalThis.window;
   const values = new Map();
   Object.defineProperty(globalThis, "window", {
@@ -34,11 +34,9 @@ test("Book! travel announcement is newest, persistent and v2-only, and Nen annou
   });
 
   const newest = sortAnnouncements(ANNOUNCEMENTS)[0];
-  assert.equal(newest.id, "2026-12-25-travel-book");
-  assert.equal(newest.date, "2026-12-25");
-  for (const phrase of ["同行", "设为主卡组", "三人连擂", "命运骰台", "20%"]) {
-    assert.ok(JSON.stringify(newest).includes(phrase), phrase);
-  }
+  assert.ok(!ANNOUNCEMENTS.some((item) => item.id === "2026-12-25-travel-book"));
+  assert.deepEqual(announcementsForPlayer(ANNOUNCEMENTS.filter((item) => item.date <= "2026-12-25"), "2026-12-24T12:00:00+08:00"), []);
+  assert.doesNotMatch(JSON.stringify(ANNOUNCEMENTS), /除念师线索|第五章后可拜访交换店/);
   assert.doesNotMatch(JSON.stringify(ANNOUNCEMENTS), /五人念影|五人特训|亮牌迎战|旅途条下可以直接发动同行/);
   assert.equal(ANNOUNCEMENTS_SEEN_KEY, "gi:v2:announcements:seen");
   assert.deepEqual(
