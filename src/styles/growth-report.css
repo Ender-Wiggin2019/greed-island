@@ -197,9 +197,30 @@
   background: var(--paper);
   box-shadow: var(--pop-1);
   animation: gr-row-in 420ms var(--ease-pop) both;
-  animation-delay: calc(var(--i) * 380ms);
-  --chip-delay: calc(var(--i) * 380ms + 240ms);
+  animation-delay: calc(var(--i) * 120ms);
+  --chip-delay: calc(var(--i) * 120ms + 120ms);
 }
+.gr-row-button {
+  position: relative;
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.gr-row-button:focus-visible {
+  outline: 3px solid var(--sky);
+  outline-offset: 3px;
+  border-radius: var(--r-sm);
+}
+.gr-row-button:hover .gr-row-name { color: var(--coral-deep); }
 .gr-row.is-level.has-popped {
   background: linear-gradient(90deg, var(--sun-hi), var(--paper) 70%);
   animation: gr-row-in 420ms var(--ease-pop) both, gr-row-bump 420ms var(--ease-pop);
@@ -392,6 +413,19 @@
 .gr-effect-spark { color: var(--sun); }
 .gr-effect-line { margin: 0; font-size: 13px; line-height: 1.45; color: var(--on-night-2); }
 .gr-effect-hint { margin: 0; font-size: 11.5px; color: var(--on-night-3); }
+.gr-effect-actual {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px dashed color-mix(in srgb, var(--sun) 55%, transparent);
+  border-radius: var(--r-sm);
+  background: rgba(255, 210, 63, 0.08);
+  color: var(--on-night-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.gr-effect-actual b { color: var(--sun-hi); font: 400 13px/1 var(--font-display); }
 .gr-effect-max {
   margin: 0;
   padding: 6px 10px;

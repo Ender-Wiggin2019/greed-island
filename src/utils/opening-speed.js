@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react";
 const KEY = "greed-island:opening-speed:v2";
 
 export const OPENING_SPEEDS = Object.freeze([
-  Object.freeze({ id: "normal", rate: 1, label: "标准" }),
+  Object.freeze({ id: "normal", rate: 1.2, label: "标准" }),
   Object.freeze({ id: "fast", rate: 2, label: "快速 ×2" }),
   Object.freeze({ id: "turbo", rate: 4, label: "极速 ×4" }),
 ]);

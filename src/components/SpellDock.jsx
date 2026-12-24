@@ -154,7 +154,7 @@ function SpellTile({ spell, disabled, onPick, tileRef }) {
   );
 }
 
-function RelicSlot({ relic, open, onToggle }) {
+export function RelicSlot({ relic, open, onToggle }) {
   const { t, tx } = useI18n();
   if (!relic) {
     return (
@@ -400,7 +400,7 @@ function TravelRosterPicker({ spellId, roster, value, onChange }) {
  * Spell sheet
  * ------------------------------------------------------------------------- */
 
-function SpellSheet({ spell, travelRoster, byId, ownedCardIds, owned, busy, onCast, onInspectCard, onClose, onDone }) {
+export function SpellSheet({ spell, travelRoster, byId, ownedCardIds, owned, busy, onCast, onInspectCard, onClose, onDone }) {
   const { t, tx, cardNameById } = useI18n();
   const def = spellDef(spell.id);
   const needs = spell.needsTarget ?? def?.needsTarget ?? null;
@@ -808,7 +808,7 @@ export default function SpellDock({
   if (spells.length === 0 && relics.length === 0 && !showLamp && !activeTrip && !sheet && !toast) return null;
 
   return (
-    <section className="spell-dock gi-panel" aria-label={t("咒语卡")}>
+    <section tabIndex={-1} className="spell-dock gi-panel" aria-label={t("咒语卡")}>
       <header className="sd-head">
         <div className="sd-heading">
           <h2 className="gi-title">

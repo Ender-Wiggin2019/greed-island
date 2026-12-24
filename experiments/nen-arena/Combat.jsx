@@ -18,6 +18,8 @@ import { EQUIPMENT } from "./progress.js";
 import { THREATS } from "./trial.js";
 import { back, canyon, stadium, lighthouse, card, cardArt, fullArt, openingPose, nextPortraitSheets } from "./art.js";
 import { Face, Sound, Panel, Primary, Reference } from "./Shared.jsx";
+import { BattleReview } from "../../src/components/duel/BattleReview.jsx";
+import { BattleStatusDetails, BattleStatusList } from "../../src/components/duel/BattleStatusDetails.jsx";
 
 function Bars({ n, total, self, threat = 0 }) {
   return (
@@ -29,7 +31,8 @@ function Bars({ n, total, self, threat = 0 }) {
   );
 }
 
-function Status({ app, r, trial }) {
+function Status({ app, r, trial, onStatus }) {
+  const duel = app.props?.duel;
   const s = r.stage;
   const { mode, round, damage, wins } = trial;
   const lesson = mode === "lesson";
@@ -90,6 +93,11 @@ function Status({ app, r, trial }) {
             {s.bpm}
           </span>
           <Sound app={app} />
+          {duel?.onOpenReview && (
+            <button className="na-icon" aria-label="战斗回顾" title="战斗回顾" onClick={duel.onOpenReview}>
+              <GreedRingGlyph size={18} />
+            </button>
+          )}
           <button className="na-icon" aria-label="暂停与招式表" title="暂停与招式表 (P)" onClick={app.pause}>
             <NenGlyph name="pause" size={18} />
           </button>
@@ -151,6 +159,24 @@ function Status({ app, r, trial }) {
             <i />
             硬接 {damage} / 2
           </span>
+        </div>
+      )}
+      {!r.guide && duel?.view && (
+        <div className="na-battle-buffs" aria-label="双方战斗状态">
+          <BattleStatusList
+            statuses={duel.view.player?.buffs || duel.view.player?.status || []}
+            side="player"
+            ariaLabel="我方状态"
+            onSelect={onStatus}
+            compact
+          />
+          <BattleStatusList
+            statuses={duel.view.npcBuffs || []}
+            side="npc"
+            ariaLabel="对手状态"
+            onSelect={onStatus}
+            compact
+          />
         </div>
       )}
     </header>
@@ -815,6 +841,12 @@ function Pause({ app, r, trial }) {
 }
 
 export function Combat({ app }) {
+  const duel = app.props?.duel;
+  const statusDetail = app.statusDetail || null;
+  const setStatusDetail = (next) => {
+    app.statusDetail = next;
+    app.forceUpdate?.();
+  };
   const r = app.rally,
     trial = app.trial;
   const { phase } = r;
@@ -846,7 +878,7 @@ export function Combat({ app }) {
       {phase === "ready" && nextPortraitSheets(r.stage).map((url) => (
         <link key={url} rel="preload" as="image" href={url} />
       ))}
-      <Status app={app} r={r} trial={trial} />
+      <Status app={app} r={r} trial={trial} onStatus={setStatusDetail} />
       <section className="na-field">
         <Actor r={r} trial={trial} impact={impact} />
         {impact ? (
@@ -893,6 +925,22 @@ export function Combat({ app }) {
       </div>
       <canvas className="flow" aria-hidden="true" />
       <div className="cast-overlay" aria-hidden="true" />
+      {statusDetail && (
+        <BattleStatusDetails
+          status={statusDetail}
+          sideLabel={statusDetail?.side === "npc" ? "对手状态" : "我方状态"}
+          onClose={() => setStatusDetail(null)}
+        />
+      )}
+      {duel?.reviewOpen && (
+        <BattleReview
+          lines={duel.reviewHistory}
+          title="念战回顾"
+          subtitle="按时间顺序查看本场念战战报。"
+          labels={{ you: "你", npc: duel.view?.name || "对手", sys: "战报" }}
+          onClose={duel.onCloseReview}
+        />
+      )}
       {paused && <Pause app={app} r={r} trial={trial} />}
     </article>
   );

@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   JOURNEY_STORY_EVENT_IDS,
+  MAX_JOURNEY_CHOICES,
   buildJourneyEventView,
   isConsumedMapJourneyEvent,
   resolveJourneyEventChoice,
@@ -12,6 +13,10 @@ import {
   type JourneyBookStateLike,
   type JourneyEventCtx,
 } from "./journey-story-events.ts";
+import {
+  ANTOKIBA_BOUNTY_BATTLE_SPECS,
+  duelInvitations,
+} from "./arena-encounters.js";
 import { CARD_CATALOG, CARD_CATALOG_BY_ID } from "./cards-catalog.ts";
 import { MAIN_STORY_EVENTS, createEmptyEventGauge } from "./event-engine.ts";
 import { SUB_AFFIX_IDS } from "./sub-affixes.ts";
@@ -103,7 +108,7 @@ test("all 25 dynamic journey story events and 11 journey main story milestones r
     const view = buildJourneyEventView(state, ctx);
     assert.ok(view && CARD_CATALOG_BY_ID.has(view.cardId), `Main story ${story.id} must have valid card art`);
     assert.ok(fs.existsSync(path.join(ART_DIR, `${view.cardId}-normal.webp`)));
-    assert.equal(view.choices.length, 3);
+    assert.equal(view.choices.length, story.id === "story_soufrabi_dodgeball" ? 4 : 3);
   }
 });
 
@@ -242,7 +247,7 @@ test("interactive events/trigger + buildAdventureView + event/choose end-to-end 
   assert.equal(chosen.response.event, null);
   assert.equal(bookState.stats.eventsDone, 1);
   assert.ok((bookState.v5Affixes?.["022"]?.unlocked?.length || 0) >= 1, "022 received a new sub-affix");
-  assert.equal(chosen.coinDelta, 6, "263 healthy villager passive +6 coins settled cleanly on completion");
+  assert.equal(chosen.coinDelta, 8, "263 healthy villager passive +8 coins settled cleanly on completion");
 });
 
 test("progressive disclosure: step-1 choices hide outcomes/odds/hidden-labels and target hints show current state only", () => {
@@ -292,7 +297,7 @@ test("progressive disclosure: step-1 choices hide outcomes/odds/hidden-labels an
   assert.ok(copyChoice?.sublabel && copyChoice.sublabel.length > 0, "copy_affix includes upfront effect explanation");
 });
 
-test("every event node strictly caps choices at <= 3 under both maxed resonance decks and bare 0-coin decks", () => {
+test("every event node strictly caps choices at <= 4 under both maxed resonance decks and bare 0-coin decks", () => {
   const scenarios = [
     {
       name: "maxed_all_resonances_and_spells",
@@ -344,8 +349,8 @@ test("every event node strictly caps choices at <= 3 under both maxed resonance 
       const state = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: evId, ctx });
       const view = buildJourneyEventView(state, ctx)!;
       assert.ok(
-        view.choices.length >= 2 && view.choices.length <= 3,
-        `${sc.name}/${evId} must have 2-3 choices, got ${view.choices.length}`,
+        view.choices.length >= 2 && view.choices.length <= MAX_JOURNEY_CHOICES,
+        `${sc.name}/${evId} must have 2-${MAX_JOURNEY_CHOICES} choices, got ${view.choices.length}`,
       );
       assert.ok(
         view.choices.some((c) => c.enabled),
@@ -362,7 +367,7 @@ test("every event node strictly caps choices at <= 3 under both maxed resonance 
         ctx,
       });
       const view = buildJourneyEventView(state, ctx)!;
-      assert.ok(view.choices.length >= 2 && view.choices.length <= 3, `${sc.name}/${story.id} must have 2-3 choices`);
+      assert.ok(view.choices.length >= 2 && view.choices.length <= MAX_JOURNEY_CHOICES, `${sc.name}/${story.id} must have 2-${MAX_JOURNEY_CHOICES} choices`);
     }
   }
 });
@@ -464,6 +469,136 @@ test("Hunter x Hunter canon Easter eggs reward manga/anime insight while keeping
   const rSv = resolveJourneyEventChoice(svCtx.bookState, { choiceId: "donate_coins" }, svCtx);
   assert.equal(rSv.outcome.won, true);
   assert.ok(rSv.outcome.delta.cards.some((c) => c.id === "075"));
+});
+
+test("sick village can be cured with one 065 charge and leaves the useful 263 villager card", () => {
+  const ctx = makeCtx({
+    collection: { "022|normal": 1, "163|normal": 1, "065|normal": 1 },
+    activeDeck: ["022"],
+    coins: 0,
+  });
+  ctx.bookState.deck = ["022"];
+  ctx.bookState.consumables = { "065": { remaining: 1, max: 3 } };
+
+  const state = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "sick_village_charity", ctx });
+  const view = buildJourneyEventView(state, ctx)!;
+  assert.equal(view.choices[0].id, "miracle_cure");
+  assert.match(view.choices[0].label, /065 魔女的回春药/);
+
+  const resolved = resolveJourneyEventChoice(ctx.bookState, { choiceId: "miracle_cure" }, ctx);
+  assert.equal(resolved.ended, true);
+  assert.equal(ctx.bookState.villagerHealed, true);
+  assert.equal(ctx.bookState.consumables?.["065"]?.remaining, 0);
+  assert.ok(resolved.outcome.delta.cards.some((card) => card.id === "263"));
+  assert.equal(resolved.outcome.delta.coins, 25);
+});
+
+test("the Soufrabi volleyball court has a passerby choice with a concrete basic-card or common-spell find", () => {
+  const ctx = makeCtx({
+    collection: { "022|normal": 1 },
+    activeDeck: ["022"],
+    coins: 0,
+    random: () => 0,
+  });
+  ctx.bookState.deck = ["022"];
+  const state = startJourneyStoryEvent(ctx.bookState, {
+    nature: "fortune",
+    eventId: "soufrabi_lighthouse_dodgeball",
+    ctx,
+  });
+  const view = buildJourneyEventView(state, ctx)!;
+  const oldChoice = view.choices.find((item) => item.id === "ask_emission");
+  assert.ok(oldChoice?.enabled, "the original ask_emission option remains available");
+  assert.ok(view.choices.some((item) => item.id === "ask_court_bystander"));
+
+  const resolved = resolveJourneyEventChoice(ctx.bookState, { choiceId: "ask_court_bystander" }, ctx);
+  assert.equal(resolved.ended, true);
+  assert.equal(resolved.outcome.delta.cards.length, 1);
+  const rewardId = resolved.outcome.delta.cards[0].id;
+  const rewardCard = CARD_CATALOG_BY_ID.get(rewardId);
+  assert.ok(rewardCard);
+  assert.ok(
+    ["A", "B", "C"].includes(String(rewardCard?.rank || "")) || ["1002", "1003", "1004"].includes(rewardId),
+    `unexpected court reward ${rewardId}`,
+  );
+});
+
+test("a bomber victim can be helped without changing the existing arena-trigger branches", () => {
+  const ctx = makeCtx({
+    collection: { "022|normal": 1 },
+    activeDeck: ["022"],
+    coins: 0,
+    random: () => 0,
+  });
+  ctx.bookState.deck = ["022"];
+  const state = startJourneyStoryEvent(ctx.bookState, { nature: "negative", eventId: "bomber_handshake", ctx });
+  const view = buildJourneyEventView(state, ctx)!;
+  assert.ok(view.choices.some((item) => item.id === "help_bomber_victim"));
+
+  const resolved = resolveJourneyEventChoice(ctx.bookState, { choiceId: "help_bomber_victim" }, ctx);
+  assert.equal(resolved.ended, true);
+  assert.match(resolved.outcome.text, /受害旅人/);
+  assert.equal(resolved.outcome.delta.cards.length, 1);
+  assert.equal(resolved.outcome.unlockedSiteId, null, "helping a victim stays on the existing non-arena branch");
+});
+
+test("two spare cards can establish a repeatable 065 medicine source for the sick village", () => {
+  const ctx = makeCtx({
+    collection: { "022|normal": 3 },
+    activeDeck: ["022"],
+    coins: 0,
+  });
+  ctx.bookState.deck = ["022"];
+  const state = startJourneyStoryEvent(ctx.bookState, {
+    nature: "fortune",
+    eventId: "sick_village_charity",
+    ctx,
+  });
+  const view = buildJourneyEventView(state, ctx)!;
+  const choice = view.choices.find((item) => item.id === "donate_dups");
+  assert.ok(choice?.enabled);
+
+  const resolved = resolveJourneyEventChoice(ctx.bookState, { choiceId: "donate_dups" }, ctx);
+  assert.equal(resolved.ended, true);
+  assert.equal(ctx.bookState.villagerHealed, undefined);
+  assert.ok(resolved.outcome.delta.cards.some((card) => card.id === "065"));
+  assert.equal(ctx.bookState.consumables?.["065"]?.remaining, ctx.bookState.consumables?.["065"]?.max);
+  assert.equal(resolved.outcome.delta.collection.filter((entry) => entry.delta < 0).reduce((sum, entry) => sum + Math.abs(entry.delta), 0), 2);
+});
+
+test("mid-game Antokiba trade pity issues the existing bounty and Bomber invitations", () => {
+  const ctx = makeCtx({
+    activeDeck: ["022"],
+    random: () => 0.999,
+  });
+  ctx.facts = { uniqueOwned: 36, eventsDone: 12, paidPacksCount: 20 };
+  ctx.bookState.stats = { eventsDone: 12 };
+  ctx.bookState.unlockedPacks = ["relic", "pure_slot"];
+  ctx.bookState.islandMap = {
+    ...createEmptyIslandMapState(),
+    unlocked: true,
+    unlockedSites: ["masadora_shop", "antokiba_rps", "nen_arena"],
+  };
+
+  const state = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", ctx });
+  assert.equal(state.id, "antokiba_trade_invite");
+  const resolved = resolveJourneyEventChoice(ctx.bookState, { choiceId: "register_trade_vip" }, ctx);
+  assert.equal(resolved.outcome.unlockedSiteId, "antokiba_trade");
+  const invitations = duelInvitations(ctx.bookState);
+  assert.deepEqual(
+    invitations.map((entry) => entry.npcId),
+    [ANTOKIBA_BOUNTY_BATTLE_SPECS.magnet.npcId, ANTOKIBA_BOUNTY_BATTLE_SPECS.clash.npcId],
+  );
+  const arenaState = (ctx.bookState as JourneyBookStateLike & {
+    nenArena?: { duels?: Array<{ id: string; mode?: string | null }> };
+  }).nenArena;
+  assert.deepEqual(
+    arenaState?.duels?.map((entry: { id: string; mode?: string | null }) => ({ id: entry.id, mode: entry.mode })),
+    [
+      { id: "bounty", mode: "magnet" },
+      { id: "genthru", mode: "clash" },
+    ],
+  );
 });
 
 test("all journey events and main story chapters disable event parallax (useParallax === false)", () => {

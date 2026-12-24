@@ -129,7 +129,7 @@ test("late journey preserves old ready charges and ruby cash cannot refill the t
   assert.equal(before.adventure.eventGauge.overflowStored, 1);
 
   const trip = await api("events/trigger", post());
-  assert.match(trip.journey.rewardText, /村民感恩 \+6 金币/u);
+  assert.match(trip.journey.rewardText, /村民感恩 \+8 金币/u);
   assert.equal(trip.eventGauge.max, 136);
   assert.equal(trip.eventGauge.current, 136);
   assert.equal(trip.eventGauge.overflowStored, 0);

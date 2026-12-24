@@ -4,6 +4,7 @@ import { createMusic } from "./music.js";
 import { startFlow, paintFlow, castFlight, movePortrait } from "./flow.js";
 import { Top, HomeHero, HomeDock, Modal } from "./panels.jsx";
 import { Roster, Battle, Finish, ChoicesError } from "./DuelPanels.jsx";
+import { BattleReview } from "../../src/components/duel/BattleReview.jsx";
 
 const PREF = "gi.practice.rhythm.v2";
 const MOTION = matchMedia("(prefers-reduced-motion: reduce)");
@@ -22,6 +23,10 @@ function readPrefs() {
 }
 
 export default class RhythmApp extends React.Component {
+  constructor(props) {
+    super(props);
+    this.reviewHistory = Array.isArray(props.battle?.log) ? props.battle.log.slice(-24) : [];
+  }
   prefs = readPrefs();
   music = createMusic();
   game = null;
@@ -44,6 +49,7 @@ export default class RhythmApp extends React.Component {
     sample: null,
     view: this.props.battle || null,
     outcome: null,
+    reviewOpen: false,
     pending: false,
     error: null,
   };
@@ -53,6 +59,17 @@ export default class RhythmApp extends React.Component {
   }
   active = false;
   busy = false;
+
+  appendReview = (reply) => {
+    const incoming = Array.isArray(reply?.log) && reply.log.length > 0
+      ? reply.log
+      : Array.isArray(reply?.battle?.log)
+        ? reply.battle.log
+        : [];
+    if (incoming.length > 0) this.reviewHistory = [...this.reviewHistory, ...incoming].slice(-24);
+  };
+  openReview = () => this.setState({ reviewOpen: true });
+  closeReview = () => this.setState({ reviewOpen: false });
 
   componentDidMount() {
     this.active = true;
@@ -157,6 +174,7 @@ export default class RhythmApp extends React.Component {
       if (!this.active) return;
       this.busy = false;
       this.setState({ pending: false });
+      this.appendReview(reply);
       onSuccess(reply);
     } catch (error) {
       if (!this.active) return;
@@ -221,6 +239,7 @@ export default class RhythmApp extends React.Component {
       sample: null,
       view: null,
       outcome: null,
+      reviewOpen: false,
       error: null,
     });
   };
@@ -490,7 +509,7 @@ export default class RhythmApp extends React.Component {
   };
 
   render() {
-    const { level, screen, paused, help, sample, roster, pending, view, outcome, event, error } = this.state;
+    const { level, screen, paused, help, sample, roster, pending, view, outcome, event, error, reviewOpen } = this.state;
     if (this.nen && (screen === "home" || screen === "play"))
       return (
         <div ref={this.node} data-screen={screen} data-live="true">
@@ -540,6 +559,7 @@ export default class RhythmApp extends React.Component {
             mute={this.mute}
             choose={this.choose}
             pause={this.pause}
+            onOpenReview={this.openReview}
             help={() => {
               this.sound("tap");
               this.setState({ help: true });
@@ -579,6 +599,16 @@ export default class RhythmApp extends React.Component {
             event={event}
             outcome={outcome}
             next={this.continue}
+            onOpenReview={this.openReview}
+          />
+        )}
+        {reviewOpen && !(this.nen && screen === "play") && (
+          <BattleReview
+            lines={this.reviewHistory}
+            title="战斗回顾"
+            subtitle="按时间顺序查看本场念战战报。"
+            labels={{ you: "你", npc: view?.name || "对手", sys: "战报" }}
+            onClose={this.closeReview}
           />
         )}
         <div className="cast-overlay" aria-hidden="true" />
@@ -598,6 +628,7 @@ export default class RhythmApp extends React.Component {
             retry={this.start}
             next={this.next}
             live={this.live}
+            onReview={this.openReview}
           />
         )}
         {screen === "error" && (

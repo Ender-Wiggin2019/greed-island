@@ -33,7 +33,7 @@ export const series = {
     title: "基础包",
     en: "BASIC PACK",
     tag: "指定+杂卡",
-    desc: "常规指定卡混着岛上道具杂卡，一次一张。",
+    desc: "指定卡与道具混抽。购满 20 包后，20% 机会加送成长副本。",
   },
   adventure: {
     title: "冒险包",

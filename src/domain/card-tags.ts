@@ -9,7 +9,7 @@
  *  - armory     【武装】(13): Hunter Duel weapons, armor & combat tools
  * ============================================================================ */
 
-import type { CardTagDescriptor, CardTagId } from "./types.ts";
+import type { CardFilterTagDescriptor, CardFilterTagId, CardTagDescriptor, CardTagId } from "./types.ts";
 
 export const CARD_TAG_META: Readonly<Record<CardTagId, CardTagDescriptor>> = Object.freeze({
   creature: Object.freeze({ id: "creature", label: "生物", accent: "leaf" }),
@@ -17,6 +17,42 @@ export const CARD_TAG_META: Readonly<Record<CardTagId, CardTagDescriptor>> = Obj
   gem: Object.freeze({ id: "gem", label: "宝石", accent: "sky" }),
   egg: Object.freeze({ id: "egg", label: "奇蛋", accent: "sun" }),
   armory: Object.freeze({ id: "armory", label: "武装", accent: "violet" }),
+});
+
+/**
+ * Binder-only yield groupings. Keep these separate from CardTagId so gameplay
+ * code continues to see the compact five-tag taxonomy above. A short yield is
+ * a repeatable Book! timer/charge cycle; a long yield is a sanctuary or egg
+ * that keeps elapsed progress while removed; timed is the union shown by the
+ * broadest yield filter.
+ */
+export const SHORT_YIELD_CARD_IDS: ReadonlySet<string> = new Set([
+  "003", "006", "008", "009", "015", "022", "023", "046", "051", "056", "060", "061",
+  "063", "069", "072", "078", "093", "096", "097", "099", "585",
+]);
+
+export const LONG_YIELD_CARD_IDS: ReadonlySet<string> = new Set([
+  "005", "007", "012", "017", "029", "031", "036",
+  "037", "038", "039", "040", "041", "042", "043", "044", "045",
+]);
+
+export const TIMED_YIELD_CARD_IDS: ReadonlySet<string> = new Set([
+  ...SHORT_YIELD_CARD_IDS,
+  ...LONG_YIELD_CARD_IDS,
+  // Passive support cards do not have their own widget manifest, but their
+  // documented effect explicitly accelerates timed/long-cycle production.
+  "026", "047",
+]);
+
+export const CARD_FILTER_TAG_META: Readonly<Record<CardFilterTagId, CardFilterTagDescriptor>> = Object.freeze({
+  creature: Object.freeze({ id: "creature", label: "生物", accent: "leaf" }),
+  consumable: Object.freeze({ id: "consumable", label: "消耗", accent: "coral" }),
+  gem: Object.freeze({ id: "gem", label: "宝石", accent: "sky" }),
+  egg: Object.freeze({ id: "egg", label: "奇蛋", accent: "sun" }),
+  armory: Object.freeze({ id: "armory", label: "武装", accent: "violet" }),
+  yield_short: Object.freeze({ id: "yield_short", label: "短周期收益", accent: "sea" }),
+  yield_long: Object.freeze({ id: "yield_long", label: "长周期收益", accent: "violet" }),
+  yield_timed: Object.freeze({ id: "yield_timed", label: "定时收益", accent: "sun" }),
 });
 
 /** 15 Creature cards (eat 001 一坪的密林 ×2 & 030 愿望软垫 +25%; E–H wild cards stay plain collectibles) */
@@ -200,6 +236,28 @@ export function getCardTagIds(cardId: string): CardTagId[] {
 
 export function getCardTagDescriptors(cardId: string): CardTagDescriptor[] {
   return getCardTagIds(cardId).map((t) => CARD_TAG_META[t]);
+}
+
+/** Returns gameplay tags plus the binder-only yield facets without changing CardTagId. */
+export function getCardFilterTagIds(cardId: string): CardFilterTagId[] {
+  const id = String(cardId);
+  const tags = [...getCardTagIds(id)] as CardFilterTagId[];
+  if (SHORT_YIELD_CARD_IDS.has(id)) tags.push("yield_short");
+  if (LONG_YIELD_CARD_IDS.has(id)) tags.push("yield_long");
+  if (TIMED_YIELD_CARD_IDS.has(id)) tags.push("yield_timed");
+  return tags;
+}
+
+export function getCardFilterTagDescriptors(cardId: string): CardFilterTagDescriptor[] {
+  return getCardFilterTagIds(cardId).map((tag) => CARD_FILTER_TAG_META[tag]);
+}
+
+export function hasCardFilterTag(cardId: string, tag: CardFilterTagId): boolean {
+  const id = String(cardId);
+  if (tag === "yield_short") return SHORT_YIELD_CARD_IDS.has(id);
+  if (tag === "yield_long") return LONG_YIELD_CARD_IDS.has(id);
+  if (tag === "yield_timed") return TIMED_YIELD_CARD_IDS.has(id);
+  return hasCardTag(id, tag);
 }
 
 export function hasCardTag(cardId: string, tag: CardTagId): boolean {

@@ -16,7 +16,7 @@
 
 import { arenaAction, arenaProfile } from "./domain/nen-session.js";
 import { bestPackCoupon, deckPricing, effectiveRateForPack } from "./domain/pack-pricing.js";
-import { ARENA_SITE, BISKY_STORY, arenaOpen, duelInvitations, realNpc } from "./domain/arena-encounters.js";
+import { ARENA_SITE, BISKY_STORY, arenaOpen, duelInvitations, realNpc, pendingAntokibaBounty, rememberMeeting, ANTOKIBA_BOUNTY_BATTLE_SPECS } from "./domain/arena-encounters.js";
 import { opponentAlias } from "../experiments/nen-arena/catchup.js";
 import { RIVALS } from "../experiments/nen-arena/roster.js";
 import { bossMedals } from "../experiments/nen-arena/achievements.js";
@@ -103,6 +103,7 @@ import {
   journeyGaugeForPhase,
   normalizeEventGauge,
   primeEventSpotlight,
+  shouldGuaranteeAntokibaTrade,
   triggerJourneyEvent,
 } from "./domain/event-engine.ts";
 import {
@@ -203,6 +204,7 @@ export const ADVENTURE_ROUTES = Object.freeze([
   "arena/settings",
   "arena/start",
   "arena/turn",
+  "map/explore",
   "map/rps-start",
   "map/rps-play",
   "map/minigame-start",
@@ -311,6 +313,24 @@ function ladderFacts({ owned, catalogById, paidPacksCount, bookState }) {
     harvestCoinsTotal: int(stats.harvestCoinsTotal),
     bestHarvest: int(stats.bestHarvest),
   };
+}
+
+// These introductions may still be found earlier on the road. Once the
+// chapter is complete, the player can deliberately visit a fogged pin.
+// This same eligibility list is used to render the map and to authorize it.
+function mapIntroductions(book, facts) {
+  const map = book?.islandMap;
+  if (!map?.unlocked) return [];
+  const done = book.eventGauge?.completedMainStoryIds || [];
+  const offers = [];
+  if (done.includes("story_04_dorias_dice") && !map.unlockedSites.includes("dorias_casino")) {
+    offers.push({ siteId: "dorias_casino", eventId: "dorias_triple_dice", label: "前往命运骰台" });
+  }
+  if (!map.unlockedSites.includes("antokiba_trade") &&
+      (done.includes("story_06_specified_vault") || shouldGuaranteeAntokibaTrade(book, facts))) {
+    offers.push({ siteId: "antokiba_trade", eventId: "antokiba_trade_invite", label: "拜访交换店" });
+  }
+  return offers;
 }
 
 function storyFacts({ owned, collectible, alts, paidPacksCount, bookState }) {
@@ -966,6 +986,7 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     firstSpellPackOpened: Boolean(bookState?.firstSpellPackOpened),
     firstSpellDuelCompleted: Boolean(bookState?.firstSpellDuelCompleted),
     duelGate,
+    mapIntroductions: mapIntroductions(bookState, liveStoryFacts),
     islandMap: buildIslandMapView(bookState?.islandMap, {
       ownedCardIds: sets.owned,
       activeDeck: activeDeckIds,
@@ -976,6 +997,8 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     pendingDesignatedTrial,
     nenArena: arenaProfile(bookState, sets.owned),
     arenaDuels: duelInvitations(bookState),
+    activeBounties: Object.values(ANTOKIBA_BOUNTY_BATTLE_SPECS)
+      .filter((spec) => pendingAntokibaBounty(bookState, spec.npcId)).map((spec) => spec.id),
     travelRoster: {
       1039: buildTravelRoster(bookState, "1039"),
       1005: buildTravelRoster(bookState, "1005"),
@@ -1235,6 +1258,20 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
       d.extraSource = extraSourceQueue[extraIdx] || "叠张效果";
       extraIdx += 1;
     }
+  }
+  // After the first twenty purchases a basic pack can carry a spare normal
+  // copy. Sample only from its live, unsevered pool and never replace a
+  // regular draw, a spell effect, a guaranteed high rank or a premium finish.
+  if (pack.id === "relic" && !freeVoucher && paidPacksCount >= 20 && extraCards < 5 && random() < 0.2) {
+    const sparePool = eligibleCards(catalog, pack, { severed: severedIds }).filter((card) => {
+      const id = String(card.id);
+      if (!owned.has(id) || !isGameDeckCard(card) || !["B", "C", "D"].includes(card.rank)) return false;
+      const egg = hasCardTag(id, "egg");
+      const maxLevel = WIDGET_MANIFESTS[id]?.maxLevel ?? (egg ? 2 : 5);
+      return !computeCardLevelFromExp(int(bookState.cardExp?.[id]), maxLevel, egg).maxed;
+    });
+    const spare = sparePool[Math.floor(random() * sparePool.length)];
+    if (spare) draws.push({ id: spare.id, variant: "normal", extra: true, extraSource: "基础包 · 成长副本" });
   }
   return { chargeCost, freeVoucher, draws, ev, owned, alts, usedLovePotion, isScripted: false };
 }
@@ -2210,6 +2247,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       break;
     }
 
+    case "map/explore":
     case "events/trigger": {
       const eBuffs = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
       const activeDeck = eBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
@@ -2252,6 +2290,16 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         catalogAltUnlocked: bookState.catalogAltUnlocked,
         catalogStereoUnlocked: bookState.catalogStereoUnlocked,
       };
+      if (r === "map/explore") {
+        const offer = mapIntroductions(bookState, factsNow).find((row) => row.siteId === input.siteId);
+        if (!offer) throw ruleError("MAP_SITE_LOCKED", "地点已开放或尚未达到探索条件。", 409);
+        if (bookState.adventure?.event || bookState.adventure?.battle || curTrials.pendingTrialId || bookState.pendingEventPreview)
+          throw ruleError("ADVENTURE_BUSY", "请先完成当前旅途、试炼或对决。", 409);
+        const started = startJourneyStoryEvent(bookState, { nature: "fortune", eventId: offer.eventId, ctx: journeyCtx });
+        started.mapIntroduction = true;
+        response = { event: buildJourneyEventView(started, journeyCtx), battle: null };
+        break;
+      }
       if (input.interactive && curTrials.pendingTrialId) {
         const pendingSpec = getDesignatedTrialSpec(curTrials.pendingTrialId);
         if (pendingSpec) {
@@ -2825,7 +2873,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     case "event/choose": {
       if (isJourneyEventState(bookState.adventure?.event)) {
         const evNature = bookState.adventure.event.nature;
-        const intro = bookState.adventure.event.storyId === BISKY_STORY;
+        const intro = bookState.adventure.event.storyId === BISKY_STORY || bookState.adventure.event.mapIntroduction === true;
         const cBuffs = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
         const activeDeck = cBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
         const cMods = {
@@ -3057,8 +3105,12 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     case "arena/accept": {
       if (!arenaOpen(bookState)) throw ruleError("ARENA_LOCKED", "请先在地图上解锁岩石荒地战斗场。", 409);
       const state = bookState.nenArena;
-      const ticket = state.duels.find((d) => realNpc(d.id) === input.npcId);
-      if (!ticket || !state.profile.known?.includes(ticket.id))
+      const bounty = input.bountyId && pendingAntokibaBounty(bookState, input.npcId);
+      if (input.bountyId && (!bounty || bounty.id !== input.bountyId))
+        throw ruleError("ARENA_NO_INVITE", "该悬赏尚未开放或已经领取。", 409);
+      const ticket = bounty ? { id: bounty.encounterId, mode: bounty.mode }
+        : state.duels.find((d) => realNpc(d.id) === input.npcId);
+      if (!ticket || (!bounty && !state.profile.known?.includes(ticket.id)))
         throw ruleError("ARENA_NO_INVITE", "这封战书已经使用，或还没有收到。", 409);
       if (bookState.adventure.battle || bookState.adventure.event)
         throw ruleError("ADVENTURE_BUSY", "先结束当前对决或处理旅途中的约定。", 409);
@@ -3069,12 +3121,13 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         ? createFirstSpellTutorialDuel({ ownedCardIds: owned, now, random })
         : startBattle(bookState, { npcId: realNpc(ticket.id), mode: ticket.mode }, duel);
       battle.fromArena = true;
+      if (bounty) rememberMeeting(bookState, ticket.id);
       if (ticket.advantage) {
         battle.ambushStun = 1;
         battle.npc.stunned = Math.max(1, int(battle.npc.stunned));
       }
       bookState.adventure.battle = battle;
-      state.duels = state.duels.filter((d) => d !== ticket);
+      state.duels = state.duels.filter((d) => d.id !== ticket.id);
       response = { battle: battleView(battle, duel) };
       break;
     }
@@ -3606,7 +3659,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
  * Throws BOOK_INVALID_CARD / BOOK_OVER_CAPACITY.
  * -> { tutorialPrimed }
  */
-export function applyDeckSave(bookState, requested, { collection = {}, catalog, catalogById, now = Date.now(), presetId = null, presetName = null, enforceCooldown = false } = {}) {
+export function applyDeckSave(bookState, requested, { collection = {}, catalog, catalogById, now = Date.now(), presetId = null, presetName = null, enforceCooldown = false, activatePreset = true } = {}) {
   const byId = catalogMap(catalogById, catalog);
   const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
   const alts = effectiveAltSet(physicalAlts, bookState);
@@ -3668,12 +3721,18 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
   }
   const resolvedPresetId = BOOK_PRESET_IDS.includes(targetPresetId) ? targetPresetId : (bookState.activePresetId || "preset_1");
   // v6: ZERO global 3-minute swap cooldown! Reordering & preset switching are always instant.
-  const res = applyDeckChange(bookState, deck, { ownedCardIds: owned, altCardIds: alts, catalogById: byId, now });
+  // applyDeckChange also primes the tutorial and reconciles live widgets.
+  // Never run it while filing an edit to an inactive preset.
+  const editOnly = (activatePreset === false || requested?.activatePreset === false)
+    && resolvedPresetId !== (bookState.activePresetId || "preset_1");
+  const res = editOnly ? { tutorialPrimed: false }
+    : applyDeckChange(bookState, deck, { ownedCardIds: owned, altCardIds: alts, catalogById: byId, now });
   bookState.deck = prevDeck;
   commitBookPresetDraft(
     bookState,
     {
       presetId: resolvedPresetId,
+      activatePreset: !editOnly,
       deck,
       presetName: targetPresetName ?? undefined,
       now,
@@ -3686,6 +3745,7 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
   const pendingBattle = bookState.adventure?.battle;
   if (
     pendingBattle &&
+    (!editOnly || resolveDuelPresetId(bookState) === resolvedPresetId) &&
     !pendingBattle.rhythm &&
     !pendingBattle.tutorial &&
     pendingBattle.turn === 1 &&
@@ -3696,7 +3756,7 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
     refreshOpeningBattleForDuelCtx(pendingBattle, bookState, freshDuelCtx);
   }
   // Check hidden GM -001 unlock when player assembles >=3 left-to-right aura links!
-  checkGmEasterEggUnlocks(bookState, {
+  if (!editOnly) checkGmEasterEggUnlocks(bookState, {
     slotOwnedCount: [...owned].filter((id) => /^0\d\d$/.test(id)).length,
     altOwnedCount: alts.size,
     auraLinks: v6Pipe.auraLinks,

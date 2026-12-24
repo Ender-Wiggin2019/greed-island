@@ -692,9 +692,9 @@ registerDict({
     ja: "パック開封時、半分の確率で奇運 -5、半分の確率で奇運 +25 急上昇",
     en: "On pack open, 50% chance of -5 Luck and 50% chance of a +25 Luck surge",
   },
-  "对决正面交锋不逃跑时，胜战战利品金币 +25%": {
-    ja: "デュエルで逃走せず正面勝利した際、戦利品コイン +25%",
-    en: "+25% victory Coin loot when winning a duel head-on without fleeing",
+  "对决获胜时，战斗结算金币 +25%，旅途推进 +10%": {
+    ja: "デュエル勝利時の精算コイン +25%、旅の進行度 +10%",
+    en: "+25% Coins at settlement on a duel win, +10% journey progress",
   },
   "金币收益减少 15%，换取常驻全幅异画概率 ×1.45": {
     ja: "コイン収益 -15% の代わりに、常時フルアート出現率 ×1.45",

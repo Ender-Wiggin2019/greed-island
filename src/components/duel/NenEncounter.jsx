@@ -91,6 +91,10 @@ export const nenEncounter = {
           mute: app.mute,
           fleeBow: app.fleeBow,
           pending: app.state.pending,
+          reviewOpen: app.state.reviewOpen,
+          reviewHistory: app.reviewHistory,
+          onOpenReview: app.openReview,
+          onCloseReview: app.closeReview,
         }}
       />
     );

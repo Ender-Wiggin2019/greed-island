@@ -14,6 +14,7 @@ const { outputFiles } = await build({
   entryPoints: {
     combat: fileURLToPath(new URL("../experiments/nen-arena/Combat.jsx", import.meta.url)),
     rhythm: fileURLToPath(new URL("../experiments/nen-flow/panels.jsx", import.meta.url)),
+    foeAssets: fileURLToPath(new URL("../src/components/duel/foe-portrait-assets.js", import.meta.url)),
   },
   bundle: true, write: false, format: "esm", loader: { ".webp": "file" },
   outdir: "out", assetNames: "[name]",
@@ -25,8 +26,20 @@ function loadEntry(name) {
 }
 const { Combat } = await loadEntry("combat");
 const { Face } = await loadEntry("rhythm");
+const { FOE_PORTRAIT_SHEETS } = await loadEntry("foeAssets");
 const render = (trial, rally) =>
   renderToStaticMarkup(createElement(Combat, { app: { trial, rally, state: { target: 0 } } }));
+
+test("classic FoePortrait uses the shared expression atlases for every illustrated rival", () => {
+  for (const [key, name] of [
+    ["npc-bisky", "bisky"], ["npc-hisoka", "hisoka"], ["npc-bara", "bara"],
+    ["npc-sub", "sub"], ["npc-tsezguerra", "tsezguerra"], ["npc-genthru", "genthru"],
+  ]) {
+    assert.equal(typeof FOE_PORTRAIT_SHEETS[key], "string", key);
+    assert.match(FOE_PORTRAIT_SHEETS[key], new RegExp(name + "\\.webp$"), key);
+    assert.doesNotMatch(FOE_PORTRAIT_SHEETS[key], /pickpocket\.webp/, key);
+  }
+});
 
 test("saved rhythm battles use the same eight-frame sheets as the arena", () => {
   for (const stage of STAGES) {

@@ -9,7 +9,8 @@ import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView, supportsPrimaryBoost } from "../../domain/widgets-engine.ts";
 import { hasCardTag } from "../../domain/card-tags.ts";
 import { cardAttributes } from "../../domain/card-attributes.ts";
-import { CardAttribute, CardKeywords } from "../CardKeywords";
+import { BuffRelationList, CardAttribute, CardKeywords } from "../CardKeywords";
+import { getCardBuffRelations } from "../../utils/card-buff-relations.js";
 import { getSpecialCardEffect } from "../../game-rules.js";
 import { SPELLS } from "../../spell-engine.js";
 import { BOOK_MAX_CARDS } from "../../domain/book-limits.ts";
@@ -68,6 +69,7 @@ export default function CardInspector({
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [relationsOpen, setRelationsOpen] = useState(false);
 
   useLayoutEffect(() => {
     if (sheet || !anchor || !ref.current) {
@@ -110,6 +112,9 @@ export default function CardInspector({
   const v5Unlocked = item.v5Unlocked || [];
   const v5EquippedIds = item.v5Entry?.equipped || [];
   const tags = cardAttributes(String(card.id));
+  const timingLabels = { yield_short: "短周期收益", yield_long: "长周期收益", yield_timed: "定时收益" };
+  const traits = [...(item.spaceSources || []),
+    ...(item.filterTags || []).map((id) => timingLabels[id]).filter(Boolean)];
   const stock = item.consumableStock || null;
   const isCushion = String(card.id) === "030";
   const link = inDeck && !slot?.overflow && pipeline?.auraLinks?.find(
@@ -125,6 +130,10 @@ export default function CardInspector({
         : t("右侧紧邻的格子需要一张生效中的卡")
     : null;
   const showCushionPicker = isCushion && inDeck && typeof onBindCushion === "function";
+  const buffRelations = getCardBuffRelations(String(card.id), pipeline);
+  const hasBuffRelations = Boolean(
+    buffRelations.rule || buffRelations.incoming.length > 0 || buffRelations.outgoing.length > 0,
+  );
 
   return (
     <div
@@ -166,6 +175,14 @@ export default function CardInspector({
         </button>
       </header>
 
+      {traits.length > 0 && <div className="gb-inspector-traits">
+        {traits.map((label) => <span key={label}>{t(label)}</span>)}
+      </div>}
+      {inDeck && slot && <small className="gb-insp-note">
+        {t("当前占用 {n} 页", { n: slot.pageCost })}
+        {slot.bonusPages > 0 && t(" · 增加 {n} 页", { n: slot.bonusPages })}
+      </small>}
+
       {item.deckCard && primary ? (
         <div className="gb-insp-lines" style={{ display: "grid", gap: 8 }}>
           <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 6 }}>
@@ -187,7 +204,13 @@ export default function CardInspector({
               </small>
             </div>
             <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
-              <CoinText keywords text={tx(primary.effectLine)} />
+              <CoinText
+                keywords
+                text={tx(primary.effectLine)}
+                flavorCardId={card.id}
+                pipeline={pipeline}
+                showBuffDetails={false}
+              />
             </p>
             {aquamarineHint && <strong className="gb-aura-hint">{aquamarineHint}</strong>}
             {inDeck && slot?.ticket && (
@@ -306,7 +329,13 @@ export default function CardInspector({
             <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 4 }}>
               <strong style={{ fontSize: 12.5, color: "var(--sun-hi)" }}>{tx(specialEffect.title)}</strong>
               <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
-                <CoinText keywords text={tx(specialEffect.summary)} />
+                <CoinText
+                  keywords
+                  text={tx(specialEffect.summary)}
+                  flavorCardId={card.id}
+                  pipeline={pipeline}
+                  showBuffDetails={false}
+                />
               </p>
             </div>
           )}
@@ -323,9 +352,31 @@ export default function CardInspector({
                         ? `${effectPrefix}${t("对决专用咒语：不用放进出战页，进入猎人对决后在手牌栏施放。")}`
                         : `${effectPrefix}${t("咒语卡不用放进出战页，在商店的咒语袋里施放。")}`;
                     })()
-                  : card.description} flavorCardId={card.type === "spell" ? undefined : card.id} />
+                  : card.description}
+                flavorCardId={card.type === "spell" ? undefined : card.id}
+                pipeline={pipeline}
+                showBuffDetails={false}
+              />
           </p>
         </div>
+      )}
+
+      {hasBuffRelations && (
+        <section className="gb-insp-relations gi-wmodal-stage-pad" aria-label={t("增益关系") }>
+          <button
+            type="button"
+            className="gb-insp-relations-toggle"
+            aria-expanded={relationsOpen}
+            onClick={() => {
+              playClick();
+              setRelationsOpen((value) => !value);
+            }}
+          >
+            <span>{relationsOpen ? t("收起增益关系") : t("查看增益关系")}</span>
+            <small>{t("谁在增强这张卡，或这张卡正在增强谁")}</small>
+          </button>
+          {relationsOpen && <BuffRelationList cardId={card.id} pipeline={pipeline} compact />}
+        </section>
       )}
 
       <footer className="gb-insp-actions">

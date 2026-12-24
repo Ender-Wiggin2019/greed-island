@@ -149,6 +149,10 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
 .speech:after{transform:scale(.76) translateX(.10em)}
 
 .play-dock{justify-content:space-evenly;padding-top:var(--beat-height);border:none}
+.game .rhythm-battle-statuses{position:absolute;top:5px;left:var(--x);right:var(--x);z-index:5;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;pointer-events:none}
+.game .rhythm-battle-statuses .battle-status-list{max-width:48%;pointer-events:auto}
+.game .rhythm-battle-statuses .battle-status-list.is-npc{justify-content:flex-end}
+.game .rhythm-battle-statuses .battle-status-chip{box-shadow:0 2px 0 var(--ink-900),0 0 0 2px var(--night-900)}
 .play-dock .keys{margin-bottom:clamp(6px,1.3vh,16px)}
 .play-dock .pad{height:clamp(86px,12.8vh,135px)}
 .status{width:var(--key-width);justify-content:space-between;position:relative}

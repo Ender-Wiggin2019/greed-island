@@ -12,7 +12,13 @@ import {
 import { getRarityTier } from "../../utils/rarity.js";
 import { describeSubAffix, normalizeCardAffixStateV5 } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView, getWidgetManifest } from "../../domain/widgets-engine.ts";
-import { ARMORY_TAG_IDS, getCardTagDescriptors, hasCardTag } from "../../domain/card-tags.ts";
+import {
+  ARMORY_TAG_IDS,
+  getCardFilterTagIds,
+  getCardTagDescriptors,
+  hasCardFilterTag,
+  hasCardTag,
+} from "../../domain/card-tags.ts";
 import { isConsumableCard } from "../../domain/consumables.ts";
 
 const ARMORY_FILTER_IDS = new Set([
@@ -45,15 +51,36 @@ export const RANK_FILTERS = [
   { id: "matte", label: "D–H", tone: "d" },
 ];
 
-/** Card-function filter categories (v5: widget roles + Book! space + growth + pack). */
+/**
+ * Card-function and behavior filters. The first five facets are deliberately
+ * player-facing tags rather than engine jargon; the remaining facets keep the
+ * existing Book! effect filters available for advanced sorting.
+ */
 export const AFFIX_FILTERS = [
+  { id: "creature", label: "生物", glyph: "mult" },
+  { id: "gem", label: "宝石", glyph: "luck" },
+  { id: "yield_short", label: "短周期收益", glyph: "base" },
+  { id: "yield_long", label: "长周期收益", glyph: "growth" },
+  { id: "yield_timed", label: "定时收益", glyph: "page" },
+  { id: "page", label: "增加卡位", glyph: "page" },
   { id: "base", label: "产出", glyph: "base" },
   { id: "mult", label: "奇兽与增幅", glyph: "chain" },
   { id: "armory", label: "对决武装", glyph: "armory" },
-  { id: "page", label: "页数", glyph: "page" },
   { id: "growth", label: "成长与孵蛋", glyph: "growth" },
   { id: "luck", label: "奇运与商店", glyph: "luck" },
+  { id: "chain", label: "复制与连锁", glyph: "chain" },
 ];
+
+export const FILTER_HELP = Object.freeze({
+  page: "002、057、孵化后的 039 和 035 可以加页。080、066 和扩容词条可以减免占用。点卡看具体来源。",
+  chain: "复制来源是变色龙猫的被动卡拟态，以及开库链中的复制、重鸣与镜像效果。",
+  yield_short: "短周期收益会按分钟或冷却循环积累，离开 Book! 时只保留已攒满的份数。",
+  yield_long: "长周期收益包含圣地与奇蛋，撤下后暂停并保留已走过的时间。",
+  yield_timed: "定时收益包含短周期与长周期卡，按各自倒计时或蓄力规则推进。",
+});
+
+const TAG_FILTER_IDS = new Set(["creature", "gem", "yield_short", "yield_long", "yield_timed"]);
+const SPACE_CARD_IDS = new Set(["002", "030", "035", "039", "057", "066", "080", "673"]);
 
 export const SORTS = [
   { id: "number", label: "编号" },
@@ -73,7 +100,9 @@ export const DEFAULT_FILTERS = Object.freeze({
 /** Does an exclusive spec belong to a filter category? `expand` = the card wears the 扩容 affix. */
 export function specMatches(spec, filter, expand = false, cardId = null) {
   if (!filter || filter === "all") return true;
+  if (TAG_FILTER_IDS.has(filter)) return Boolean(cardId && hasCardFilterTag(String(cardId), filter));
   if (filter === "mult" && cardId && hasCardTag(String(cardId), "creature")) return true;
+  if (filter === "page" && cardId && SPACE_CARD_IDS.has(String(cardId))) return true;
   if (!spec) return filter === "page" && expand;
   const has = (o, k) => Boolean(o && o[k]);
   switch (filter) {
@@ -171,7 +200,19 @@ export function buildBinderEntries({
       primary = getPrimaryAffixView(card, { exp, hasAltArt: hasAlt, altBoost: altPrimaryBoost });
     }
     const widgetManifest = deckCard ? getWidgetManifest(id) : null;
+    const spec = deckCard ? getExclusiveSpec(card, { exp }) : null;
     const tags = discovered ? getCardTagDescriptors(id) : [];
+    const filterTags = discovered ? getCardFilterTagIds(id) : [];
+    const spaceSources = [];
+    if (expand) spaceSources.push("扩容词条");
+    if (id === "002") spaceSources.push("固定增加 4 页");
+    if (id === "057") spaceSources.push("固定增加 2 页");
+    if (id === "039") spaceSources.push("孵化后增加 2 页");
+    if (id === "066") spaceSources.push("可为目标永久减免 1 页");
+    if (id === "080") spaceSources.push("托起右侧的卡");
+    if (id === "035") spaceSources.push("变色龙猫固定扩容");
+    if (["030", "080", "673"].includes(id)) spaceSources.push("不占页卡牌");
+    if (id === "035") spaceSources.push("可拟态 002 或 057 加页");
     list.push({
       key: id,
       id,
@@ -182,6 +223,8 @@ export function buildBinderEntries({
       depleted,
       consumableStock,
       tags,
+      filterTags,
+      spaceSources,
       isGM,
       normal,
       alt,
@@ -204,7 +247,7 @@ export function buildBinderEntries({
       exclusive: primary
         ? { id: `primary_${id}`, kind: "exclusive", name: primary.name, text: primary.effectLine, rank: card.rank || "A", level: primary.level }
         : null,
-      spec: deckCard ? getExclusiveSpec(card, { exp }) : null,
+      spec,
       tier: getRarityTier(card),
     });
   });
@@ -225,7 +268,10 @@ export function filterBinderEntries(entries, filters = DEFAULT_FILTERS, { transl
     if (status === "alt" && !e.hasAlt) return false;
     // Rarity and affix category never match an undiscovered card (no spoilers).
     if (rank && (!e.discovered || e.tier.id !== rank)) return false;
-    if (affix === "armory") {
+    if (TAG_FILTER_IDS.has(affix)) {
+      const tagNeedsDeck = affix.startsWith("yield_");
+      if ((!e.discovered || (tagNeedsDeck && !e.deckCard)) || !specMatches(e.spec, affix, e.expand, e.id)) return false;
+    } else if (affix === "armory") {
       if (!e.deckCard || !ARMORY_FILTER_IDS.has(String(e.id))) return false;
     } else if (affix && (!e.deckCard || !specMatches(e.spec, affix, e.expand, e.id))) {
       return false;
@@ -237,6 +283,8 @@ export function filterBinderEntries(entries, filters = DEFAULT_FILTERS, { transl
             e.card.name,
             e.card.en,
             e.card.number,
+            ...(e.spaceSources || []),
+            ...(e.tags || []).map((tag) => tag.label),
             e.exclusive?.name,
             e.exclusive?.text,
             tr ? tr(e.exclusive?.name) : null,

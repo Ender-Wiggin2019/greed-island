@@ -9,6 +9,7 @@ import {
   incrementStoryPackCounter,
   journeyGaugeForPhase,
   primeEventSpotlight,
+  shouldGuaranteeAntokibaTrade,
   triggerJourneyEvent,
 } from "./event-engine.ts";
 
@@ -221,6 +222,55 @@ test("024 如果电视 previews event nature (fortune/negative/duel) and allows 
   assert.equal(confirmed.kind, "fortune");
   assert.equal(confirmed.luckDelta, 0);
   assert.ok(confirmed.coinsDelta >= 40);
+});
+
+test("fortune cellar reward grants the existing wine card and a usable barrier spell", () => {
+  const state = {
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+    },
+    firstSpellPackOpened: true,
+    firstSpellDuelCompleted: true,
+    unlockedPacks: ["relic"],
+  };
+  let roll = 0;
+  const res = triggerJourneyEvent(state, {
+    facts: { uniqueOwned: 40, paidPacksCount: 30, eventsDone: 40 },
+    collection: { "1015|normal": 1 },
+    spellsUsed: {},
+    random: () => (roll++ === 0 ? 0 : 0.8),
+  });
+  assert.equal(res.kind, "fortune");
+  assert.ok(res.grantedCards.some((card) => card.id === "006"));
+  assert.ok(res.grantedCards.some((card) => card.id === "1003"));
+});
+
+test("Antokiba exchange-shop pity predicate stays available without hijacking non-interactive journey resolution", () => {
+  const state = {
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+    },
+    firstSpellPackOpened: true,
+    firstSpellDuelCompleted: true,
+    unlockedPacks: ["relic", "pure_slot"],
+    stats: { eventsDone: 12 },
+    islandMap: { unlocked: true, unlockedSites: ["antokiba_rps"] },
+  };
+  assert.equal(shouldGuaranteeAntokibaTrade(state, { uniqueOwned: 36, eventsDone: 12 }), true);
+  const res = triggerJourneyEvent(state, {
+    facts: { uniqueOwned: 36, paidPacksCount: 20, eventsDone: 12 },
+    collection: { "1015|normal": 1 },
+    spellsUsed: {},
+    random: () => 0.999,
+  });
+  assert.notEqual(res.kind, "interactive_event");
+  assert.notEqual(res.nature, "fortune");
 });
 
 test("first spell pack spotlight queues a peaceful collector meeting after Bisky; 0-spell tier 2 still converts duel rolls into spell supply", () => {

@@ -137,6 +137,21 @@ and `createdAt`. Starter entries also report `welcomeReward`.
 ## Island map challenges
 
 Journey encounters discover individual venues once. Both
+`/api/map/explore` accepts a `siteId` listed in `adventure.mapIntroductions`.
+It opens one pending introduction for the dice table or exchange shop and
+leaves the travel gauge intact. Finish it with `/api/event/choose`.
+The server derives available introductions from the current map and chapter
+progress, and rejects a second visit after discovery.
+
+`/api/arena/accept` accepts an optional `bountyId` from
+`adventure.activeBounties` alongside the matching `npcId`. The board is
+available after both the arena and shop have opened. A first formal win
+grants the card in the duel outcome. An escape leaves the contract open.
+
+`/api/book/deck` accepts `activatePreset: false` to edit a named inactive
+preset without replacing the active deck or resetting its timers. Omitting
+the flag preserves the original save-and-activate behavior.
+
 `/api/map/minigame-start` and `/api/map/minigame-play` take `siteId`.
 The Antokiba aliases `/api/map/rps-start` and `/api/map/rps-play` share the
 same saved match. Play requires an active match. Starting an active match

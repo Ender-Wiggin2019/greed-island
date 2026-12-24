@@ -55,6 +55,8 @@ export default function Dialog({
       className={"dialog" + (wide ? " wide" : "") + (className ? " " + className : "")}
       aria-labelledby={titleId}
       onCancel={(event) => {
+        // A portaled child dialog still bubbles through its React parents.
+        event.stopPropagation();
         event.preventDefault();
         closeRef.current?.();
       }}

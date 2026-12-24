@@ -52,8 +52,10 @@ import {
 import {
   CONSUMABLE_SPECS,
   ensureConsumableStock,
+  isLockedByRepairShop,
   isConsumableCard,
   onConsumableCardDrawn,
+  useConsumableCard,
 } from "./consumables.ts";
 import { hasCardTag, PAUSE_PRESERVE_CARD_IDS } from "./card-tags.ts";
 import { isSingleBottleConsumable } from "./book-limits.ts";
@@ -62,6 +64,7 @@ import {
   MAIN_STORY_EVENTS,
   type JourneyEventMods,
   type MainStoryFacts,
+  shouldGuaranteeAntokibaTrade,
 } from "./event-engine.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import {
@@ -70,7 +73,15 @@ import {
   findLadderPack,
 } from "../pack-ladder.js";
 import { SPELLS } from "../spell-engine.js";
-import { ARENA_SITE, BISKY_INTRO, BISKY_STORY, arenaOpen, meetingForStage, rememberMeeting } from "./arena-encounters.js";
+import {
+  ARENA_SITE,
+  BISKY_INTRO,
+  BISKY_STORY,
+  arenaOpen,
+  issueAntokibaBountyInvitations,
+  meetingForStage,
+  rememberMeeting,
+} from "./arena-encounters.js";
 import {
   RARE_EVENT_TO_MAP_SITE,
   getMapSiteSpec,
@@ -377,7 +388,7 @@ const TIER_LABELS: Readonly<Record<JourneyEventTier, string>> = Object.freeze({
 });
 
 const ALT_AWAKEN_COOLDOWN_JOURNEYS = 16;
-export const MAX_JOURNEY_CHOICES = 3;
+export const MAX_JOURNEY_CHOICES = 4;
 
 /* ---------- Helpers ---------- */
 
@@ -403,6 +414,14 @@ function spellCopiesLeft(ctx: JourneyEventCtx, spellId: string): number {
   const total = int(col[`${spellId}|normal`]) + int(col[`${spellId}|alt`]);
   const used = Math.max(0, int(ctx.bookState.spellsUsed?.[spellId]));
   return Math.max(0, total - used);
+}
+
+function consumableCopiesLeft(ctx: JourneyEventCtx, cardId: string): number {
+  if (!ctx.owned.has(cardId) || isLockedByRepairShop(ctx.bookState, cardId)) return 0;
+  const spec = CONSUMABLE_SPECS[cardId];
+  if (!spec) return 0;
+  const stock = ctx.bookState.consumables?.[cardId];
+  return Math.max(0, stock ? int(stock.remaining) : spec.baseMax);
 }
 
 function consumeSpellCopy(ctx: JourneyEventCtx, spellId: string): boolean {
@@ -644,6 +663,40 @@ function pickUnownedSlotCard(ctx: JourneyEventCtx, ranks: string[]): string | nu
   );
   if (pool.length === 0) return null;
   return pool[Math.floor(ctx.random() * pool.length)]?.id ?? null;
+}
+
+/**
+ * Small, concrete travel supplies used by otherwise low-stakes human encounters.
+ * Prefer a missing ordinary slot card; once the basic pool is complete, hand
+ * out one of the already released everyday spells.  A damaged 032 bottle is a
+ * useful third path because drawing a duplicate refills it through the normal
+ * consumable engine.
+ */
+function grantCommonTravelFind(
+  ctx: JourneyEventCtx,
+  delta: JourneyChoiceDelta,
+): { kind: "card" | "spell" | "item"; id: string } {
+  const sugar = ctx.bookState.consumables?.["032"];
+  if (
+    ctx.owned.has("032") &&
+    !isLockedByRepairShop(ctx.bookState, "032") &&
+    sugar &&
+    int(sugar.remaining) < Math.max(1, int(sugar.max, CONSUMABLE_SPECS["032"].baseMax))
+  ) {
+    applyGrantCard(ctx, delta, "032", "normal");
+    return { kind: "item", id: "032" };
+  }
+
+  const ordinary = pickUnownedSlotCard(ctx, ["A", "B", "C"]);
+  if (ordinary) {
+    applyGrantCard(ctx, delta, ordinary, "normal");
+    return { kind: "card", id: ordinary };
+  }
+
+  const commonSpells = ["1002", "1003", "1004"];
+  const spellId = commonSpells[Math.floor(ctx.random() * commonSpells.length)] || commonSpells[0];
+  applyGrantCard(ctx, delta, spellId, "normal");
+  return { kind: "spell", id: spellId };
 }
 
 /* ---------- Core Reward Mutators ---------- */
@@ -2904,6 +2957,18 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         recommended: markBest && !hasPaladin && !hasPurify,
       });
 
+      choices.push({
+        id: "help_bomber_victim",
+        label: "退开两步，扶起一名被炸弹魔波及的旅人",
+        costs: [],
+        rewards: [],
+        chance: null,
+        continues: false,
+        enabled: true,
+        reason: null,
+        recommended: markBest && !hasPaladin && !hasPurify,
+      });
+
       return {
         narration: "一个笑容温厚、戴着圆框眼镜的猎人迎面走来，掌心托着一枚流转微光的念力原石：「这岛上多一个朋友总比多一个敌人强。握个手，这颗石头就当见面礼。」",
         choices,
@@ -2939,6 +3004,12 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         delta.text = "你一侧身，正好看见岩石后埋伏的萨布。他仓促撤走，暴露了惯用的起手式。战书已收好，日后赴约时你能抢先一回合。";
         pointToArena(ctx.bookState, delta, "萨布");
         return { won: true, stamp: "识破埋伏", nextNode: null };
+      }
+      if (choiceId === "help_bomber_victim") {
+        const found = grantCommonTravelFind(ctx, delta);
+        const noun = found.kind === "card" ? "普通基础卡" : found.kind === "spell" ? "常见咒语" : "黄莺糖补给";
+        delta.text = `你在爆炸余波中扶起一名受害旅人，替他解开腕上的残留念线。他把一份${noun}「${cardName(found.id)}」塞进你手里：「别让那家伙再伤到别人。」`;
+        return { won: true, stamp: "救下旅人", nextNode: null };
       }
       const coins = scaleRewardCoins(10, ctx);
       delta.coins += coins;
@@ -3462,6 +3533,17 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
           targetPrompt: "你要让哪张卡领悟放出系发劲要领？",
           targetCandidates: growthCands,
         },
+        {
+          id: "ask_court_bystander",
+          label: "我帮排球场路人把滚远的球捡回",
+          costs: [],
+          rewards: [],
+          chance: null,
+          continues: false,
+          enabled: true,
+          reason: null,
+          recommended: false,
+        },
       ];
       return {
         narration: "港城寿富拉比的海岸灯塔下，身材魁梧的守关人单手托着一颗凝聚惊人念气的排球，朝你露出意味深长的笑容：「想带走这片海岸的秘宝？只接我这一记全力发球就够了。」",
@@ -3499,10 +3581,20 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         delta.text = `排球竟在半空诡异折返擦过鞋尖出界！守关人笑道「靠躲可赢不了我的游戏」，但你顺手拾起场边遗落的「${cardName(sp)}」。`;
         return { won: true, stamp: "险险闪过", nextNode: null };
       }
-      const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
-      if (tid) applyCardExp(ctx, delta, tid, 3);
-      delta.text = `守关人饶有兴致地示范了放出系发劲法门，「${tid ? cardName(tid) : "卡牌"}」豁然开朗（经验 +3）！`;
-      return { won: true, stamp: "名师指点", nextNode: null };
+      if (choiceId === "ask_court_bystander") {
+        const found = grantCommonTravelFind(ctx, delta);
+        const noun = found.kind === "card" ? "普通基础卡" : found.kind === "spell" ? "常见咒语" : "黄莺糖补给";
+        delta.text = `你替场边路人把滚远的排球捡回，他顺手从看台补给箱里递来一份${noun}「${cardName(found.id)}」：「先熟悉场地，再去接那一球吧。」`;
+        return { won: true, stamp: "球场相助", nextNode: null };
+      }
+      if (choiceId === "ask_emission") {
+        const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
+        if (tid) applyCardExp(ctx, delta, tid, 3);
+        delta.text = `守关人饶有兴致地示范了放出系发劲法门，「${tid ? cardName(tid) : "卡牌"}」豁然开朗（经验 +3）！`;
+        return { won: true, stamp: "名师指点", nextNode: null };
+      }
+      delta.text = "你向守关人道谢，记下球场的风向与落点，带着这份实用经验继续赶路。";
+      return { won: true, stamp: "熟悉场地", nextNode: null };
     },
   },
 
@@ -3699,17 +3791,22 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       const markBest = hasActiveCard(ctx, "011");
       const hasAngel = ctx.owned.has("017");
       const hasPaladin = hasActiveCard(ctx, "084");
+      const hasRevivalPotion = consumableCopiesLeft(ctx, "065") > 0;
       const spareAll = totalSpareDuplicateCount(ctx, false);
       const deckCands = buildCandidates(ctx, "deckable_card");
       const upgCands = buildCandidates(ctx, "upgradable_affix");
 
       const hasAlexandrite = ctx.owned.has("075");
       const firstChoice: JourneyChoiceView =
-        (hasAngel || hasPaladin)
+        (hasAngel || hasPaladin || hasRevivalPotion)
           ? {
               id: "miracle_cure",
-              label: hasAngel ? "唤出「大天使的气息」温润愈息，替整座村落驱散病痛" : "取下「圣骑士的首饰」轻触病榻，替村民净去疫病",
-              costs: [],
+              label: hasAngel
+                ? "唤出「大天使的气息」温润愈息，替整座村落驱散病痛"
+                : hasPaladin
+                  ? "取下「圣骑士的首饰」轻触病榻，替村民净去疫病"
+                  : "使用「065 魔女的回春药」为病村熬药，替整座村落驱散病痛",
+              costs: hasAngel || hasPaladin ? [] : [{ kind: "card", cardId: "065", label: "消耗回春药 1 粒" }],
               rewards: [],
               chance: null,
               continues: false,
@@ -3768,6 +3865,24 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
       if (choiceId === "miracle_cure") {
         const usedAngel = ctx.owned.has("017");
+        const usedPaladin = hasActiveCard(ctx, "084");
+        const usedRevivalPotion = !usedAngel && !usedPaladin && consumableCopiesLeft(ctx, "065") > 0;
+        if (usedRevivalPotion) {
+          const potion = useConsumableCard(
+            ctx.bookState,
+            { cardId: "065" },
+            { now: ctx.now, ownedCardIds: ctx.owned, altCardIds: ctx.alts, collection: ctx.collection },
+          );
+          if (!ctx.bookState.villagerHealed && !ctx.owned.has("263")) {
+            ctx.bookState.villagerHealed = true;
+            applyGrantCard(ctx, delta, "263", "normal");
+            delta.coins += 25;
+            delta.text = `你用「065 魔女的回春药」熬出清亮药汤，${potion.statusText}。病村终于恢复生气，老村长将「263 健康的村民」托付给你，并送上 25 金币谢礼！`;
+          } else {
+            delta.text = `你用「065 魔女的回春药」熬药救急，${potion.statusText}。村民们已经康复，仍郑重向你道谢。`;
+          }
+          return { won: true, stamp: "药到病除", nextNode: null };
+        }
         if (!ctx.owned.has("075")) {
           applyGrantCard(ctx, delta, "075", "normal");
           delta.text = `${usedAngel ? "「大天使的气息」" : "「圣骑士的首饰」"}瞬间令整座村落转危为安！喜极而泣的村民捧出世代珍藏的「075 奇运亚历山大变色石」赠予你！`;
@@ -3793,6 +3908,15 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       }
       if (choiceId === "donate_dups") {
         const spent = spendSpareDuplicates(ctx, delta, 2, false);
+        const revivalStock = ctx.bookState.consumables?.["065"];
+        const canLeaveStableMedicineSource =
+          !ctx.owned.has("065") ||
+          (!isLockedByRepairShop(ctx.bookState, "065") && Boolean(revivalStock) && int(revivalStock?.remaining) <= 0);
+        if (canLeaveStableMedicineSource) {
+          applyGrantCard(ctx, delta, "065", "normal");
+          delta.text = `老村长拿你的多余卡牌（${spent.join("、")}）换回一批药材，病村暂时稳定下来；作为回礼，他把可在回收屋补充的「065 魔女的回春药」交给你，等你真正服下药汤时再完成治愈。`;
+          return { won: true, stamp: "药源续上", nextNode: null };
+        }
         const unowned = pickUnownedSlotCard(ctx, ["A", "B", "C"]);
         if (unowned) {
           applyGrantCard(ctx, delta, unowned, "normal");
@@ -3932,7 +4056,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       const choices: JourneyChoiceView[] = [
         {
           id: "register_trade_vip",
-          label: "签下常客名册，把安多奇拔交换店标入岛屿地图",
+          label: "签下常客名册，把交换店标入地图并领取悬赏都市战书",
           costs: [],
           rewards: [],
           chance: null,
@@ -3978,13 +4102,14 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       delta.unlockedSiteId = "antokiba_trade";
       delta.unlockedSiteName = "安多奇拔交换店";
       if (choiceId === "register_trade_vip") {
+        issueAntokibaBountyInvitations(ctx.bookState);
         delta.highlights.push({
           kind: "unlock",
           cardId: "017",
           label: "永久解锁地图地点：安多奇拔交换店",
           accent: "sun",
         });
-        delta.text = "老板在地图悬赏都市一角盖下「交换店」印章——地图地点「安多奇拔交换店」已永久开启！日后随时可从地图进店选购每日三张单卡与常驻秘宝。";
+        delta.text = "老板在地图悬赏都市一角盖下「交换店」印章——地图地点「安多奇拔交换店」已永久开启！日后随时可从地图进店选购每日三张单卡与常驻秘宝；柜台还转交两封战书：赏金猎人的念战，以及炸弹魔的夺卡战。";
         return { won: true, stamp: "秘店开启", nextNode: null };
       }
       if (choiceId === "appraise_card_at_shop") {
@@ -4189,6 +4314,17 @@ function pickDynamicJourneyEventMeta(
   nature: "fortune" | "negative",
   ctx: JourneyEventCtx,
 ): JourneyEventMeta {
+  if (
+    nature === "fortune" &&
+    shouldGuaranteeAntokibaTrade(ctx.bookState, {
+      uniqueOwned: ctx.facts?.uniqueOwned ?? ctx.owned.size,
+      eventsDone: ctx.facts?.eventsDone ?? int(ctx.bookState.stats?.eventsDone),
+    })
+  ) {
+    const guaranteed = DYNAMIC_BY_ID.get("antokiba_trade_invite");
+    if (guaranteed) return guaranteed;
+  }
+
   const adv = ctx.bookState.adventure || {};
   const recent = new Set((Array.isArray(adv.recentJourneyIds) ? adv.recentJourneyIds : []).slice(-5));
   const sinceRare = int(adv.journeySinceRare);
@@ -4491,7 +4627,7 @@ export function resolveJourneyEventChoice(
 
   // Every Map-Minigame Event (whether Main Story milestone or Rare Journey Event) unlocks the 「地图」 tab & its matching permanent minigame site!
   if (ended) {
-    if (raw.id === "bomber_handshake" && choice.id !== "counter_duel" && choice.id !== "step_back") {
+    if (raw.id === "bomber_handshake" && choice.id !== "counter_duel" && choice.id !== "step_back" && choice.id !== "help_bomber_victim") {
       rememberMeeting(bookState, "genthru");
       pointToArena(bookState, delta, "炸弹魔");
     }

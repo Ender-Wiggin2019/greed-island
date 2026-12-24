@@ -31,7 +31,7 @@ import {
 
 export const EVENT_GAUGE_MAX = 100;
 export const EVENT_GAUGE_MAX_OVERFLOW = 2;
-export const VILLAGER_JOURNEY_COINS = 6;
+export const VILLAGER_JOURNEY_COINS = 8;
 const RUBY_MOVED_COINS = ECONOMY.rubyMoved;
 const RUBY_STAYED_COINS = ECONOMY.rubyStayed;
 
@@ -100,6 +100,38 @@ function withMapSiteFacts(facts: MainStoryFacts, islandMap: unknown): MainStoryF
   const sites = (islandMap as { unlockedSites?: unknown } | null)?.unlockedSites;
   if (!Array.isArray(sites) || !sites.length) return facts;
   return { ...facts, unlockedMapSiteIds: new Set([...(facts.unlockedMapSiteIds || []), ...sites.map(String)]) };
+}
+
+/**
+ * A deterministic mid-game fallback for the Antokiba exchange shop.
+ *
+ * This intentionally reuses the existing dynamic event and map site instead
+ * of adding another main-story/schema identifier.  The facts argument keeps
+ * the predicate usable by both the flat journey resolver and the interactive
+ * story-event picker, including veteran saves whose `stats` field is sparse.
+ */
+export function shouldGuaranteeAntokibaTrade(
+  bookState: {
+    islandMap?: unknown;
+    unlockedPacks?: string[];
+    stats?: { eventsDone?: number };
+  } | null | undefined,
+  facts: Pick<MainStoryFacts, "uniqueOwned" | "eventsDone">,
+): boolean {
+  const map = bookState?.islandMap as { unlocked?: unknown; unlockedSites?: unknown } | null | undefined;
+  if (map?.unlocked !== true) return false;
+  const sites = Array.isArray(map.unlockedSites) ? map.unlockedSites.map(String) : [];
+  if (sites.includes("antokiba_trade")) return false;
+
+  const eventsDone = Math.max(
+    0,
+    Math.floor(Number(facts.eventsDone) || 0),
+    Math.floor(Number(bookState?.stats?.eventsDone) || 0),
+  );
+  const uniqueOwned = Math.max(0, Math.floor(Number(facts.uniqueOwned) || 0));
+  const packs = Array.isArray(bookState?.unlockedPacks) ? bookState.unlockedPacks : [];
+  const midGameCollection = uniqueOwned >= 36 || packs.includes("pure_slot") || packs.includes("rare");
+  return eventsDone >= 10 && midGameCollection;
 }
 
 /** Older saves can unlock a site without recording its chapter. Keep later chapters available. */
@@ -526,11 +558,12 @@ export function primeEventSpotlight(bookState: { eventGauge?: Partial<EventGauge
 /* ---------- 3-State Dynamic Encounter Pools (NO stray luck handouts!) ---------- */
 
 const POSITIVE_FORTUNES = Object.freeze([
-  { id: "fort_merchant", title: "玛莎多拉流动货郎", narration: "路边热心的货郎见你是认真集卡的猎人，慷慨送上旅途盘缠与补给。", coins: 28, freePack: null as string | null, spells: [] as string[], consumable: null as string | null },
-  { id: "fort_courier", title: "迷路的商会信使", narration: "你替商会信使指明了前往寿富拉比的近路，他递来一张基础包券致谢。", coins: 10, freePack: "relic", spells: [] as string[], consumable: null as string | null },
-  { id: "fort_spell_chest", title: "遗落的咒语皮囊", narration: "你在溪滩礁石缝中捡到一只无主皮囊，里面完好收着两张实用咒语卡！", coins: 10, freePack: null as string | null, spells: ["1039", "1002"], consumable: null as string | null },
-  { id: "fort_apothecary", title: "林间药师的赠礼", narration: "偶遇摆摊的岛屿药师，她见你行囊轻盈，笑吟吟送上一份便携消耗珍品。", coins: 10, freePack: null as string | null, spells: [] as string[], consumable: "032" },
-  { id: "fort_auction_tip", title: "港城鉴宝红利", narration: "你在寿富拉比集市一眼挑中蒙尘古匣，转手便赚得一笔可观金币。", coins: 36, freePack: null as string | null, spells: [] as string[], consumable: null as string | null },
+  { id: "fort_merchant", title: "玛莎多拉流动货郎", narration: "路边热心的货郎见你是认真集卡的猎人，慷慨送上旅途盘缠与补给。", coins: 28, freePack: null as string | null, spells: [] as string[], cards: [] as string[], consumable: null as string | null },
+  { id: "fort_courier", title: "迷路的商会信使", narration: "你替商会信使指明了前往寿富拉比的近路，他递来一张基础包券致谢。", coins: 10, freePack: "relic", spells: [], cards: [], consumable: null as string | null },
+  { id: "fort_spell_chest", title: "遗落的咒语皮囊", narration: "你在溪滩礁石缝中捡到一只无主皮囊，里面完好收着两张实用咒语卡！", coins: 10, freePack: null as string | null, spells: ["1039", "1002"], cards: [], consumable: null as string | null },
+  { id: "fort_apothecary", title: "林间药师的赠礼", narration: "偶遇摆摊的岛屿药师，她见你行囊轻盈，笑吟吟送上一份便携消耗珍品。", coins: 10, freePack: null as string | null, spells: [], cards: [], consumable: "032" },
+  { id: "fort_wine_cellar", title: "产酒之泉的封坛礼", narration: "你在悬赏都市外的小泉边替酒商收好一坛陈酿。老板以岛上卡牌与咒语作谢，叮嘱这份酒香还能在城里派上用场。", coins: 18, freePack: null as string | null, spells: ["1003"], cards: ["006"], consumable: null as string | null },
+  { id: "fort_auction_tip", title: "港城鉴宝红利", narration: "你在寿富拉比集市一眼挑中蒙尘古匣，转手便赚得一笔可观金币。", coins: 36, freePack: null as string | null, spells: [], cards: [], consumable: null as string | null },
 ]);
 
 const NEGATIVE_TWISTS = Object.freeze([
@@ -1112,7 +1145,10 @@ export function triggerJourneyEvent(
   const f = POSITIVE_FORTUNES[Math.floor(random() * POSITIVE_FORTUNES.length)] || POSITIVE_FORTUNES[0];
   const coins = Math.round(f.coins * rewardMult);
   const freePacks: Record<string, number> = f.freePack ? { [f.freePack]: 1 } : {};
-  const grantedCards = f.spells.map((id) => ({ id, variant: "normal" as const }));
+  const grantedCards = [
+    ...f.spells,
+    ...f.cards,
+  ].map((id) => ({ id, variant: "normal" as const }));
   if (f.consumable && CARD_CATALOG.some((c) => c.id === f.consumable)) {
     grantedCards.push({ id: f.consumable, variant: "normal" });
   }
@@ -1124,7 +1160,7 @@ export function triggerJourneyEvent(
     title: f.title,
     subtitle: "福缘奇遇",
     narration: f.narration,
-    rewardText: `获得 +${coins} 金币${f.freePack ? "，附赠卡包券 ×1" : ""}${f.spells.length ? "，附赠实用咒语卡" : ""}${f.consumable ? "，获赠黄莺糖 ×1" : ""}`,
+    rewardText: `获得 +${coins} 金币${f.freePack ? "，附赠卡包券 ×1" : ""}${f.spells.length ? "，附赠实用咒语卡" : ""}${f.cards.length ? "，附赠普通卡" : ""}${f.consumable ? "，获赠黄莺糖 ×1" : ""}`,
     coinsDelta: coins,
     luckDelta: 0, // Zero stray luck handouts!
     freePacks,

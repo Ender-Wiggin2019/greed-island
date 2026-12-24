@@ -73,6 +73,14 @@ function deepFreeze(value) {
  */
 export const CARD_ADJUSTMENT_RELEASES = Object.freeze([
   freezeRelease({
+    id: "2026-12-25-card-263", date: "2026-12-25", title: "263 健康的村民",
+    kind: "card", cardIds: ["263"], popupEligible: false,
+    before: "每次旅途补给 6 金币", after: "每次旅途补给 8 金币",
+    values: { before: { journeySupply: 6, healing: 25 }, after: { journeySupply: 8, healing: 25 } },
+    note: "首次治愈仍获 25 金币。病村奇遇中也能用一粒魔女的回春药救治村民。",
+    tags: ["旅途", "治愈"],
+  }),
+  freezeRelease({
     id: "2026-12-16-system-direct-payout",
     date: "2026-12-16",
     title: "取消高额平滑，产金所见即所得",

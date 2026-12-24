@@ -9,6 +9,8 @@ import {
   filterBinderEntries,
   paginate,
 } from "../components/book/binder-model.js";
+import { LONG_YIELD_CARD_IDS, SHORT_YIELD_CARD_IDS, TIMED_YIELD_CARD_IDS } from "../domain/card-tags.ts";
+import { WIDGET_MANIFESTS } from "../domain/widgets-engine.ts";
 
 const slots = catalog.filter((c) => c.type === "slot");
 const [mine, theirs] = slots;
@@ -77,4 +79,33 @@ test("binder: owned growth cards carry their copy-based level (cardExp), unowned
   assert.equal(s.exclusive.level, 3);
   assert.equal(list.find((e) => e.id === String(egg.id)).growth, null);
   assert.ok(filterBinderEntries(list, { affix: "growth" }).some((e) => e.id === String(shears.id)));
+});
+
+test("binder behavior filters expose creature, gem, short/long/timed yield and Book space sources", () => {
+  const ids = ["022", "037", "049", "073", "081", "030", "035", "080", "673", "002", "039", "057", "066"];
+  const ownedAll = new Map(ids.map((id) => [`${id}-normal`, 1]));
+  const list = buildBinderEntries({ cards: catalog, owned: ownedAll, deck: ids });
+  const filtered = (affix) => filterBinderEntries(list, { tab: "all", status: "owned", affix });
+
+  assert.ok(filtered("creature").some((entry) => entry.id === "049"));
+  assert.ok(filtered("gem").some((entry) => entry.id === "081"));
+  assert.ok(filtered("yield_short").some((entry) => entry.id === "022"));
+  assert.ok(filtered("yield_long").some((entry) => entry.id === "037"));
+  assert.ok(filtered("yield_timed").some((entry) => entry.id === "022"));
+  assert.ok(filtered("yield_timed").some((entry) => entry.id === "037"));
+
+  const space = filtered("page");
+  for (const id of ["002", "035", "039", "057", "066", "080", "673"]) assert.ok(space.some((entry) => entry.id === id), id);
+  assert.ok(space.find((entry) => entry.id === "035").spaceSources.includes("变色龙猫固定扩容"));
+  assert.ok(space.find((entry) => entry.id === "030").spaceSources.includes("不占页卡牌"));
+});
+
+test("binder timed-yield tags follow widget manifests and include passive Sleeping Girl support", () => {
+  for (const [id, manifest] of Object.entries(WIDGET_MANIFESTS)) {
+    if (manifest.isTimedOutput) assert.equal(TIMED_YIELD_CARD_IDS.has(id), true, id);
+  }
+  assert.equal(TIMED_YIELD_CARD_IDS.has("004"), false, "hot-spring heat is not a yield widget");
+  assert.equal(TIMED_YIELD_CARD_IDS.has("047"), true, "047 speeds timed and long-cycle production");
+  assert.equal(SHORT_YIELD_CARD_IDS.has("047"), false);
+  assert.equal(LONG_YIELD_CARD_IDS.has("047"), false);
 });
