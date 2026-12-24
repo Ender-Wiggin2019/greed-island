@@ -20,7 +20,7 @@ registerDict({
   "计时秘宝": { ja: "タイマー系アイテム", en: "Timed Relic" },
   "短周期秘宝": { ja: "短周期アイテム", en: "Short-cycle Relic" },
   "未读新卡": { ja: "未確認の新しいカード", en: "Unread new card" },
-  "Book! 有未查看的新卡": { ja: "Book! に未確認の新しいカードがあります", en: "Book! has unread cards" },
+  "Book! 有新卡，打开即清除提醒": { ja: "Book! に新しいカードがあります。開くとお知らせが消えます", en: "New cards in Book! Open it to clear this notification." },
   "Book! 有空余出战格": { ja: "Book! に空きスロットがあります", en: "Book! has open slots" },
   "查看 Book!": { ja: "Book! を見る", en: "View Book!" },
   "Book! 出战页": { ja: "Book! バトルページ", en: "Book! Battle Page" },

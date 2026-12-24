@@ -1,16 +1,25 @@
-import { MAX_BOOK_CARDS } from "../book-engine.js";
-import { countEmptyBookPockets } from "../components/book/pocket-layout.js";
+export function isBookPage(page) {
+  return page === "book" || page === "album";
+}
 
-// Use the same page cost and physical pocket limits as the Book! board.
-// A free card can occupy a pocket without using up a page.
-export function bookNoticeKind(book, unreadIds) {
-  if (unreadIds?.length) return "unread";
-  if (!book) return null;
-  const occupiedCount = book.cardCount ?? book.deck?.length ?? 0;
-  const emptyPages = (book.maxCapacity ?? book.baseSlots ?? 0) - (book.usedSlots ?? occupiedCount);
-  return countEmptyBookPockets({
-    occupiedCount, emptyPages, maxPockets: book.maxCards ?? MAX_BOOK_CARDS, overCapacity: book.overCapacity,
-  }) > 0 ? "space" : null;
+// A visit acknowledges the entire batch. The gold "new" labels may stay
+// during that visit, but never become unread again when switching views.
+// Treat the loaded catalog as the starting point, including after a restore.
+export function updateBookDiscoveries(previous, { userId, page, ownedCardIds, deckIds, byId }) {
+  const visiting = isBookPage(page);
+  if (!previous || previous.userId !== userId) {
+    return { userId, visiting, known: new Set(ownedCardIds), ids: [] };
+  }
+  const added = findNewlyAddedBookCards({ prevOwnedIds: previous.known, nextOwnedIds: ownedCardIds, deckIds, byId });
+  // A delayed inventory snapshot can momentarily omit an already seen card.
+  // Do not let its return create a second notification.
+  const changed = [...ownedCardIds].some((id) => !previous.known.has(id));
+  const known = changed ? new Set([...previous.known, ...ownedCardIds]) : previous.known;
+  const pending = previous.visiting && !visiting ? [] : previous.ids;
+  const ids = pruneBookGuideIds(mergeNewBookGuideIds(pending, added), { ownedCardIds, deckIds, byId });
+  if (visiting === previous.visiting && known === previous.known &&
+      ids.length === previous.ids.length && ids.every((id, i) => previous.ids[i] === id)) return previous;
+  return { userId, visiting, known, ids };
 }
 
 export function markBookCardRead(ids, cardId) {
