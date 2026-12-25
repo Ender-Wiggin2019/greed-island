@@ -220,8 +220,8 @@ function SecretLandmarkCard({ entry, byId, now, coins, onLaunchTrial }) {
 function revealArenaEntry(detailRef) {
   if (!window.matchMedia("(max-width: 860px)").matches) return;
   requestAnimationFrame(() => {
-    detailRef.current?.querySelector(".nen-entry-cta")?.scrollIntoView({
-      block: "end",
+    (detailRef.current?.querySelector(".nen-entry-invitations, .nen-entry-resume") || detailRef.current)?.scrollIntoView({
+      block: "nearest",
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   });
@@ -301,9 +301,9 @@ export default function IslandMap({
     if (initialSite && (!isSecretSite(initialSite) || initialSite.discovered)) return initialSite.id;
     const discoveredArena = sites.find((site) => site.id === "nen_arena" && site.discovered);
     const firstDiscoveredMinigame = sites.find((s) => s.status === "minigame" && s.discovered);
-    if (discoveredArena && (arenaBattle || !firstDiscoveredMinigame)) return discoveredArena.id;
+    if (discoveredArena && (arenaBattle || arenaDuels.length > 0 || !firstDiscoveredMinigame)) return discoveredArena.id;
     return firstDiscoveredMinigame?.id || visibleSites[0]?.id || sites[0]?.id || "antokiba_rps";
-  }, [initialSiteId, sites, visibleSites, arenaBattle]);
+  }, [initialSiteId, sites, visibleSites, arenaBattle, arenaDuels.length]);
 
   const [selectedId, setSelectedId] = useState(defaultSiteId);
   const [selectedStages, setSelectedStages] = useState({});
@@ -554,6 +554,9 @@ export default function IslandMap({
               const lockedFog = Boolean(site.unlockEventId) && !site.discovered;
               const isNenArena = site.id === "nen_arena";
               const readyToExplore = lockedFog && mapIntroductions.some((entry) => entry.siteId === site.id);
+              const arenaPendingDuels = isNenArena ? arenaDuels.filter((d) => d?.npcId).length : 0;
+              const arenaUrgent = isNenArena && (Boolean(arenaBattle) || arenaPendingDuels > 0);
+              const showPulse = (isMinigame && site.discovered && !site.completed) || arenaUrgent || readyToExplore;
               return (
                 <button
                   key={site.id}
@@ -563,11 +566,13 @@ export default function IslandMap({
                     (lockedFog ? "is-fog" : isMinigame ? "is-playable" : "is-portal") +
                     (site.id === "antokiba_trade" ? " is-trade" : "") +
                     (isNenArena ? " is-nen-arena" : "") +
+                    (arenaUrgent ? " is-urgent" : "") +
+                    (readyToExplore ? " is-ready" : "") +
                     (isSelected ? " is-selected" : "")
                   }
                   style={{ "--pin-x": `${site.xPct}%`, "--pin-y": `${site.yPct}%` }}
                   aria-pressed={isSelected}
-                  aria-label={readyToExplore ? `可探索 · ${site.name}` : lockedFog ? `未探索坐标 · ${site.region}` : `${t(site.name)} · ${t(site.subtitle)}`}
+                  aria-label={readyToExplore ? `可探索 · ${site.name}` : lockedFog ? `未探索坐标 · ${site.region}` : arenaUrgent ? `${t(site.name)} · ${arenaBattle ? t("对决进行中") : t("战书 {count} 封", { count: arenaPendingDuels })}` : `${t(site.name)} · ${t(site.subtitle)}`}
                   onClick={() => {
                     playClick();
                     setSelectedId(site.id);
@@ -578,7 +583,7 @@ export default function IslandMap({
                   }}
                 >
                   <span className="imap-pin-orb">
-                    {isMinigame && site.discovered && !site.completed && (
+                    {showPulse && (
                       <span className="imap-pin-pulse" aria-hidden="true" />
                     )}
                     {lockedFog ? (
@@ -597,7 +602,15 @@ export default function IslandMap({
                       </span>
                     )}
                   </span>
-                  <span className="imap-pin-tag">{readyToExplore ? t(site.id === "antokiba_trade" ? "拜访交换店" : "探索骰台") : lockedFog ? "未探索" : t(site.badgeLabel || site.name)}</span>
+                  <span className={"imap-pin-tag" + (arenaUrgent ? " is-duel-alert" : "")}>
+                    {arenaUrgent
+                      ? (arenaBattle ? t("实战中") : t("战书 ×{count}", { count: arenaPendingDuels }))
+                      : readyToExplore
+                        ? t(site.id === "antokiba_trade" ? "拜访交换店" : "探索骰台")
+                        : lockedFog
+                          ? "未探索"
+                          : t(site.badgeLabel || site.name)}
+                  </span>
                 </button>
               );
             })}
@@ -651,8 +664,8 @@ export default function IslandMap({
                       : selectedSite.id === "limeiro_quiz"
                         ? "云海之上隐约浮现白石尖塔——踏入贪婪之岛终局阶段后，受邀的资深猎人方可登临这座殿堂。"
                         : selectedSite.id === "antokiba_trade"
-                          ? "完成旅途第五章可直接拜访交换店。已完成 10 次旅途，且收录 36 种非咒语卡或已解锁指定包、稀有包的旅人也可提前拜访。"
-                          : "完成旅途第三章「多利亚斯的奇运酒馆」，就能从地图直接前往命运骰台。"}
+                          ? "收录 12 种非咒语卡后即可拜访安多奇拔交换店，选购每日缺卡与「S03 幻梦演武镜」等常驻道具。"
+                          : "收录 14 种非咒语卡后即可前往多利亚斯命运骰台，抢先体验二十面风险骰试胆赌局。"}
                 </p>
                 {launchError?.id === selectedSite.id && <p className="rps-error" role="alert">{tx(launchError.message)}</p>}
                 <button type="button" disabled={launching}
@@ -848,7 +861,8 @@ export default function IslandMap({
                 )}
                 {selectedSite.id === "antokiba_trade" && (
                   <BountyBoard ready={arenaFound} busy={arenaBusy} battle={arenaBattle} gate={duelGate}
-                    activeBounties={activeBounties} onAccept={onAcceptDuel} onResume={onResumeDuel} onPractice={onOpenArena} />
+                    activeBounties={activeBounties} dreamMirror={Boolean(nenArena?.dreamMirror)}
+                    onAccept={onAcceptDuel} onResume={onResumeDuel} onPractice={onOpenArena} />
                 )}
               </div>
             </>

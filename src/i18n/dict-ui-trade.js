@@ -54,4 +54,12 @@ registerDict({
     ja: "まずは島の旅でアントキバ交換店を見つけてください。",
     en: "Discover the Antokiba Trade Shop on your island journey first.",
   },
+  "幻梦演武镜": { ja: "幻夢演武鏡", en: "Dream Sparring Mirror" },
+  "永久解锁 · 梦境模拟演练": { ja: "永久解放 · 夢境模擬稽古", en: "Permanent · Dream sparring" },
+  "获得后自动生效。在岩石荒地战斗场开启「梦境演练」，可与已结识对手无损模拟切磋（不耗咒语，不计实战战利品）。": {
+    ja: "入手すると自動発動。岩石荒地の戦闘場で「夢境稽古」が解放され、出会った相手と呪文消費・損失なしで模擬練習できます（実戦ドロップなし）。",
+    en: "Active permanently once purchased. Unlocks Dream Sparring at the Rocky Wasteland Arena to practice against met rivals without spending spells or risking loot.",
+  },
+  "梦境演练已永久开启": { ja: "夢境稽古が永久解放", en: "Dream Sparring unlocked" },
+  "前往梦境演练": { ja: "夢境稽古へ", en: "Go to Dream Sparring" },
 });

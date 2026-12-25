@@ -104,6 +104,7 @@ import {
   normalizeEventGauge,
   primeEventSpotlight,
   shouldGuaranteeAntokibaTrade,
+  shouldGuaranteeDoriasDice,
   triggerJourneyEvent,
 } from "./domain/event-engine.ts";
 import {
@@ -352,12 +353,13 @@ function mapIntroductions(book, facts) {
   if (!map?.unlocked) return [];
   const done = book.eventGauge?.completedMainStoryIds || [];
   const offers = [];
-  if (done.includes("story_04_dorias_dice") && !map.unlockedSites.includes("dorias_casino")) {
-    offers.push({ siteId: "dorias_casino", eventId: "dorias_triple_dice", label: "前往命运骰台" });
-  }
   if (!map.unlockedSites.includes("antokiba_trade") &&
       (done.includes("story_06_specified_vault") || shouldGuaranteeAntokibaTrade(book, facts))) {
     offers.push({ siteId: "antokiba_trade", eventId: "antokiba_trade_invite", label: "拜访交换店" });
+  }
+  if (!map.unlockedSites.includes("dorias_casino") &&
+      (done.includes("story_04_dorias_dice") || shouldGuaranteeDoriasDice(book, facts))) {
+    offers.push({ siteId: "dorias_casino", eventId: "dorias_triple_dice", label: "前往命运骰台" });
   }
   return offers;
 }
@@ -1905,6 +1907,19 @@ function applyMapMinigameReward(bookState, total, byId, reward, siteSpec) {
     const siteTitle = siteSpec ? siteSpec.name : "地图赛场";
     total.text = `再次制霸「${siteTitle}」！赢得卫冕奖金 +${int(reward.coins)} 金币！`;
   }
+  // Synergy with #025 Risky Dice: instead of colliding with an owned #025 card,
+  // clearing Dorias Casino channels resonance EXP (+2) into #025!
+  if (siteSpec?.id === "dorias_casino") {
+    const owns025 = Boolean(bookState.catalogUnlocked?.includes("025") || reward.canonCardId === "025");
+    if (owns025) {
+      if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
+      const prevExp = int(bookState.cardExp["025"]);
+      if (prevExp < 18) {
+        bookState.cardExp["025"] = Math.min(18, prevExp + 2);
+        total.text = (total.text || "") + " 「025 风险骰子」产生真骰共鸣，经验 +2！";
+      }
+    }
+  }
 }
 
 function syncLimeiroAccessOnBook(bookState, { owned = new Set(), now = Date.now() } = {}) {
@@ -3172,6 +3187,9 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       if (ticket.advantage) {
         battle.ambushStun = 1;
         battle.npc.stunned = Math.max(1, int(battle.npc.stunned));
+        if (Array.isArray(battle.pouch?.cards) && battle.pouch.cards.length > 0) {
+          battle.pouch.cards[0].revealed = true;
+        }
       }
       bookState.adventure.battle = battle;
       state.duels = state.duels.filter((d) => d.id !== ticket.id);

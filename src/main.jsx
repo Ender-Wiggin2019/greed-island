@@ -1267,6 +1267,11 @@ function Game({ fromTitle, fromCloud }) {
     const res = await mapCall("arena/accept", { npcId, ...(bountyId ? { bountyId } : {}) });
     showDuel(res?.battle);
   }, [mapCall, showDuel]);
+  const fightFromEncounter = useCallback(async (npcId) => {
+    const res = await mapCall("arena/accept", { npcId });
+    setAdventureStage(null);
+    showDuel(res?.battle);
+  }, [mapCall, showDuel]);
   const startRpsMatch = useCallback(
     (retry, stage = null) =>
       mapCall("map/rps-start", { ...(retry || {}), ...(stage != null ? { stage } : {}) }),
@@ -1770,52 +1775,83 @@ function Game({ fromTitle, fromCloud }) {
     }
   }, [acceptSession, closeOpening, opening, platform, refresh, session?.user?.id, startOpeningPreload]);
 
-  // Report all 5 leaderboard metrics lazily on progress updates (deduplicated inside adapter)
-  const diceStreakMetric = Number(session?.bookState?.diceStreak || 0);
-  const duelScoreMetric = useMemo(() => {
-    const arena = session?.bookState?.nenArena;
-    if (!arena || typeof arena !== "object") return 0;
-    const winsCount = Array.isArray(arena.wins) ? arena.wins.length : 0;
-    const medalsCount = Array.isArray(arena.medals) ? arena.medals.length : 0;
-    const rematchCount = arena.rematches && typeof arena.rematches === "object"
-      ? Object.values(arena.rematches).reduce((acc, v) => acc + Math.max(0, Number(v) || 0), 0)
-      : 0;
-    const battlesWon = Number(session?.bookState?.stats?.battlesWon || 0);
-    return winsCount * 100 + medalsCount * 250 + rematchCount * 30 + battlesWon * 10;
-  }, [session?.bookState?.nenArena, session?.bookState?.stats?.battlesWon]);
-
-  const achievementPointsMetric = useMemo(() => {
+  // Report the 3 restrained leaderboard metrics lazily on progress updates (deduplicated & session-cached inside adapter)
+  const hunterStarMetric = useMemo(() => {
     const bs = session?.bookState;
     if (!bs || typeof bs !== "object") return 0;
-    const seriesCount = Array.isArray(bs.seriesRewardsClaimed) ? bs.seriesRewardsClaimed.length : 0;
+    let ssAffixCount = 0;
+    if (bs.v5Affixes && typeof bs.v5Affixes === "object") {
+      for (const entry of Object.values(bs.v5Affixes)) {
+        const list = Array.isArray(entry?.unlocked) ? entry.unlocked : [];
+        for (const a of list) {
+          if (a?.rank === "SS") ssAffixCount += 1;
+        }
+      }
+    }
+    let maxedCardCount = 0;
+    if (bs.cardExp && typeof bs.cardExp === "object") {
+      for (const exp of Object.values(bs.cardExp)) {
+        if (Number(exp) >= 18) maxedCardCount += 1;
+      }
+    }
     const gmCount = Array.isArray(bs.gmUnlocked) ? bs.gmUnlocked.length : 0;
+    return (
+      ownedCardIds.size * 10 +
+      altCardIds.size * 25 +
+      stereoUnlocked.size * 60 +
+      ssAffixCount * 35 +
+      maxedCardCount * 20 +
+      gmCount * 120
+    );
+  }, [altCardIds.size, ownedCardIds.size, session?.bookState, stereoUnlocked.size]);
+
+  const bountyMetric = useMemo(() => {
+    const bs = session?.bookState;
+    if (!bs || typeof bs !== "object") return 0;
+    const arenaProf = bs.nenArena?.profile || bs.nenArena;
+    const winsCount = Array.isArray(arenaProf?.wins) ? arenaProf.wins.length : 0;
+    const duelMedalsCount = Array.isArray(arenaProf?.duelMedals) ? arenaProf.duelMedals.length : 0;
+    const legacyMedalsCount = Array.isArray(arenaProf?.medals) ? arenaProf.medals.length : 0;
+    const medalsCount = Math.max(duelMedalsCount, legacyMedalsCount);
+    const visited = Array.isArray(bs.adventure?.visited) ? bs.adventure.visited : [];
+    const bountiesCleared = ["antokiba_bounty_nen", "antokiba_bounty_steal"].filter((id) => visited.includes(id)).length;
     const mapAch = Array.isArray(bs.islandMap?.achievements) ? bs.islandMap.achievements.length : 0;
     const trialsCleared = bs.designatedTrials?.records && typeof bs.designatedTrials.records === "object"
       ? Object.values(bs.designatedTrials.records).filter((r) => Number(r?.clearedStage || 0) > 0).length
       : 0;
-    const storyDone = Array.isArray(bs.storyEvents?.completed) ? bs.storyEvents.completed.length : 0;
-    return seriesCount * 50 + gmCount * 100 + mapAch * 40 + trialsCleared * 35 + storyDone * 25;
+    const battlesWon = Number(bs.stats?.battlesWon || 0);
+    return (
+      winsCount * 100 +
+      medalsCount * 250 +
+      bountiesCleared * 150 +
+      mapAch * 80 +
+      trialsCleared * 60 +
+      battlesWon * 15
+    );
   }, [session?.bookState]);
+
+  const wealthMetric = useMemo(() => {
+    const bs = session?.bookState;
+    if (!bs || typeof bs !== "object") return 0;
+    const widgetCoinsTotal = Math.max(0, Number(bs.stats?.widgetCoinsTotal || 0));
+    const packCoinsSpent = Math.max(0, Number(bs.stats?.packCoinsSpent || 0));
+    const currentCoins = Math.max(0, Number(session?.coins || 0));
+    return Math.min(16_777_215, Math.floor(widgetCoinsTotal + currentCoins + packCoinsSpent * 0.2));
+  }, [session?.bookState, session?.coins]);
 
   useEffect(() => {
     if (init !== "ready" || !capabilities.leaderboard || !platform?.leaderboard || !session) return;
-    if (ownedCardIds.size > 0) void platform.leaderboard.submit("collection", ownedCardIds.size).catch(() => {});
-    const altTotal = altCardIds.size + stereoUnlocked.size;
-    if (altTotal > 0) void platform.leaderboard.submit("stereoAlt", altTotal).catch(() => {});
-    if (diceStreakMetric > 0) void platform.leaderboard.submit("riskDiceStreak", diceStreakMetric).catch(() => {});
-    if (duelScoreMetric > 0) void platform.leaderboard.submit("duelScore", duelScoreMetric).catch(() => {});
-    if (achievementPointsMetric > 0) void platform.leaderboard.submit("achievements", achievementPointsMetric).catch(() => {});
+    if (hunterStarMetric > 0) void platform.leaderboard.submit("hunterStar", hunterStarMetric).catch(() => {});
+    if (bountyMetric > 0) void platform.leaderboard.submit("bounty", bountyMetric).catch(() => {});
+    if (wealthMetric > 0) void platform.leaderboard.submit("wealth", wealthMetric).catch(() => {});
   }, [
-    achievementPointsMetric,
-    altCardIds.size,
+    bountyMetric,
     capabilities.leaderboard,
-    diceStreakMetric,
-    duelScoreMetric,
+    hunterStarMetric,
     init,
-    ownedCardIds.size,
     platform,
     session,
-    stereoUnlocked.size,
+    wealthMetric,
   ]);
 
   const prefetchSeeded = useRef(false);
@@ -2094,12 +2130,22 @@ function Game({ fromTitle, fromCloud }) {
   );
   const arenaUnlocked = adventure?.islandMap?.sites?.some((site) => site.id === ARENA_SITE && site.discovered);
   const mapUnlocked = Boolean(adventure?.islandMap?.unlocked || session?.bookState?.islandMap?.unlocked);
+  const arenaDuelCount = Array.isArray(adventure?.arenaDuels) ? adventure.arenaDuels.length : 0;
+  const mapHasIntro = Array.isArray(adventure?.mapIntroductions) && adventure.mapIntroductions.length > 0;
+  const mapHasBattle = Boolean(adventure?.battle);
   const mapHasUnbeaten = Boolean(
     Array.isArray(adventure?.islandMap?.sites)
       ? adventure.islandMap.sites.some((s) => s.status === "minigame" && s.discovered && !s.completed)
       : !adventure?.islandMap?.rps?.championEarned,
   );
-  const mapAlert = mapUnlocked && mapHasUnbeaten;
+  const mapAlert = mapUnlocked && (mapHasBattle || arenaDuelCount > 0 || mapHasIntro || mapHasUnbeaten);
+  const mapAlertLabel = mapHasBattle
+    ? t("战斗场有进行中的实战对决")
+    : arenaDuelCount > 0
+      ? t("战斗场有 {count} 封待赴约的猎人战书", { count: arenaDuelCount })
+      : mapHasIntro
+        ? t("地图上有新的岛屿地点等待探索")
+        : t("安多奇拔猜拳大会正在举行");
   const navItems = useMemo(() => {
     const items = Object.entries(basePages);
     if (mapUnlocked) {
@@ -2173,7 +2219,7 @@ function Game({ fromTitle, fromCloud }) {
                     <em className="book-entry-dot" role="img" aria-label={bookAlert} />
                   )}
                   {page !== id && ((id === "shop" && shopAlert) || (id === "map" && mapAlert)) && (
-                    <em className="nav-alert" aria-label={id === "shop" ? t("有可出发的旅途或免费卡包") : t("安多奇拔猜拳大会正在举行")} />
+                    <em className="nav-alert" aria-label={id === "shop" ? t("有可出发的旅途或免费卡包") : mapAlertLabel} />
                   )}
                 </a>
               ))}
@@ -2703,10 +2749,13 @@ function Game({ fromTitle, fromCloud }) {
             event={adventure?.event || adventureStage.view}
             byId={byId}
             coins={displayedCoins}
+            duelGate={adventure?.duelGate || null}
+            hasActiveBattle={Boolean(adventure?.battle)}
             onChoose={chooseEvent}
             onInspectCard={showDetail}
             onClose={closeEventStage}
             onOpenMap={openMapPage}
+            onFightNow={fightFromEncounter}
           />
         )}
         {adventureStage?.type === "trial" && !opening && (
@@ -3078,6 +3127,7 @@ function Game({ fromTitle, fromCloud }) {
         ) : !opening && modal?.type === "perks" ? (
           <PlatformPerksModal
             initialTab={modal.tab || "perks"}
+            myNickname={platform?.identity?.getCachedProfile?.()?.nickname || session?.bookState?.islandPass?.name || ""}
             onClaimOffer={handleClaimPlatformOffer}
             onOpenVoucher={handleOpenPlatformVoucher}
             onClose={close}
@@ -3109,6 +3159,7 @@ function Game({ fromTitle, fromCloud }) {
               onAction={adventureCall}
               onClose={close}
               onGoToPack={() => { setCounterFocus(TEN_DRAW_PACK.id); backToShop(); }}
+              onGoToArena={() => { close(); openMapPage(ARENA_SITE); }}
               onSeries={(rewards) => {
                 close();
                 setPendingSeriesRewards({ openingId: requestKey(), rewards });

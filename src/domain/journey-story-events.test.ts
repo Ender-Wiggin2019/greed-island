@@ -677,7 +677,7 @@ test("antokiba_rps_invite and every rare journey event unlock the Island Map & m
 });
 
 test("consumed map unlock events are excluded from forced/random matching and stale queued states", () => {
-  const consumedSites = ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz"];
+  const consumedSites = ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz", "antokiba_trade"];
   const base = makeCtx();
   const ctx = makeCtx({
     bookState: {
@@ -854,24 +854,33 @@ test("bomber_handshake option 2 records a peaceful Sub invitation; explicit aren
   assert.equal(bookState.adventure?.battle, null);
 });
 
-test("antokiba_trade_invite gates Exchange Shop behind a mid-game one-time event and permanently retires afterward", () => {
-  // Early game: map locked or too few events -> never eligible
-  const earlyCtx = makeCtx({ random: () => 0.999 });
-  earlyCtx.bookState.stats = { eventsDone: 3 };
+test("antokiba_trade_invite unlocks Exchange Shop early at 12 unique cards and permanently retires afterward", () => {
+  // Very early game (< 12 unique cards): never eligible
+  const earlyCtx = makeCtx({
+    random: () => 0.999,
+    collection: {
+      "022|normal": 1,
+      "046|normal": 1,
+      "005|normal": 1,
+      "010|normal": 1,
+      "012|normal": 1,
+      "020|normal": 1,
+    },
+  });
+  earlyCtx.bookState.stats = { eventsDone: 2 };
   earlyCtx.bookState.islandMap = { ...createEmptyIslandMapState(), unlocked: true, unlockedSites: ["masadora_shop", "antokiba_rps"] };
-  earlyCtx.bookState.unlockedPacks = ["relic", "spell", "dorias"];
+  earlyCtx.bookState.unlockedPacks = ["relic", "spell"];
   earlyCtx.bookState.adventure!.journeySinceRare = 6;
   const earlyPicked = startJourneyStoryEvent(earlyCtx.bookState, { nature: "fortune", ctx: earlyCtx });
-  assert.notEqual(earlyPicked.id, "antokiba_trade_invite", "early game must not roll antokiba_trade_invite");
+  assert.notEqual(earlyPicked.id, "antokiba_trade_invite", "below 12 unique cards must not roll antokiba_trade_invite");
 
-  // Mid-game+: map unlocked + pure_slot unlocked + eventsDone >= 10 -> eligible and unlocks antokiba_trade
+  // Early progression (>= 12 unique cards + map unlocked): guaranteed to roll and unlocks antokiba_trade
   const midCtx = makeCtx();
-  midCtx.bookState.stats = { eventsDone: 12 };
-  midCtx.bookState.unlockedPacks = ["relic", "spell", "dorias", "pure_slot"];
+  midCtx.bookState.stats = { eventsDone: 2 };
+  midCtx.bookState.unlockedPacks = ["relic", "spell"];
   midCtx.bookState.islandMap = { ...createEmptyIslandMapState(), unlocked: true, unlockedSites: ["masadora_shop", "antokiba_rps"] };
   const started = startJourneyStoryEvent(midCtx.bookState, {
     nature: "fortune",
-    eventId: "antokiba_trade_invite",
     ctx: midCtx,
   });
   assert.equal(started.id, "antokiba_trade_invite");
@@ -888,6 +897,12 @@ test("antokiba_trade_invite gates Exchange Shop behind a mid-game one-time event
     ctx: midCtx,
   });
   assert.notEqual(retryForced.id, "antokiba_trade_invite", "consumed trade shop event must never return");
+
+  // At 14+ unique cards (after Trade Shop unlocked), Risk Dice (dorias_triple_dice) arrives early before mid-game #025
+  const diceOwned = new Set([...midCtx.owned, "032", "033", "034", "035", "036", "037", "038", "039", "040", "041", "042", "043", "044", "045"]);
+  const diceCtx = makeCtx({ owned: diceOwned, bookState: midCtx.bookState });
+  const diceStarted = startJourneyStoryEvent(diceCtx.bookState, { nature: "fortune", ctx: diceCtx });
+  assert.equal(diceStarted.id, "dorias_triple_dice");
 });
 
 test("chapter choices preview the saved reward, then grant it once together with the chosen bonus", () => {
@@ -903,14 +918,14 @@ test("chapter choices preview the saved reward, then grant it once together with
     assert.equal(view.storyRewardText, story.rewardText);
     assert.match(view.choices[0].label, /随机副词条/);
     assert.match(view.choices[0].sublabel!, /升阶/);
-    assert.match(view.choices[1].label, /15 金币/);
-    assert.match(view.choices[2].label, /透视.*防壁/);
+    assert.match(view.choices[1].label, /45 金币/);
+    assert.match(view.choices[2].label, /实战咒语.*快进/);
     assert.equal(JSON.stringify(state), saved);
     const { outcome } = resolveJourneyEventChoice(ctx.bookState, { choiceId, targetCardId: "022" }, ctx);
     assert.ok(outcome.text.startsWith(story.rewardText));
     assert.deepEqual(outcome.delta.freePacks, { spell: 1 });
-    assert.equal(outcome.delta.coins, choiceId === "story_bonus_coins" ? 15 : 0);
-    assert.deepEqual(outcome.delta.cards.map((c) => c.id), choiceId === "story_bonus_spell" ? ["1002", "1003"] : []);
+    assert.equal(outcome.delta.coins, choiceId === "story_bonus_coins" ? 45 : 0);
+    assert.deepEqual(outcome.delta.cards.map((c) => c.id), choiceId === "story_bonus_spell" ? ["1002", "1003", "1021"] : []);
     assert.deepEqual(outcome.delta.affixChanges.map((a) => a.cardId), choiceId === "story_bonus_affix" ? ["022"] : []);
     assert.throws(() => resolveJourneyEventChoice(ctx.bookState, { choiceId }, ctx), { code: "NO_EVENT" });
   }
@@ -929,7 +944,7 @@ test("already-unlocked packs show actual compensation, and a fully maxed card ca
   assert.ok(!view.choices[0].targetCandidates!.some((c) => c.cardId === "022"));
   assert.throws(() => resolveJourneyEventChoice(ctx.bookState, { choiceId: "story_bonus_affix", targetCardId: "022" }, ctx), { code: "INVALID_TARGET" });
   const { outcome } = resolveJourneyEventChoice(ctx.bookState, { choiceId: "story_bonus_coins" }, ctx);
-  assert.equal(outcome.delta.coins, 45);
+  assert.equal(outcome.delta.coins, 75);
   assert.deepEqual(outcome.delta.packs, []);
   assert.doesNotMatch(outcome.text, /券|主线里程碑/);
 });

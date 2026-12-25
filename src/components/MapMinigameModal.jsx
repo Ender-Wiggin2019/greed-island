@@ -16,6 +16,9 @@ import {
   playAffixLine,
   playBubbleMistake,
   playClick,
+  playDiceLucky,
+  playDiceToss,
+  playDiceUnlucky,
   playGainMaterialize,
   playPageTurn,
 } from "../utils/sound";
@@ -160,9 +163,10 @@ export default function MapMinigameModal({
     if (siteId === "dorias_casino") {
       return [
         ...(match?.shieldAvailable
-          ? [{ id: "safe_roll", title: "携圣骑士护符掷骰", subtitle: "若掷出 20 号大凶面，护符将代为挡灾一次" }]
+          ? [{ id: "safe_roll", title: "护符稳掷（19/20 大吉）", subtitle: "若翻出 20 号大凶面，圣骑士护符代为挡灾重掷" }]
           : []),
-        { id: "bold_roll", title: "直接掷骰", subtitle: "二十面体 1–19 为大吉，20 为大凶" },
+        { id: "bold_roll", title: "顺势加注（19/20 大吉 · 彩头 +8）", subtitle: "不用护符直面二十面体，过关即累计 +8 桌面彩头" },
+        { id: "edge_roll", title: "高危倍注（16/20 大吉 · 彩头 +20）", subtitle: "1–16 大吉，17–20 触发大凶；高风险换丰厚彩头" },
       ];
     }
     const q = resolveLimeiroQuizQuestion(match?.questionIds, round);
@@ -189,6 +193,7 @@ export default function MapMinigameModal({
     if (busy || status !== "active" || !onPlay) return;
     const origin = anchorPointOf(el);
     playClick();
+    if (siteId === "dorias_casino") playDiceToss();
     setPickedChoiceId(choiceId);
     setUiPhase("committing");
     setError("");
@@ -208,9 +213,11 @@ export default function MapMinigameModal({
       if (res?.won) {
         playAffixLine("SS", { exclusive: true, index: 0 });
       } else if (outcome === "win") {
-        playGainMaterialize();
+        if (siteId === "dorias_casino") playDiceLucky(round);
+        else playGainMaterialize();
       } else if (outcome === "lose") {
-        playBubbleMistake();
+        if (siteId === "dorias_casino") playDiceUnlucky();
+        else playBubbleMistake();
       } else {
         playPageTurn();
       }
@@ -255,12 +262,16 @@ export default function MapMinigameModal({
       };
     }
     if (siteId === "dorias_casino") {
+      const potSoFar = history.reduce((sum, row) => {
+        if (row.outcome !== "win") return sum;
+        return sum + (row.choiceLabel?.includes("高危倍注") ? 20 : row.choiceLabel?.includes("顺势加注") ? 8 : 0);
+      }, 0);
       return {
-        eyebrow: `第 ${round} / ${totalRounds} 掷 · 二十面风险骰`,
-        text: "里克奇把骰子推到你手边：「连着掷出三次大吉，我就把暗室里的秘宝交给你。」",
+        eyebrow: `第 ${round} / ${totalRounds} 掷 · 二十面风险骰${potSoFar > 0 ? ` · 彩头 +${potSoFar} 金币` : ""}`,
+        text: "里克奇将沉甸甸的暗红二十面体推到你手边：「三连大吉即可清台！押得越险，桌面彩头越丰厚；若你已有真品风险骰子，通关还会唤起真骰共鸣。」",
         tell: match?.shieldAvailable
-          ? "圣骑士护符（1/1）正闪烁微光，可为你抵挡一次大凶。"
-          : "护符已消耗——接下来每一掷都将直面十九面大吉与一面大凶。",
+          ? "圣骑士护符（1/1）就绪：选「护符稳掷」可免疫一次 20 号大凶，或改选加注搏更高彩头。"
+          : "护符已消耗——选择稳妥的 19/20 顺势加注，还是搏 16/20 的高危倍注？",
         insight: null,
       };
     }
@@ -275,7 +286,7 @@ export default function MapMinigameModal({
         : `${totalRounds} 题满分折桂 · 答错即淘汰`,
       insight: null,
     };
-  }, [siteId, round, totalRounds, hasInsightBuff, match?.shieldAvailable, match?.questionIds]);
+  }, [siteId, round, totalRounds, hasInsightBuff, match?.shieldAvailable, match?.questionIds, match?.history]);
 
   const quizFeaturedCardIds = siteId === "limeiro_quiz" ? (roundPrompt.cardIds || []) : [];
 
@@ -501,7 +512,10 @@ export default function MapMinigameModal({
                   <div className="mg-feedback-head">
                     <b>
                       {siteId === "dorias_casino" && lastLog.rollValue != null && (
-                        <IcosahedronGlyph size={16} accent={lastLog.rollValue === 20} />
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, marginRight: 6 }}>
+                          <IcosahedronGlyph size={16} accent={lastLog.outcome === "lose" || lastLog.outcome === "shielded"} />
+                          <span>[{lastLog.rollValue}/20]</span>
+                        </span>
                       )}
                       {lastLog.stageLabel} · {lastLog.choiceLabel}
                     </b>

@@ -385,11 +385,9 @@ export type PlatformNavTarget =
   | { readonly type: "url"; readonly url: string };
 
 export type LeaderboardMetricKey =
-  | "collection"
-  | "stereoAlt"
-  | "riskDiceStreak"
-  | "duelScore"
-  | "achievements";
+  | "hunterStar"
+  | "bounty"
+  | "wealth";
 
 export type LeaderboardPeriod = "all" | "month" | "week" | "day";
 

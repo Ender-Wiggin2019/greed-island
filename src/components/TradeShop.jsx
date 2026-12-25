@@ -17,6 +17,7 @@ const products = Object.entries(TRADE_ITEMS);
 const summaries = {
   S01: "永久装备 · 开包快进",
   S02: "永久解锁全卡池十连",
+  S03: "永久解锁 · 梦境模拟演练",
 };
 const timer = ms => [3600, 60, 1].map(n => String(Math.floor(ms / 1000 / n) % 60).padStart(2, "0")).join(":");
 
@@ -32,7 +33,7 @@ export function AntokibaScene() {
   );
 }
 
-function TradeDetail({ view, onClose, onSubmit, busy, error, shop, coins, byId, onGoToPack }) {
+function TradeDetail({ view, onClose, onSubmit, busy, error, shop, coins, byId, onGoToPack, onGoToArena }) {
   const { lang, t } = useI18n();
   const { itemId, offer, received, use, reward } = view;
   const item = TRADE_ITEMS[itemId];
@@ -46,10 +47,12 @@ function TradeDetail({ view, onClose, onSubmit, busy, error, shop, coins, byId, 
   const sold = offer && shop.offers.find(o => o.cardId === offer.cardId)?.sold;
   const canUse = !buy && item && shop.stock[itemId];
   const pass = itemId === "S02";
-  const action = pass ? "去魔法商店选购" : shop.heavenEquipped ? "卸下" : "装备";
-  const title = received ? t(pass ? "十连抽卡包已永久解锁" : "交易成功") : use ? t("我的道具") : t("确认购买");
+  const mirror = itemId === "S03";
+  const action = pass ? "去魔法商店选购" : mirror ? "前往梦境演练" : shop.heavenEquipped ? "卸下" : "装备";
+  const title = received ? t(pass ? "十连抽卡包已永久解锁" : mirror ? "梦境演练已永久开启" : "交易成功") : use ? t("我的道具") : t("确认购买");
   function doUse() {
     if (pass) onGoToPack();
+    else if (mirror) onGoToArena?.();
     else onSubmit("trade/use", { itemId });
   }
   return (
@@ -60,7 +63,7 @@ function TradeDetail({ view, onClose, onSubmit, busy, error, shop, coins, byId, 
           <span className="trade-wallet">{t("余额")} <Coins value={coins} /></span>
           <button className="gi-btn" type="button" disabled={busy || coins < cost || sold}
             onClick={() => onSubmit("trade/buy", { itemId, cardId: offer?.cardId, variant: offer?.variant, expectedCost: cost })}>
-            {t(sold ? "已售罄" : coins < cost ? "金币不足" : pass ? "永久解锁" : "购买")} <Coins value={cost} />
+            {t(sold ? "已售罄" : coins < cost ? "金币不足" : (pass || mirror) ? "永久解锁" : "购买")} <Coins value={cost} />
           </button>
         </> : <>
           <button type="button" className="gi-btn gi-btn--night" disabled={busy} onClick={onClose}>{t("返回交换店")}</button>
@@ -80,7 +83,7 @@ function TradeDetail({ view, onClose, onSubmit, busy, error, shop, coins, byId, 
   );
 }
 
-export default function TradeShop({ userId, book, byId, now, coins, onAction, onGoToPack, onSeries, onClose }) {
+export default function TradeShop({ userId, book, byId, now, coins, onAction, onGoToPack, onGoToArena, onSeries, onClose }) {
   const { t, tx } = useI18n();
   const [view, setView] = useState(null);
   const [issue, setIssue] = useState("");
@@ -194,7 +197,7 @@ export default function TradeShop({ userId, book, byId, now, coins, onAction, on
             </header>
             {products.map(([id, item]) => {
               const owned = Boolean(stock[id]);
-              const status = id === "S02" ? "已解锁" : shop.heavenEquipped ? "已装备" : "装备";
+              const status = id === "S02" || id === "S03" ? "已解锁" : shop.heavenEquipped ? "已装备" : "装备";
               return (
                 <button type="button" className="trade-product" key={id} disabled={busy}
                   onClick={() => inspect({ itemId: id, use: owned })}>
@@ -214,7 +217,7 @@ export default function TradeShop({ userId, book, byId, now, coins, onAction, on
           </section>
         </div>
         {view && <TradeDetail view={view} onClose={close} onSubmit={submit} busy={busy} error={tx(issue)}
-          shop={shop} byId={byId} coins={coins} onGoToPack={onGoToPack} />}
+          shop={shop} byId={byId} coins={coins} onGoToPack={onGoToPack} onGoToArena={onGoToArena} />}
       </>}
     </section>
   );

@@ -1,10 +1,14 @@
 import { isTradeCard, makeTradeShelf, repriceTradeShelf, tradeDay } from "./trade-shelf.ts";
 
-// Both S items are permanent entitlements, separate from the playable catalog.
+// S-series items are permanent entitlements, separate from the playable catalog.
 export const TRADE_ITEMS = Object.freeze({
-  S01: { name: "天堂制造", en: "Made in Heaven", rank: "SS", description: "装备后，点击开包右上角的快进键，直接查看整包结果。可反复装备。", price: 1680 },
+  S03: { name: "幻梦演武镜", en: "Dream Sparring Mirror", rank: "A", description: "获得后自动生效。在岩石荒地战斗场开启「梦境演练」，可与已结识对手无损模拟切磋（不耗咒语，不计实战战利品）。", price: 220 },
   S02: { name: "十连抽卡包解锁券", en: "Ten-Draw Pack Pass", rank: "B", description: "获得后自动生效。永久解锁魔法商店的十连抽卡包，每包从指定卡、道具卡和咒语卡中随机抽取 10 张。卡包需另购。", price: 680 },
+  S01: { name: "天堂制造", en: "Made in Heaven", rank: "SS", description: "装备后，点击开包右上角的快进键，直接查看整包结果。可反复装备。", price: 1680 },
 });
+
+export const DREAM_MIRROR_ITEM_ID = "S03";
+export const hasDreamMirror = (book) => book?.tradeShop?.stock?.[DREAM_MIRROR_ITEM_ID] === 1;
 
 const PRICE_VERSION = 2;
 export const tradeShelfReady = (shop, day) => shop?.day === day && shop.priceVersion === PRICE_VERSION;

@@ -1,19 +1,89 @@
-import React, { useEffect, useState } from "react";
-import { Check, ChevronRight, Gift, PackageOpen, Play, RefreshCw, Sparkles, Trophy, UserPlus, Zap } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Award, Check, ChevronRight, Coins, Crosshair, Gift, PackageOpen, Play, RefreshCw, Sparkles, Star, Trophy, UserPlus, UserRound, Zap } from "lucide-react";
 import { useCapabilities, useEntitlementStates, usePlatform } from "@gi/runtime-contract/react";
 import Dialog from "./Dialog";
+import { Coin } from "./Coin";
 import { series } from "../game";
 import { playClick } from "../utils/sound";
 import { useI18n } from "../i18n/react.jsx";
 import "../styles/platform-perks.css";
 
 const BOARD_TABS = [
-  { key: "collection", label: "图鉴收集榜" },
-  { key: "stereoAlt", label: "珍藏异画榜" },
-  { key: "riskDiceStreak", label: "风险骰子连胜" },
-  { key: "duelScore", label: "念对决高分" },
-  { key: "achievements", label: "综合成就榜" },
+  {
+    key: "hunterStar",
+    label: "猎人星级榜",
+    caption: "依据图鉴广度、全幅/立体藏品、SS 词条与隐藏管理员卡综合评定",
+    unit: "星级分",
+  },
+  {
+    key: "bounty",
+    label: "悬赏榜",
+    caption: "依据正式猎人实战、首领印记、安多奇拔悬赏令与地图试炼评定",
+    unit: "赏金",
+  },
+  {
+    key: "wealth",
+    label: "财力榜",
+    caption: "依据 Book! 工作台产金累计、现存金币与卡包资产综合评定",
+    unit: "金币",
+  },
 ];
+
+function hunterStarTier(score) {
+  const n = Math.max(0, Number(score) || 0);
+  if (n >= 5500) return { label: "十二支", stars: 3, kind: "zodiac" };
+  if (n >= 3500) return { label: "三星猎人", stars: 3, kind: "star3" };
+  if (n >= 2000) return { label: "二星猎人", stars: 2, kind: "star2" };
+  if (n >= 900) return { label: "一星猎人", stars: 1, kind: "star1" };
+  if (n >= 300) return { label: "职业猎人", stars: 0, kind: "pro" };
+  return { label: "见习猎人", stars: 0, kind: "rookie" };
+}
+
+function RankAvatar({ src, nickname }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+  const cleanSrc = typeof src === "string" ? src.trim() : "";
+  const initial = (typeof nickname === "string" && nickname.trim() ? nickname.trim()[0] : "").toUpperCase();
+  if (cleanSrc && !failed) {
+    return (
+      <span className="gi-rank-avatar">
+        <img
+          src={cleanSrc}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      </span>
+    );
+  }
+  return (
+    <span className="gi-rank-avatar is-fallback" aria-hidden="true">
+      {initial || <UserRound size={15} />}
+    </span>
+  );
+}
+
+function HunterStarBadge({ score }) {
+  const tier = hunterStarTier(score);
+  return (
+    <span className={`gi-star-badge is-${tier.kind}`}>
+      {tier.kind === "zodiac" ? (
+        <Award size={11} aria-hidden="true" />
+      ) : tier.stars > 0 ? (
+        <span className="gi-star-icons" aria-hidden="true">
+          {Array.from({ length: tier.stars }, (_, i) => (
+            <Star key={i} size={10} fill="currentColor" strokeWidth={2.2} />
+          ))}
+        </span>
+      ) : null}
+      <span>{tier.label}</span>
+    </span>
+  );
+}
 
 function formatRewardLine(reward) {
   if (reward.label) return reward.label;
@@ -28,6 +98,7 @@ function formatRewardLine(reward) {
 
 export default function PlatformPerksModal({
   initialTab = "perks",
+  myNickname = "",
   onClaimOffer,
   onOpenVoucher,
   onClose,
@@ -52,13 +123,29 @@ export default function PlatformPerksModal({
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState("");
 
-  // Leaderboard tab state
-  const [metric, setMetric] = useState("collection");
+  // Leaderboard tab state (restrained 3-board Easter egg inside Gift modal)
+  const [metric, setMetric] = useState("hunterStar");
   const [period, setPeriod] = useState("all");
   const [boardLoading, setBoardLoading] = useState(false);
   const [boardData, setBoardData] = useState({ total: null, list: [] });
   const [myRank, setMyRank] = useState(null);
   const [boardError, setBoardError] = useState("");
+  const activeBoard = useMemo(
+    () => BOARD_TABS.find((b) => b.key === metric) || BOARD_TABS[0],
+    [metric],
+  );
+  const myPercentile = useMemo(() => {
+    if (!myRank?.ranked || !boardData.total || boardData.total < 5 || myRank.rank <= 0) return null;
+    if (myRank.rank === 1) return 99;
+    return Math.max(1, Math.min(99, Math.round(((boardData.total - myRank.rank) / boardData.total) * 100)));
+  }, [boardData.total, myRank]);
+  const gapToPrev = useMemo(() => {
+    if (!myRank?.ranked || myRank.rank <= 1) return null;
+    const prev = boardData.list.find((e) => e.rank === myRank.rank - 1);
+    if (!prev) return null;
+    const diff = Number(prev.score) - Number(myRank.score);
+    return diff > 0 ? diff : null;
+  }, [boardData.list, myRank]);
 
   useEffect(() => {
     if (tab === "perks" && platform?.entitlements) {
@@ -277,15 +364,24 @@ export default function PlatformPerksModal({
         {tab === "rank" && showRankTab && (
           <div className="gi-rank-body">
             <div className="gi-rank-controls">
-              <div className="gi-rank-pills">
+              <div className="gi-rank-pills" role="tablist" aria-label={t("排行榜分类")}>
                 {BOARD_TABS.map((b) => (
                   <button
                     key={b.key}
                     type="button"
+                    role="tab"
+                    aria-selected={metric === b.key}
                     className={"gi-rank-pill" + (metric === b.key ? " is-active" : "")}
                     onClick={() => { playClick(); setMetric(b.key); }}
                   >
-                    {t(b.label)}
+                    {b.key === "hunterStar" ? (
+                      <Star size={12} aria-hidden="true" />
+                    ) : b.key === "bounty" ? (
+                      <Crosshair size={12} aria-hidden="true" />
+                    ) : (
+                      <Coins size={12} aria-hidden="true" />
+                    )}
+                    <span>{t(b.label)}</span>
                   </button>
                 ))}
               </div>
@@ -308,17 +404,37 @@ export default function PlatformPerksModal({
               </div>
             </div>
 
+            <p className="gi-rank-caption">{t(activeBoard.caption)}</p>
+
             <div className="gi-rank-mine">
-              {myRank?.ranked ? (
-                <span>
-                  {t("我的排名：第 {rank} 名 · {score} 分", { rank: myRank.rank, score: myRank.score })}
-                </span>
-              ) : (
-                <span>{t("我的排名：暂未上榜（开包或达成挑战后自动上榜）")}</span>
-              )}
-              {boardData.total != null && (
-                <small>{t("共 {n} 位猎人参与", { n: boardData.total })}</small>
-              )}
+              <div className="gi-rank-mine-main">
+                {myRank?.ranked ? (
+                  <>
+                    <span className="gi-rank-mine-pos">
+                      {t("我的排名：第 {rank} 名", { rank: myRank.rank })}
+                    </span>
+                    <span className="gi-rank-mine-val">
+                      {metric === "wealth" && <Coin size="xs" />}
+                      <strong>{Number(myRank.score).toLocaleString("zh-CN")}</strong>
+                      {metric !== "wealth" && <em>{t(activeBoard.unit)}</em>}
+                    </span>
+                    {metric === "hunterStar" && <HunterStarBadge score={myRank.score} />}
+                  </>
+                ) : (
+                  <span>{t("暂未上榜（继续开包、对战或经营工作台后自动记录）")}</span>
+                )}
+              </div>
+              <div className="gi-rank-mine-meta">
+                {myPercentile != null && (
+                  <span>{t("超越 {pct}% 猎人", { pct: myPercentile })}</span>
+                )}
+                {gapToPrev != null && (
+                  <span>{t("距上一名差 {diff}", { diff: gapToPrev.toLocaleString("zh-CN") })}</span>
+                )}
+                {boardData.total != null && (
+                  <small>{t("共 {n} 位猎人", { n: boardData.total })}</small>
+                )}
+              </div>
             </div>
 
             {boardError ? (
@@ -329,13 +445,36 @@ export default function PlatformPerksModal({
               <p className="gi-rank-empty">{t("当前周期还没有猎人上榜，快来拿下第一名！")}</p>
             ) : (
               <ol className="gi-rank-list">
-                {boardData.list.map((entry) => (
-                  <li key={`${entry.rank}-${entry.nickname}`} className={entry.rank <= 3 ? `is-top is-top-${entry.rank}` : ""}>
-                    <span className="gi-rank-pos">#{entry.rank}</span>
-                    <span className="gi-rank-name">{entry.nickname}</span>
-                    <strong className="gi-rank-score">{entry.score}</strong>
-                  </li>
-                ))}
+                {boardData.list.map((entry) => {
+                  const isMe = Boolean(
+                    (myRank?.ranked && entry.rank === myRank.rank && Number(entry.score) === Number(myRank.score)) ||
+                      (myNickname && entry.nickname === myNickname && myRank?.ranked && entry.rank === myRank.rank),
+                  );
+                  return (
+                    <li
+                      key={`${entry.rank}-${entry.nickname}`}
+                      className={
+                        (entry.rank <= 3 ? `is-top is-top-${entry.rank}` : "") +
+                        (isMe ? " is-me" : "")
+                      }
+                    >
+                      <span className="gi-rank-pos">#{entry.rank}</span>
+                      <RankAvatar src={entry.avatar} nickname={entry.nickname} />
+                      <div className="gi-rank-who">
+                        <div className="gi-rank-who-top">
+                          <span className="gi-rank-name">{entry.nickname || t("无名猎人")}</span>
+                          {isMe && <em className="gi-rank-me-tag">{t("我")}</em>}
+                        </div>
+                        {metric === "hunterStar" && <HunterStarBadge score={entry.score} />}
+                      </div>
+                      <strong className="gi-rank-score">
+                        {metric === "wealth" && <Coin size="xs" />}
+                        <span>{Number(entry.score).toLocaleString("zh-CN")}</span>
+                        {metric === "bounty" && <small>{t("赏金")}</small>}
+                      </strong>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </div>

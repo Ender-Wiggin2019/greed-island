@@ -18,14 +18,47 @@ import type { ToyError, ToySdk } from "./sdk-types.ts";
 
 const MIN_SCORE = -16_777_216;
 const MAX_SCORE = 16_777_215;
+const STORAGE_KEY = "gi_bili_lb_submitted_v2";
 
 export const DEFAULT_BOARD_MAP: Readonly<Record<LeaderboardMetricKey, number>> = Object.freeze({
-  collection: 1,
-  stereoAlt: 2,
-  riskDiceStreak: 3,
-  duelScore: 4,
-  achievements: 5,
+  hunterStar: 1,
+  bounty: 4,
+  wealth: 5,
 });
+
+function readSessionCache(): Map<number, number> {
+  const cache = new Map<number, number>();
+  try {
+    const raw = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(STORAGE_KEY) : null;
+    if (!raw) return cache;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed && typeof parsed === "object") {
+      for (const [k, v] of Object.entries(parsed)) {
+        const board = Number(k);
+        const score = Number(v);
+        if (Number.isInteger(board) && board >= 1 && board <= 5 && Number.isFinite(score)) {
+          cache.set(board, Math.floor(score));
+        }
+      }
+    }
+  } catch {
+    /* ignore storage restrictions */
+  }
+  return cache;
+}
+
+function writeSessionCache(cache: Map<number, number>): void {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    const obj: Record<string, number> = {};
+    for (const [board, score] of cache.entries()) {
+      obj[String(board)] = score;
+    }
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    /* ignore storage restrictions */
+  }
+}
 
 export function createBilibiliLeaderboardAdapter(options: {
   sdk: ToySdk | null;
@@ -34,7 +67,7 @@ export function createBilibiliLeaderboardAdapter(options: {
 }): LeaderboardAdapter {
   const { sdk, isSupported } = options;
   const map: Record<LeaderboardMetricKey, number> = { ...DEFAULT_BOARD_MAP, ...(options.boardMap ?? {}) };
-  const lastSubmitted = new Map<number, number>();
+  const lastSubmitted = readSessionCache();
 
   function boardOf(metric: LeaderboardMetricKey): number {
     const b = map[metric] ?? 1;
@@ -54,6 +87,7 @@ export function createBilibiliLeaderboardAdapter(options: {
       const res = await sdk.submitScore({ board, score });
       const best = Math.max(score, Number(res?.score) || score);
       lastSubmitted.set(board, best);
+      writeSessionCache(lastSubmitted);
       return { score: best };
     },
     async getBoard(metric, period: LeaderboardPeriod = "all", limit = 50): Promise<LeaderboardBoardResult> {
@@ -90,6 +124,7 @@ export function createBilibiliLeaderboardAdapter(options: {
       if (boards.length === 0) return;
       await sdk.clearScore({ boards });
       for (const b of boards) lastSubmitted.delete(b);
+      writeSessionCache(lastSubmitted);
     },
   };
 }

@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBilibiliIdentityAdapter, createBilibiliPlatform, packEnvelopeToCloudItems, type ToyUserProfileResp } from "./index.ts";
+import {
+  DEFAULT_BOARD_MAP,
+  createBilibiliIdentityAdapter,
+  createBilibiliLeaderboardAdapter,
+  createBilibiliPlatform,
+  packEnvelopeToCloudItems,
+  type ToyUserProfileResp,
+} from "./index.ts";
 import { createMockToySdk } from "@gi/platform-mock/mock-toy-sdk";
 import { createBilibiliOffers } from "../../../apps/bilibili-toy/src/offers.ts";
 
@@ -316,12 +323,18 @@ test("Bilibili leaderboard deduplicates submits, inputSafety blocks rejected/rat
   assert.equal(latestTop, 64);
   off();
 
-  // Leaderboard submit + rank info
-  const s1 = await platform.leaderboard!.submit("collection", 42);
-  assert.equal(s1?.score, 42);
-  const board = await platform.leaderboard!.getBoard("collection", "all", 10);
+  // Leaderboard submit + rank info across the 3 boards (hunterStar=1, bounty=4, wealth=5)
+  const s1 = await platform.leaderboard!.submit("hunterStar", 1240);
+  assert.equal(s1?.score, 1240);
+  const board = await platform.leaderboard!.getBoard("hunterStar", "all", 10);
   assert.equal(board.total, 1);
-  assert.equal(board.list[0].score, 42);
+  assert.equal(board.list[0].score, 1240);
+  const s2 = await platform.leaderboard!.submit("bounty", 550);
+  assert.equal(s2?.score, 550);
+  const s3 = await platform.leaderboard!.submit("wealth", 9800);
+  assert.equal(s3?.score, 9800);
+  const wealthBoard = await platform.leaderboard!.getBoard("wealth", "all", 10);
+  assert.equal(wealthBoard.list[0].score, 9800);
 
   // Input safety rejects forbidden word and fails closed on rate limit
   const badText = await platform.identity!.checkInputSafety!("包含违禁词的名字", "nickname");
@@ -431,4 +444,47 @@ test("checkInputSafety distinguishes not_logged_in and unsupported from rejected
   const previewRes = await timeoutPlatform.identity!.checkInputSafety!("小杰", "nickname");
   assert.equal(previewRes.passed, false);
   assert.equal(previewRes.status, "unsupported");
+});
+
+test("Toy leaderboard maps the 3 boards (hunterStar=1, bounty=4, wealth=5) and persists dedup across reloads", async () => {
+  assert.deepEqual(DEFAULT_BOARD_MAP, { hunterStar: 1, bounty: 4, wealth: 5 });
+
+  const mem = new Map<string, string>();
+  const origSession = (globalThis as Record<string, unknown>).sessionStorage;
+  (globalThis as Record<string, unknown>).sessionStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, v); },
+    removeItem: (k: string) => { mem.delete(k); },
+  };
+  try {
+    const { sdk } = createMockToySdk({ env: "app", loggedIn: true });
+    let submits = 0;
+    const origSubmit = sdk.submitScore.bind(sdk);
+    sdk.submitScore = async (req) => {
+      submits += 1;
+      return origSubmit(req);
+    };
+
+    const lb1 = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
+    await lb1.submit("hunterStar", 1500);
+    await lb1.submit("hunterStar", 1400);
+    assert.equal(submits, 1, "non-increasing score in same session is deduplicated");
+
+    // Simulate page reload -> new adapter reads sessionStorage cache and skips duplicate submit
+    const lb2 = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
+    await lb2.submit("hunterStar", 1500);
+    assert.equal(submits, 1, "reloaded adapter skips duplicate submit via sessionStorage cache");
+
+    // Strictly higher score submits cleanly
+    await lb2.submit("hunterStar", 1800);
+    assert.equal(submits, 2);
+
+    // clearMine clears cache so subsequent submit succeeds
+    await lb2.clearMine!(["hunterStar"]);
+    await lb2.submit("hunterStar", 100);
+    assert.equal(submits, 3);
+  } finally {
+    if (origSession === undefined) delete (globalThis as Record<string, unknown>).sessionStorage;
+    else (globalThis as Record<string, unknown>).sessionStorage = origSession;
+  }
 });

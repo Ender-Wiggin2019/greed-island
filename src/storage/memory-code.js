@@ -21,7 +21,7 @@ import { clampLuck, MAX_LUCK, RISK_DICE_CHARGE, TORAEMON_POCKET } from "../game-
 import { CompactCodecError, lzCompress, lzDecompress } from "./compact-lz.js";
 import { RansCodecError } from "./compact-rans.js";
 import { decodeProgressV2Payload, encodeProgressV2Payload } from "./memory-code-codec.js";
-import { CODEC_SCHEMA_V2, CODEC_SCHEMA_V3 } from "./memory-code-schema.js";
+import { CODEC_SCHEMA_V2, CODEC_SCHEMA_V3, CODEC_SCHEMA_V4 } from "./memory-code-schema.js";
 import { sanitizeExtensions } from "@gi/runtime-contract/extensions";
 import {
   bytesToUtf8,
@@ -103,7 +103,8 @@ const MEMORY_CODE_STEREO_VERSION = 2;
 const GI2_SUBVERSION_LEGACY = 1;
 const GI2_SUBVERSION_RANS_V2 = 2;
 const GI2_SUBVERSION_RANS_V3 = 3;
-const GI2_SUBVERSION = GI2_SUBVERSION_RANS_V3;
+const GI2_SUBVERSION_RANS_V4 = 4;
+const GI2_SUBVERSION = GI2_SUBVERSION_RANS_V4;
 const GI2_SALT_LENGTH = 4;
 const GI2_MAC_LENGTH = 16; // 128-bit keyed HMAC-SHA256 tag
 const GI2_MAX_DECOMPRESSED_BYTES = 512_000;
@@ -562,8 +563,17 @@ export function encodeFullMemoryCode(
 
   let envelope;
   const targetSubVersion = Number(subVersion);
-  if (targetSubVersion === GI2_SUBVERSION_RANS_V2 || targetSubVersion === GI2_SUBVERSION_RANS_V3) {
-    const schema = targetSubVersion === GI2_SUBVERSION_RANS_V3 ? CODEC_SCHEMA_V3 : CODEC_SCHEMA_V2;
+  if (
+    targetSubVersion === GI2_SUBVERSION_RANS_V2 ||
+    targetSubVersion === GI2_SUBVERSION_RANS_V3 ||
+    targetSubVersion === GI2_SUBVERSION_RANS_V4
+  ) {
+    const schema =
+      targetSubVersion === GI2_SUBVERSION_RANS_V4
+        ? CODEC_SCHEMA_V4
+        : targetSubVersion === GI2_SUBVERSION_RANS_V3
+          ? CODEC_SCHEMA_V3
+          : CODEC_SCHEMA_V2;
     const { ransBytes, overflowBytes, hasOverflow, diagnostics } = encodeProgressV2Payload(
       {
         coins: safeCoins,
@@ -786,7 +796,12 @@ function decodeMemoryCodeV2Rans(envelope, hasOverflow, subVersion = GI2_SUBVERSI
       throw new MemoryCodeError("MEMORY_CODE_CORRUPT", "记忆码扩展数据缺失。");
     }
   }
-  const schema = subVersion === GI2_SUBVERSION_RANS_V3 ? CODEC_SCHEMA_V3 : CODEC_SCHEMA_V2;
+  const schema =
+    subVersion === GI2_SUBVERSION_RANS_V4
+      ? CODEC_SCHEMA_V4
+      : subVersion === GI2_SUBVERSION_RANS_V3
+        ? CODEC_SCHEMA_V3
+        : CODEC_SCHEMA_V2;
   let decoded;
   try {
     decoded = decodeProgressV2Payload(ransBytes, overflowBytes, schema);
@@ -875,7 +890,11 @@ function decodeMemoryCodeV2(b64Part) {
   if ((envFlags & 0xf0) !== 0) {
     throw new MemoryCodeError("MEMORY_CODE_VERSION", `不支持的记忆码版本（v${subVersion}）。`);
   }
-  if (subVersion === GI2_SUBVERSION_RANS_V2 || subVersion === GI2_SUBVERSION_RANS_V3) {
+  if (
+    subVersion === GI2_SUBVERSION_RANS_V2 ||
+    subVersion === GI2_SUBVERSION_RANS_V3 ||
+    subVersion === GI2_SUBVERSION_RANS_V4
+  ) {
     return decodeMemoryCodeV2Rans(envelope, Boolean(envFlags & 0x01), subVersion);
   }
   if (subVersion !== GI2_SUBVERSION_LEGACY) {

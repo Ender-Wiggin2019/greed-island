@@ -603,3 +603,46 @@ test("99/100 Designated Pocket auto-unlocks Limeiro Castle, enforces legacy comp
   assert.ok(book99.catalogStereoUnlocked.includes("000"));
   assert.ok(book99.islandMap.achievements.includes("limeiro_quiz_scholar"));
 });
+
+test("Dorias Casino edge_roll accumulates pot coins, busts on face >= 17, and clears grant #025 EXP resonance", () => {
+  const now = 1_760_000_000_000;
+  const bookState: Record<string, any> = emptyBookState();
+  bookState.islandMap = unlockIslandMapState(null, now, "dorias_casino");
+  bookState.cardExp = { "025": 4 };
+  const collection: Record<string, number> = { "022|normal": 1, "025|normal": 1 };
+  let coins = 100;
+
+  const call = (route: string, body: Record<string, unknown>, rand = 0.25, at = now): Record<string, any> => {
+    const r: Record<string, any> = applyAdventureAction(route, body, {
+      bookState,
+      collection,
+      catalog: CARD_CATALOG,
+      catalogById: CARD_CATALOG_BY_ID,
+      coins,
+      now: at,
+      random: () => rand,
+    } as Record<string, any>);
+    coins += r.coinDelta;
+    return r;
+  };
+
+  // Start and verify edge_roll busts on face 18 (rand = 0.85 -> face 18)
+  call("map/minigame-start", { siteId: "dorias_casino" });
+  const busted = call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.85);
+  assert.equal(busted.response.ended, true);
+  assert.equal(busted.response.won, false);
+  assert.equal(busted.response.roundLog.rollValue, 18);
+
+  // Retry via cooldown and win 3x edge_roll (face 5 <= 16) -> +60 pot coins + #025 EXP +2
+  const retryAt = now + MAP_RETRY_INTERVAL_MS;
+  const start2 = call("map/minigame-start", { siteId: "dorias_casino" }, 0.2, retryAt);
+  assert.equal(start2.response.match.potCoins, 0);
+  const r1 = call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, retryAt + 1000);
+  assert.equal(r1.response.match.potCoins, 20);
+  const r2 = call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, retryAt + 2000);
+  assert.equal(r2.response.match.potCoins, 40);
+  const r3 = call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, retryAt + 3000);
+  assert.equal(r3.response.won, true);
+  assert.equal(r3.coinDelta, 60, "edge_roll pot adds +60 bonus coins on clear");
+  assert.equal(bookState.cardExp["025"], 6, "clearing Dorias Casino resonates with #025 (+2 EXP)");
+});

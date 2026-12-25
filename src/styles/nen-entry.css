@@ -229,6 +229,22 @@
   white-space: nowrap;
 }
 
+.nen-entry-invitations.is-primary,
+.nen-entry-resume.is-primary {
+  border-color: color-mix(in srgb, var(--sun) 65%, transparent);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--sun) 16%, transparent), color-mix(in srgb, var(--night-950) 86%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sun-hi) 18%, transparent);
+}
+
+.nen-entry-duel.is-advantage {
+  border-color: color-mix(in srgb, var(--sun) 52%, transparent);
+}
+
+.nen-entry-duel.is-advantage .nen-entry-duel-copy small {
+  color: var(--sun-hi);
+}
+
 .nen-entry-duel-cta,
 .nen-entry-resume-cta {
   flex: none;

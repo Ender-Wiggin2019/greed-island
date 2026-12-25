@@ -372,9 +372,9 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
   {
     id: "dorias_casino",
     name: "多利亚斯",
-    region: "悬赏都市",
-    subtitle: "风险骰子 · 三连大吉",
-    description: "暗室里传来骰子滚动的声音。连续掷出三次「大吉」即可通关，圣骑士护符能替你挡下一次「大凶」。",
+    region: "悬赏赌坊",
+    subtitle: "命运风险骰台 · 三连押注试胆",
+    description: "二十面体风险骰子在紫红赌桌上泛着寒光。每轮可在护符稳掷、顺势加注或高危倍注间权衡，连过三掷清台夺魁；若已拥有「025 风险骰子」还能触发真骰共鸣增经验。",
     artCardId: "025",
     xPct: 72,
     yPct: 78,
@@ -1278,6 +1278,7 @@ export interface GenericMinigameMatch {
   round: number;
   totalRounds: number;
   shieldAvailable: boolean;
+  potCoins?: number;
   questionIds: string[];
   history: GenericMinigameLog[];
   startedAt: number;
@@ -1480,6 +1481,7 @@ function normalizeGenericMatch(
     round,
     totalRounds,
     shieldAvailable: Boolean(obj.shieldAvailable),
+    ...(siteId === "dorias_casino" ? { potCoins: Math.max(0, Math.min(200, int(obj.potCoins, 0))) } : {}),
     questionIds,
     history,
     startedAt: Math.max(0, int(obj.startedAt, 0)),
@@ -2177,6 +2179,7 @@ export function startMapMinigameMatch(
     round: 1,
     totalRounds,
     shieldAvailable: siteId === "dorias_casino" || (siteId === "limeiro_quiz" && Boolean(hasRulerInvite)),
+    ...(siteId === "dorias_casino" ? { potCoins: 0 } : {}),
     questionIds: siteId === "limeiro_quiz" ? pickQuizQuestionIds(random, totalRounds) : [],
     history: [],
     startedAt: Math.max(0, int(now, Date.now())),
@@ -2261,23 +2264,31 @@ export function playMapMinigameStep(
     }
   } else if (siteId === "dorias_casino") {
     const useShield = choice === "safe_roll" && match.shieldAvailable;
-    if (choice !== "safe_roll" && choice !== "bold_roll") {
+    const isEdge = choice === "edge_roll";
+    if (choice !== "safe_roll" && choice !== "bold_roll" && choice !== "edge_roll") {
       throw new Error("请选择掷骰方式");
     }
     const r = Math.min(0.999999, Math.max(0, Number(random()) || 0));
     const face = Math.floor(r * 20) + 1;
-    const isCurse = face === 20;
+    const curseThreshold = isEdge ? 17 : 20;
+    const isCurse = face >= curseThreshold;
     const stageLabel = `第 ${match.round} 掷`;
-    const choiceLabel = useShield ? "携护符掷骰" : "直接掷骰";
+    const choiceLabel = isEdge ? "高危倍注（1–16 吉）" : useShield ? "护符稳掷" : "顺势加注";
+    const bonusPot = isEdge ? 20 : useShield ? 0 : 8;
     if (!isCurse) {
       passedRound = true;
+      match.potCoins = Math.max(0, int(match.potCoins, 0)) + bonusPot;
       roundLog = {
         round: match.round,
         stageLabel,
         choiceLabel,
         outcome: "win",
         rollValue: face,
-        detail: `骰子停在第 ${face} 面。「大吉」！四周响起一片喝彩。`,
+        detail: isEdge
+          ? `二十面体稳落「高倍大吉 · ${face} 号面」！满堂惊呼，赌桌彩头暴涨 +${bonusPot} 金币！`
+          : bonusPot > 0
+            ? `二十面体停在「大吉 · ${face} 号面」！顺势赢得桌面彩头 +${bonusPot} 金币！`
+            : `二十面体停在「大吉 · ${face} 号面」！护符稳稳护持，安全挺进下一掷！`,
       };
     } else if (useShield) {
       match.shieldAvailable = false;
@@ -2287,7 +2298,7 @@ export function playMapMinigameStep(
         stageLabel,
         choiceLabel,
         outcome: "shielded",
-        rollValue: 20,
+        rollValue: face,
         detail: "骷髅面「大凶」现身一瞬，圣骑士护符碎光弹开了厄运！本轮无损重掷！",
       };
     } else {
@@ -2297,8 +2308,10 @@ export function playMapMinigameStep(
         stageLabel,
         choiceLabel,
         outcome: "lose",
-        rollValue: 20,
-        detail: "骷髅朝上，是「大凶」。这次连掷中断了。里克奇把骰子推回来：「再来一回？」",
+        rollValue: face,
+        detail: isEdge
+          ? `二十面体落在了「${face} 号险面」！高倍押注反噬清零，里克奇耸耸肩：「胆子够大，歇会儿再来？」`
+          : "紫黑骷髅「大凶」翻面！筹码清零，里克奇耸耸肩：「二十面骰子就是这么刺激，再来一局？」",
       };
     }
   } else {
@@ -2396,6 +2409,12 @@ export function playMapMinigameStep(
     } else if (firstTimeChampion) {
       const cardId = site.rewardCardId!;
       const alreadyHasAlt = !site.rewardStereo && ownedAltIds.has(cardId);
+      const casinoPot = siteId === "dorias_casino"
+        ? match.history.reduce((sum, row) => {
+            if (row.outcome !== "win") return sum;
+            return sum + (row.choiceLabel.includes("高危倍注") ? 20 : row.choiceLabel.includes("顺势加注") ? 8 : 0);
+          }, 0)
+        : 0;
       reward = {
         firstTimeChampion: true,
         firstClearForStage: true,
@@ -2404,9 +2423,15 @@ export function playMapMinigameStep(
         canonCardVariant: "alt",
         stereoCardId: site.rewardStereo ? cardId : null,
         bonusCoinsForExisting: alreadyHasAlt ? 80 : 0,
-        coins: alreadyHasAlt ? 80 : 0,
+        coins: (alreadyHasAlt ? 80 : 0) + casinoPot,
       };
     } else {
+      const casinoPot = siteId === "dorias_casino"
+        ? match.history.reduce((sum, row) => {
+            if (row.outcome !== "win") return sum;
+            return sum + (row.choiceLabel.includes("高危倍注") ? 20 : row.choiceLabel.includes("顺势加注") ? 8 : 0);
+          }, 0)
+        : 0;
       reward = {
         firstTimeChampion: false,
         firstClearForStage: false,
@@ -2414,7 +2439,7 @@ export function playMapMinigameStep(
         canonCardId: null,
         canonCardVariant: null,
         stereoCardId: null,
-        coins: ANTOKIBA_REPEAT_WIN_COINS,
+        coins: ANTOKIBA_REPEAT_WIN_COINS + casinoPot,
       };
     }
     match.rewardClaimed = reward;
