@@ -47,7 +47,8 @@ export default class ArenaApp extends React.Component {
     this.match = props.host?.match || null;
     this.persistent = persist && !props.initialProfile;
     const base = props.initialProfile || loadProfile(this.persistent);
-    const profile = normalize({ ...base, islandProgress: props.islandProgress });
+    const dreamMirror = base?.journey ? Boolean(base.dreamMirror) : true;
+    const profile = { ...normalize({ ...base, islandProgress: props.islandProgress }), ...(base?.journey ? { dreamMirror } : {}) };
     const selected = locations(profile).findIndex((g) => g.id === stageId);
     const stage = byId(stageId);
     this.state = {
@@ -134,7 +135,7 @@ export default class ArenaApp extends React.Component {
       this.retry = ["ARENA_STALE", "SESSION_CHANGED", "ARENA_LOCKED"].includes(error.code)
         ? null
         : () => this.sync(route, body, accepted);
-      this.setState({ pending: false, syncError: error.message || "修行记录没有同步，请重试。" });
+      this.setState({ syncError: error.message || "修行记录没有同步，请重试。", pending: false });
     }
   };
   save = (incoming) => {
@@ -159,6 +160,7 @@ export default class ArenaApp extends React.Component {
   brief = (stage) => this.go("brief", { stage, ...(stage.lesson ? { selected: stage.lesson - 1 } : {}) });
   start = (stage, { guide = false, tournament = false } = {}) => {
     const { profile } = this.state;
+    if (!tournament && stage && !stage.lesson && !stage.boss && profile.journey && !profile.dreamMirror) return;
     if (tournament ? !canEnterLadder(profile) : !allowed(profile, stage)) return;
     this.endClock();
     this.before = profile;

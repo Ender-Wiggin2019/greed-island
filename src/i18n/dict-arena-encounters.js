@@ -38,6 +38,7 @@ const entries = {
   ),
   "师徒之约": copy("師弟の約束", "Teacher–Student Pact"),
   "约好再见": copy("再会の約束", "Until We Meet Again"),
+  "先机入手": copy("先手奪取", "Opening Edge"),
 };
 
 for (const [id, , narration] of BISKY_INTRO.choices) {
@@ -67,6 +68,7 @@ const encounterCopy = {
     options: [
       copy("地図を正す", "Turn his map right-side up"),
       copy("道標を指す", "Point to the signpost"),
+      copy("近くの呪文屋の相場を聞く", "Ask about nearby spell shop prices"),
     ],
     outcomes: [
       copy(
@@ -76,6 +78,10 @@ const encounterCopy = {
       copy(
         "彼が見上げると、道標は頭上にあった。二人で笑い、いつか手合わせする約束をした。",
         "He looked up—the sign was right overhead. You laughed together and promised a spar someday.",
+      ),
+      copy(
+        "彼は張り切って余った「透視」を一枚差し出し、今度バトル場で教えてほしいと言った。",
+        "Eagerly, he handed over a spare Peek spell and asked to trade notes at the Battle Arena.",
       ),
     ],
   },
@@ -89,6 +95,7 @@ const encounterCopy = {
     options: [
       copy("水面の影を指す", "Point to the reflection"),
       copy("そっと別の袋へ替える", "Quietly switch pouches"),
+      copy("さっきくすねた小銭を返させる", "Make him return the pilfered coins"),
     ],
     outcomes: [
       copy(
@@ -98,6 +105,10 @@ const encounterCopy = {
       copy(
         "彼は細かい砂を取り出し、思わず笑った。「やるね。次は正々堂々勝つよ。」",
         "He pulled out a handful of sand and laughed. “Nice. Next time I'll win fair and square.”",
+      ),
+      copy(
+        "少年は口を尖らせて硬貨の袋を投げ返し、奪取戦で倍にして取り返すと宣言した。",
+        "The boy scowled, tossed back a pouch of coins, and swore to win it all back in a card-steal clash.",
       ),
     ],
   },
@@ -113,6 +124,7 @@ const encounterCopy = {
     options: [
       copy("念視の使い方を聞く", "Ask how to use Clairvoyance"),
       copy("カードを隠したページを覚える", "Remember the page he hid"),
+      copy("珍しい奇獣コレクションを軽く褒める", "Compliment his rare creature collection"),
     ],
     outcomes: [
       copy(
@@ -122,6 +134,10 @@ const encounterCopy = {
       copy(
         "彼は本を閉じ、笑って戦書を差し出した。「目が利くね。時間がある時、持っていけるか試してみな。」",
         "He closed the book and offered an invitation with a smile. “Good eyes. When you have time, see if you can take it.”",
+      ),
+      copy(
+        "彼は得意げにチップを弾いた。「目が利くね。今度バトル場で実力を見せてみな。」",
+        "Pleased, he flicked a few coins your way. “You know value. Show me what you've got at the Battle Arena.”",
       ),
     ],
   },
@@ -135,6 +151,7 @@ const encounterCopy = {
     options: [
       copy("灯りの下の影を見る", "Study the shadow under the lamp"),
       copy("先に選ばせる", "Let him choose first"),
+      copy("机の隅の賭けコインを押さえる", "Pin down the coins wagered on his stall"),
     ],
     outcomes: [
       copy(
@@ -144,6 +161,10 @@ const encounterCopy = {
       copy(
         "彼が手を伸ばすと、指先がカードをすり抜けた。「あら、ばれたか。次はバトル場で演じよう。」",
         "He reached out, but his fingers passed through the card. “Oops, exposed. I'll perform it in the Battle Arena next time.”",
+      ),
+      copy(
+        "店主は大笑いして負けを認め、台のチップを押し出しつつバトル場の招待状を渡した。",
+        "Laughing, the stallkeeper conceded the bet, pushed the table chips over, and handed you a Battle Arena invite.",
       ),
     ],
   },
@@ -158,6 +179,7 @@ const encounterCopy = {
     options: [
       copy("草先を観察して止まる", "Stop and study the grass tips"),
       copy("風上から回り込む", "Circle around from upwind"),
+      copy("荒野を旅する呪文を一枚交換する", "Trade a travel spell for the plains"),
     ],
     outcomes: [
       copy(
@@ -167,6 +189,10 @@ const encounterCopy = {
       copy(
         "草むらを抜けると、彼はちょうど罠を片づけていた。「せめて転ばせられると思ったのに。」",
         "As you leave the grass, he is packing up a trap. “I thought I'd at least make you trip.”",
+      ),
+      copy(
+        "ハンターは気前よく「再来」を差し出し、またバトル場で腕を比べようと約束した。",
+        "The hunter gladly handed over a Return spell and arranged a future match at the Battle Arena.",
       ),
     ],
   },
@@ -181,6 +207,7 @@ const encounterCopy = {
     options: [
       copy("衣の裾を凝で調べる", "Use Gyo on your hem"),
       copy("お茶に誘う", "Offer him tea"),
+      copy("逆に追跡の気の糸を貼り返す", "Tag him back with a tracking thread"),
     ],
     outcomes: [
       copy(
@@ -190,6 +217,10 @@ const encounterCopy = {
       copy(
         "茶が冷める前に、彼は探りに来ただけだと認めた。帰り際、バトル場の座標を残した。",
         "Before the tea cooled, he admitted he was only testing you. He left Battle Arena coordinates before departing.",
+      ),
+      copy(
+        "ハンターは眉を上げて笑い、「念視」を返礼に投げてバトル場での決着を誘った。",
+        "Raising an eyebrow with a grin, the hunter tossed you a Clairvoyance card and invited a showdown at the arena.",
       ),
     ],
   },
@@ -203,6 +234,7 @@ const encounterCopy = {
     options: [
       copy("包囲の隙を探す", "Find a gap in the blockade"),
       copy("別の道を示す", "Point out another path"),
+      copy("呪文カードを見せて手下を威嚇する", "Flash a spell card to rattle his crew"),
     ],
     outcomes: [
       copy(
@@ -212,6 +244,10 @@ const encounterCopy = {
       copy(
         "首領は地図を見下ろし、手下に封鎖を解かせた。「次は別の場所で勝負だ。」",
         "The boss studied the map and had his gang clear the pass. “We'll compete somewhere else next time.”",
+      ),
+      copy(
+        "手下たちが慌てて退くと、首領は興味を示し、「強奪」とバトル場の戦書を投げ渡した。",
+        "His crew backed off in a hurry; amused, the boss tossed down a Mug card alongside an arena invitation.",
       ),
     ],
   },
@@ -225,6 +261,7 @@ const encounterCopy = {
     options: [
       copy("跳ぶ足元を見る", "Watch his feet as he jumps"),
       copy("着地点を見る", "Watch where he lands"),
+      copy("一つ星ハンターの実戦退避呪文を教わる", "Ask the Single-Star Hunter for an escape spell"),
     ],
     outcomes: [
       copy(
@@ -234,6 +271,10 @@ const encounterCopy = {
       copy(
         "足元には土ぼこり一つ立たない。彼は笑った。「着地も学ぶ価値がある。」",
         "Not a speck of dust rises where he lands. He smiles. “Landing is worth learning too.”",
+      ),
+      copy(
+        "ツェズゲラは「同行」を一枚差し出し、不利になったら退くことも覚えろと諭した。",
+        "Tsezguerra handed over an Accompany card, reminding you that knowing when to withdraw keeps a hunter alive.",
       ),
     ],
   },
@@ -247,6 +288,7 @@ const encounterCopy = {
     options: [
       copy("凝で糸を探す", "Use Gyo to find the thread"),
       copy("もう片方の手を見張る", "Watch his other hand"),
+      copy("投げられたハートのトランプを受け取る", "Catch the heart card he flicks your way"),
     ],
     outcomes: [
       copy(
@@ -256,6 +298,10 @@ const encounterCopy = {
       copy(
         "掌に隠れた硬貨が光った。ヒソカは笑みを消し、さらに楽しそうに笑う。「ますます面白いね。」",
         "A coin hidden in his palm flashes. His smile fades, then grows wider. “This is getting more interesting.”",
+      ),
+      copy(
+        "カードが微かに熱を帯びる。ヒソカは唇を舐めた。「それを持って次のパックを開けなよ、小さな果実。」",
+        "The card hums warmly. Hisoka grins. “Keep it for your next pack, little fruit.”",
       ),
     ],
   },
@@ -296,6 +342,7 @@ const encounterCopy = {
     options: [
       copy("拳跡を数える", "Count the punch marks"),
       copy("巨石の裏へ回る", "Circle behind the boulder"),
+      copy("岩に残る念圧を確かめる", "Feel the lingering Nen pressure on the rock"),
     ],
     outcomes: [
       copy(
@@ -305,6 +352,10 @@ const encounterCopy = {
       copy(
         "裏側にもひびが走っていた。バラは石を叩く。「背後まで見る奴こそ、試す価値がある。」",
         "Another crack runs along the back. Bara pats the stone. “One who checks behind is worth testing.”",
+      ),
+      copy(
+        "バラが豪快に笑うと、拳風から力の込め方を掴めた。去り際に一通の戦書を残した。",
+        "Bara roared with laughter as his aura blast taught you how to focus force, leaving a duel invite behind.",
       ),
     ],
   },
@@ -318,6 +369,7 @@ const encounterCopy = {
     options: [
       copy("地面の細い糸に気づく", "Notice the fine thread on the ground"),
       copy("足元の小石の音を聞く", "Listen to the gravel underfoot"),
+      copy("指された方向の補給箱を調べる", "Check the supply crate he pointed toward"),
     ],
     outcomes: [
       copy(
@@ -327,6 +379,10 @@ const encounterCopy = {
       copy(
         "小石の音は影と逆から聞こえた。サブが岩陰から現れ、地図の一点を指した。",
         "The gravel sounds come from the opposite side of the shadows. Sub steps out from behind a rock and points to a spot on the map.",
+      ),
+      copy(
+        "木の根元から持ち主のないコイン袋を見つけた。サブは口笛を吹き、バトル場の戦書を残した。",
+        "You uncover an unclaimed pouch of coins behind the roots; Sub whistles and leaves a Battle Arena challenge.",
       ),
     ],
   },
@@ -340,6 +396,7 @@ const encounterCopy = {
     options: [
       copy("岩の裂け目越しにうなずく", "Nod from across the rock fissure"),
       copy("守っている手を見極める", "Watch the hand he guards"),
+      copy("バトル場で決着をつけようと正面から挑む", "Challenge him outright at the Battle Arena"),
     ],
     outcomes: [
       copy(
@@ -349,6 +406,10 @@ const encounterCopy = {
       copy(
         "「いい目だ。」彼は掌の気を収めた。背後でビスケが低く言う。「爆発を防ぐには、本人もまず手を守るの。」",
         "“Good eyes.” He gathers the aura in his palm. Behind you, Bisky murmurs, “To guard against an explosion, he must protect his own hand first.”",
+      ),
+      copy(
+        "ゲンスルーは眼鏡を押し上げて冷笑し、挑発のチップを放って正式な奪取戦を申し込んだ。",
+        "Genthru adjusted his glasses with a cold smirk, tossed down a provocative stake, and issued a formal steal clash.",
       ),
     ],
   },

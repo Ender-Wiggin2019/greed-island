@@ -502,7 +502,7 @@ test("Accompany/Magnet before meeting Hisoka reveals Hisoka when flying to Chrol
   );
 });
 
-test("an unaccepted invitation remains available without a spell pack and does not block borrowed-card training", () => {
+test("an unaccepted invitation remains available without a spell pack; Bisky lessons stay free while rival sparring requires S03", () => {
   const g = game({ lockedMap: true });
   resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
   assert.equal(g.view().duelGate.allowed, false);
@@ -513,6 +513,9 @@ test("an unaccepted invitation remains available without a spell pack and does n
   assert.equal(g.view().arenaDuels[0].npcId, "rookie");
   assert.throws(() => g.request("arena/accept", { npcId: "rookie" }), { code: "ARENA_NEED_SPELL" });
   assert.equal(g.view().arenaDuels[0].npcId, "rookie");
+  assert.equal(g.request("arena/start", { stageId: "basics" }).match.stageId, "basics");
+  assert.throws(() => g.request("arena/start", { stageId: "rookie" }), { code: "ARENA_DREAM_LOCKED" });
+  g.book.tradeShop = { ...g.book.tradeShop, stock: { ...(g.book.tradeShop?.stock || {}), S03: 1 } };
   assert.equal(g.request("arena/start", { stageId: "rookie" }).match.stageId, "rookie");
 });
 
@@ -638,7 +641,7 @@ test("主线进度开放骰台和交换店的确定入口，保留旅途进度�
   assert.deepEqual(newcomer.view().mapIntroductions, []);
   assert.throws(() => newcomer.request("map/explore", { siteId: "antokiba_trade" }), { code: "MAP_SITE_LOCKED" });
   const g = game({ veteran: true });
-  const cases = [["dorias_casino", "dorias_triple_dice"], ["antokiba_trade", "antokiba_trade_invite"]];
+  const cases = [["antokiba_trade", "antokiba_trade_invite"], ["dorias_casino", "dorias_triple_dice"]];
   assert.deepEqual(g.view().mapIntroductions.map((entry) => entry.siteId), cases.map(([siteId]) => siteId));
   const trips = g.book.stats.eventsDone;
   const gauge = g.book.eventGauge.current;
@@ -653,4 +656,45 @@ test("主线进度开放骰台和交换店的确定入口，保留旅途进度�
     assert.equal(g.book.eventGauge.current, gauge);
   }
   assert.deepEqual(g.view().mapIntroductions, []);
+});
+
+test("NPC encounter choices yield distinct mechanical rewards and opening advantage stuns & reveals pouch card 1", () => {
+  // Option 1 on rookie grants opening advantage -> arena/accept stuns & reveals pouch card 0!
+  const gAdv = game({ veteran: true, firstSpell: true, count: 52, random: () => 0.9999 });
+  resolveUntilDone(gAdv, gAdv.request("events/trigger", { interactive: true })); // Bisky
+  resolveUntilDone(gAdv, gAdv.request("events/trigger", { interactive: true })); // Collector
+  gAdv.fill();
+  const rookieMeet = gAdv.request("events/trigger", { interactive: true });
+  assert.equal(rookieMeet.event.id, "arena_meet_rookie");
+  assert.equal(rookieMeet.event.choices.length, 3);
+  assert.ok(rookieMeet.event.choices.every((c) => typeof c.sublabel === "string" && c.sublabel.length > 0));
+  const advRes = gAdv.request("event/choose", { choiceId: "reply_1" });
+  assert.equal(advRes.ended, true);
+  assert.equal(advRes.outcome.meetingDuelNpcId, "rookie");
+  const duelTicket = gAdv.view().arenaDuels.find((d) => d.npcId === "rookie");
+  assert.equal(duelTicket?.advantage, true);
+  const duel = gAdv.request("arena/accept", { npcId: "rookie" });
+  assert.equal(duel.battle.npcStatus.stunned, true);
+  assert.equal(gAdv.book.adventure.battle.pouch.cards[0].revealed, true);
+  assert.equal(duel.battle.pouch.cards[0].hidden, undefined);
+  assert.ok(duel.battle.pouch.cards[0].id, "revealed pouch card 0 exposes card id");
+
+  // Option 0 on rookie grants bonus coins; Option 2 grants spell 1002
+  const gCoins = game({ veteran: true, firstSpell: true, count: 52, random: () => 0.9999 });
+  resolveUntilDone(gCoins, gCoins.request("events/trigger", { interactive: true }));
+  resolveUntilDone(gCoins, gCoins.request("events/trigger", { interactive: true }));
+  gCoins.fill();
+  gCoins.request("events/trigger", { interactive: true });
+  const beforeCoins = gCoins.coins;
+  gCoins.request("event/choose", { choiceId: "reply_0" });
+  assert.ok(gCoins.coins > beforeCoins, "reply_0 grants thank-you coins");
+
+  const gSpell = game({ veteran: true, firstSpell: true, count: 52, random: () => 0.9999 });
+  resolveUntilDone(gSpell, gSpell.request("events/trigger", { interactive: true }));
+  resolveUntilDone(gSpell, gSpell.request("events/trigger", { interactive: true }));
+  gSpell.fill();
+  gSpell.request("events/trigger", { interactive: true });
+  const before1002 = gSpell.collection["1002|normal"] || 0;
+  gSpell.request("event/choose", { choiceId: "reply_2" });
+  assert.equal(gSpell.collection["1002|normal"], before1002 + 1, "reply_2 grants 1002 Peek spell");
 });

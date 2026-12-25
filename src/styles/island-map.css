@@ -273,6 +273,22 @@
   color: var(--ink-900);
 }
 
+.imap-pin.is-urgent .imap-pin-pulse {
+  border-color: var(--coral);
+  border-width: 2.5px;
+}
+
+.imap-pin.is-ready .imap-pin-pulse {
+  border-color: var(--sun);
+  border-width: 2px;
+}
+
+.imap-pin-tag.is-duel-alert {
+  background: var(--coral);
+  color: var(--white);
+  border-color: var(--ink-900);
+}
+
 .imap-pin-crown {
   position: absolute;
   top: -7px;

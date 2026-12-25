@@ -40,8 +40,8 @@ export function Nav({ app }) {
       </button>
       <nav aria-label="模式">
         {[
-          ["map", "map", "修行地图"],
-          ["roster", "trainer", "自由对练"],
+          ["map", "map", "比斯吉教学"],
+          ["roster", "trainer", app.state.profile.journey ? "梦境演练" : "自由对练"],
           ["tournament", "trophy", "三人连擂"],
           ["album", "album", "卡册"],
         ].map(([id, icon, name]) => (
@@ -299,17 +299,21 @@ function LockedTournament({ app }) {
   );
 }
 
+const isDreamSpecialStage = (stage) => Boolean(stage?.lesson || stage?.boss || stage?.id === "hisoka" || stage?.id === "chrollo");
+
 export function Roster({ app }) {
   const [filter, setFilter] = useState(-1);
   const profile = app.state.profile;
+  const dreamLocked = Boolean(profile.journey && !profile.dreamMirror);
   const pool = unlocked(profile);
+  const specials = pool.filter((s) => isDreamSpecialStage(s));
   const lessonsDone = LESSONS.every((lesson) => profile.done.includes(lesson.id));
   const bands = new Set(pool.map((s) => s.band));
   return (
     <section className="na-roster">
       <div className="na-list-head">
-        <h1>自由对练</h1>
-        {bands.size > 1 && (
+        <h1>{profile.journey ? "梦境演练" : "自由对练"}</h1>
+        {!dreamLocked && bands.size > 1 && (
           <div className="na-tabs">
             {["全部", "入门", "进阶", "高手"].map(
               (level, i) =>
@@ -322,7 +326,50 @@ export function Roster({ app }) {
           </div>
         )}
       </div>
-      {!pool.length ? (
+      {dreamLocked ? (
+        <>
+          <div className="na-empty na-paper" data-testid="dream-mirror-locked">
+            <Face who={LESSONS[0]} frame={4} />
+            <div>
+              <h2>常规对手梦境演练尚未开启</h2>
+              <p>
+                除比斯吉的三课教学与特殊强敌幻影外，其余猎人均为真实咒语实战（在地图战斗场的「正式战书」赴约）。
+                前往地图「安多奇拔交换店 · 道具商店」购入「S03 幻梦演武镜」后，即可在梦境中无损模拟所有已结识对手的招式与节奏。
+              </p>
+              <Primary action="dream-return-map" onClick={() => app.go("map")}>
+                先跟比斯吉练习三课
+              </Primary>
+            </div>
+          </div>
+          {specials.length > 0 && (
+            <div className="na-rivals" style={{ marginTop: 14 }}>
+              {specials.map((s, i) => (
+                <button key={s.id} className="na-opponent na-paper" data-stage={s.id} onClick={() => app.brief(s)}>
+                  <div>
+                    <Face who={s} frame={s.id === "hisoka" ? 0 : [0, 6, 4, 1][i % 4]} />
+                    <span className={"na-level band-" + s.band}>特殊对手</span>
+                  </div>
+                  <b>{s.name}</b>
+                  {hasClean(profile, s.id) ? (
+                    <i className="na-cleared gold" aria-label="无伤达成">
+                      <FinaleGlyph name="medal" size={18} />
+                    </i>
+                  ) : (
+                    (s.boss || profile.wins.includes(s.id)) && (
+                      <i className="na-cleared" aria-label="已战胜">
+                        <NenGlyph name="check" size={16} />
+                      </i>
+                    )
+                  )}
+                  <span>
+                    {s.boss ? "两阶段 · " + RAZOR_PHASES.map((p) => p.need).join(" + ") + " 体力" : s.moves.length + " 招 · " + s.need + " 体力"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : !pool.length ? (
         <div className="na-empty na-paper">
           <Face who={LESSONS[0]} frame={4} />
           <div>
@@ -383,6 +430,7 @@ export function Roster({ app }) {
 export function Brief({ app, stage }) {
   const lesson = stage.lesson;
   const guide = lesson && app.props.guide !== false;
+  const dreamLocked = Boolean(!isDreamSpecialStage(stage) && app.state.profile.journey && !app.state.profile.dreamMirror);
   return (
     <section className="na-brief na-paper">
       <div className="na-brief-scene" style={{ backgroundImage: "url(" + (lesson ? canyon : stadium) + ")" }}>
@@ -399,7 +447,7 @@ export function Brief({ app, stage }) {
       <div className="na-brief-info">
         <div className="na-place">
           <Glyph name={lesson ? "trainer" : "arena"} size={21} />
-          {lesson ? stage.place : "自由对练 · " + ["入门", "进阶", "高手"][stage.band]}
+          {lesson ? stage.place : (app.state.profile.journey ? "梦境演练 · " : "自由对练 · ") + ["入门", "进阶", "高手"][stage.band]}
         </div>
         <h1>{lesson ? stage.title : stage.name}</h1>
         {lesson ? (
@@ -426,13 +474,25 @@ export function Brief({ app, stage }) {
               " 秒起手。正确应对造成 1 点基础伤害，击溃后出一张牌。率先进攻两次即胜。"}
         </p>
         <p className="na-training-reward">
-          <strong>练习模式</strong> · 咒语无限，不扣库存。练习夺卡不计入战利品。
-          {lesson && "首胜可收录本课卡页、解锁装备。"}
+          {dreamLocked ? (
+            <><strong>梦境演练未解锁</strong> · 需在安多奇拔道具商店购入「S03 幻梦演武镜」开启无损模拟演练；正式交锋请从战斗场战书赴约。</>
+          ) : (
+            <>
+              <strong>{lesson ? "比斯吉教学" : app.state.profile.journey ? "梦境演练" : "练习模式"}</strong> · 咒语无限，不扣库存。练习夺卡不计入战利品。
+              {lesson && "首胜可收录本课卡页、解锁装备。"}
+            </>
+          )}
         </p>
-        {!lesson && <GearButton app={app} />}
-        <Primary action="begin" onClick={() => app.start(stage, { guide: Boolean(guide) })}>
-          {guide ? "开始教学" : lesson ? "开始考验" : "开始对练"}
-        </Primary>
+        {!lesson && !dreamLocked && <GearButton app={app} />}
+        {dreamLocked ? (
+          <Primary action="dream-locked-back" onClick={() => app.go("map")}>
+            返回比斯吉教学
+          </Primary>
+        ) : (
+          <Primary action="begin" onClick={() => app.start(stage, { guide: Boolean(guide) })}>
+            {guide ? "开始教学" : lesson ? "开始考验" : "开始演练"}
+          </Primary>
+        )}
         {guide ? (
           <button className="na-link" onClick={() => app.start(stage)}>
             跳过教学，直接考验

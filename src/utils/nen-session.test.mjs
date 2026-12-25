@@ -127,8 +127,21 @@ test("all three 比斯吉 lessons are replayable without loss debt and pay each 
   assert.deepEqual(game.book.gmUnlocked, []);
 });
 
+const withDreamMirror = { tradeShop: { stock: { S03: 1 } } };
+
+test("only Bisky lessons and special arena stages work without S03; regular rivals require S03 Dream Sparring Mirror", () => {
+  const g = island({ ...old, knownOpponents: ["rookie", "hisoka"] });
+  assert.equal(g.view.nenArena.dreamMirror, false);
+  assert.equal(g.request("start", { stageId: "basics" }).match.stageId, "basics");
+  assert.equal(g.request("start", { stageId: "hisoka" }).match.stageId, "hisoka");
+  assert.throws(() => g.request("start", { stageId: "rookie" }), { code: "ARENA_DREAM_LOCKED" });
+  const unlockedGame = island({ ...old, ...withDreamMirror, knownOpponents: ["rookie"] });
+  assert.equal(unlockedGame.view.nenArena.dreamMirror, true);
+  assert.equal(unlockedGame.request("start", { stageId: "rookie" }).match.stageId, "rookie");
+});
+
 test("unlimited practice survives long defenses, reloads, retries and a final targeted win", () => {
-  const game = island({ ...old, knownOpponents: ["rookie"] });
+  const game = island({ ...old, ...withDreamMirror, knownOpponents: ["rookie"] });
   game.win("basics", 1);
   game.request("settings", { gear: "085" });
   for (const stageId of ["basics", "rookie"]) {
@@ -186,7 +199,7 @@ test("unlimited practice survives long defenses, reloads, retries and a final ta
 });
 
 test("practice defeats leave no new debt and do not erase a previous pending prize", () => {
-  const game = island({ ...old, knownOpponents: ["rookie"], nenArena: { profile: {
+  const game = island({ ...old, ...withDreamMirror, knownOpponents: ["rookie"], nenArena: { profile: {
     journey: true, known: ["rookie"], rematches: { rookie: { n: 1, pending: true, cards: ["081"] } },
   } } });
   game.request("start", { stageId: "rookie" });
@@ -218,7 +231,7 @@ test("an old lesson keeps a reflected prize and the original hand until the next
 });
 
 test("an old sparring hand keeps its finite stock and pending loot until one successful rematch", () => {
-  const game = island({ ...old, knownOpponents: ["rookie"] });
+  const game = island({ ...old, ...withDreamMirror, knownOpponents: ["rookie"] });
   game.win("basics", 1);
   game.request("settings", { gear: "085" });
   game.request("start", { stageId: "rookie" });
@@ -270,7 +283,7 @@ test("only a replayed theft earns an arena GM, Razor unlocks at 166 regular card
 
   // Once all 166 regular cards are collected, the hidden Lighthouse Boss opens.
   const game = island({
-    ...old, gmUnlocked: [],
+    ...old, ...withDreamMirror, gmUnlocked: [],
     catalogUnlocked: allRegularIds,
     knownOpponents: RIVALS.map((stage) => stage.id),
   });

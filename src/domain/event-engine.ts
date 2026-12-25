@@ -102,13 +102,14 @@ function withMapSiteFacts(facts: MainStoryFacts, islandMap: unknown): MainStoryF
   return { ...facts, unlockedMapSiteIds: new Set([...(facts.unlockedMapSiteIds || []), ...sites.map(String)]) };
 }
 
+export const ANTOKIBA_TRADE_UNLOCK_CARDS = 12;
+export const DORIAS_CASINO_UNLOCK_CARDS = 14;
+
 /**
- * A deterministic mid-game fallback for the Antokiba exchange shop.
+ * A deterministic early-game guarantee for the Antokiba exchange shop.
  *
- * This intentionally reuses the existing dynamic event and map site instead
- * of adding another main-story/schema identifier.  The facts argument keeps
- * the predicate usable by both the flat journey resolver and the interactive
- * story-event picker, including veteran saves whose `stats` field is sparse.
+ * Unlocks once the map is open and the player has collected at least 12 unique
+ * collectible cards, right after the spell stall & Bisky open the Atlas.
  */
 export function shouldGuaranteeAntokibaTrade(
   bookState: {
@@ -123,15 +124,32 @@ export function shouldGuaranteeAntokibaTrade(
   const sites = Array.isArray(map.unlockedSites) ? map.unlockedSites.map(String) : [];
   if (sites.includes("antokiba_trade")) return false;
 
-  const eventsDone = Math.max(
-    0,
-    Math.floor(Number(facts.eventsDone) || 0),
-    Math.floor(Number(bookState?.stats?.eventsDone) || 0),
-  );
   const uniqueOwned = Math.max(0, Math.floor(Number(facts.uniqueOwned) || 0));
   const packs = Array.isArray(bookState?.unlockedPacks) ? bookState.unlockedPacks : [];
-  const midGameCollection = uniqueOwned >= 36 || packs.includes("pure_slot") || packs.includes("rare");
-  return eventsDone >= 10 && midGameCollection;
+  return uniqueOwned >= ANTOKIBA_TRADE_UNLOCK_CARDS || packs.includes("pure_slot") || packs.includes("rare");
+}
+
+/**
+ * Early-game guarantee for the Dorias Risky Dice casino introduction, ordered
+ * before the player pulls #025 from packs so the minigame introduces the die
+ * instead of colliding with it in mid-game.
+ */
+export function shouldGuaranteeDoriasDice(
+  bookState: {
+    islandMap?: unknown;
+    unlockedPacks?: string[];
+    stats?: { eventsDone?: number };
+  } | null | undefined,
+  facts: Pick<MainStoryFacts, "uniqueOwned" | "eventsDone">,
+): boolean {
+  const map = bookState?.islandMap as { unlocked?: unknown; unlockedSites?: unknown } | null | undefined;
+  if (map?.unlocked !== true) return false;
+  const sites = Array.isArray(map.unlockedSites) ? map.unlockedSites.map(String) : [];
+  if (sites.includes("dorias_casino")) return false;
+
+  const uniqueOwned = Math.max(0, Math.floor(Number(facts.uniqueOwned) || 0));
+  const packs = Array.isArray(bookState?.unlockedPacks) ? bookState.unlockedPacks : [];
+  return uniqueOwned >= DORIAS_CASINO_UNLOCK_CARDS || packs.includes("dorias");
 }
 
 /** Older saves can unlock a site without recording its chapter. Keep later chapters available. */

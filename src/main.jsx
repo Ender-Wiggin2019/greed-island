@@ -1248,6 +1248,11 @@ function Game({ fromTitle }) {
     const res = await mapCall("arena/accept", { npcId, ...(bountyId ? { bountyId } : {}) });
     showDuel(res?.battle);
   }, [mapCall, showDuel]);
+  const fightFromEncounter = useCallback(async (npcId) => {
+    const res = await mapCall("arena/accept", { npcId });
+    setAdventureStage(null);
+    showDuel(res?.battle);
+  }, [mapCall, showDuel]);
   const startRpsMatch = useCallback(
     (retry, stage = null) =>
       mapCall("map/rps-start", { ...(retry || {}), ...(stage != null ? { stage } : {}) }),
@@ -1960,12 +1965,22 @@ function Game({ fromTitle }) {
   );
   const arenaUnlocked = adventure?.islandMap?.sites?.some((site) => site.id === ARENA_SITE && site.discovered);
   const mapUnlocked = Boolean(adventure?.islandMap?.unlocked || session?.bookState?.islandMap?.unlocked);
+  const arenaDuelCount = Array.isArray(adventure?.arenaDuels) ? adventure.arenaDuels.length : 0;
+  const mapHasIntro = Array.isArray(adventure?.mapIntroductions) && adventure.mapIntroductions.length > 0;
+  const mapHasBattle = Boolean(adventure?.battle);
   const mapHasUnbeaten = Boolean(
     Array.isArray(adventure?.islandMap?.sites)
       ? adventure.islandMap.sites.some((s) => s.status === "minigame" && s.discovered && !s.completed)
       : !adventure?.islandMap?.rps?.championEarned,
   );
-  const mapAlert = mapUnlocked && mapHasUnbeaten;
+  const mapAlert = mapUnlocked && (mapHasBattle || arenaDuelCount > 0 || mapHasIntro || mapHasUnbeaten);
+  const mapAlertLabel = mapHasBattle
+    ? t("战斗场有进行中的实战对决")
+    : arenaDuelCount > 0
+      ? t("战斗场有 {count} 封待赴约的猎人战书", { count: arenaDuelCount })
+      : mapHasIntro
+        ? t("地图上有新的岛屿地点等待探索")
+        : t("安多奇拔猜拳大会正在举行");
   const navItems = useMemo(() => {
     const items = Object.entries(basePages);
     if (mapUnlocked) {
@@ -2037,7 +2052,7 @@ function Game({ fromTitle }) {
                     <em className="book-entry-dot" role="img" aria-label={bookAlert} />
                   )}
                   {page !== id && ((id === "shop" && shopAlert) || (id === "map" && mapAlert)) && (
-                    <em className="nav-alert" aria-label={id === "shop" ? t("有可出发的旅途或免费卡包") : t("安多奇拔猜拳大会正在举行")} />
+                    <em className="nav-alert" aria-label={id === "shop" ? t("有可出发的旅途或免费卡包") : mapAlertLabel} />
                   )}
                 </a>
               ))}
@@ -2546,10 +2561,13 @@ function Game({ fromTitle }) {
             event={adventure?.event || adventureStage.view}
             byId={byId}
             coins={displayedCoins}
+            duelGate={adventure?.duelGate || null}
+            hasActiveBattle={Boolean(adventure?.battle)}
             onChoose={chooseEvent}
             onInspectCard={showDetail}
             onClose={closeEventStage}
             onOpenMap={openMapPage}
+            onFightNow={fightFromEncounter}
           />
         )}
         {adventureStage?.type === "trial" && !opening && (
@@ -2934,6 +2952,7 @@ function Game({ fromTitle }) {
               onAction={adventureCall}
               onClose={close}
               onGoToPack={() => { setCounterFocus(TEN_DRAW_PACK.id); backToShop(); }}
+              onGoToArena={() => { close(); openMapPage(ARENA_SITE); }}
               onSeries={(rewards) => {
                 close();
                 setPendingSeriesRewards({ openingId: requestKey(), rewards });

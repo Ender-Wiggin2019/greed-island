@@ -1024,31 +1024,39 @@ test("S02 permanently enables paid ten-draw packs and rejects stale prices or re
   assert.equal(purchase.itemId, "S02");
   const saved = purchase.session.bookState.tradeShop;
   assert.deepEqual(saved.stock, { S02: 1 });
-  for (const id of ["S02", "S03", "S04", "S05", "bag"]) {
+  for (const id of ["S02", "S04", "S05", "bag"]) {
     await assert.rejects(api("trade/buy", tradeRequest(saved, { itemId: id, expectedCost: 100 })), { code: "TRADE_UNAVAILABLE" });
     await assert.rejects(api("trade/use", tradeRequest(saved, { itemId: id })), { code: "TRADE_INVALID_ITEM" });
   }
+  await assert.rejects(api("trade/buy", tradeRequest(saved, { itemId: "S03", expectedCost: 100 })), { code: "TRADE_STALE" });
+  const mirrorBuy = await api("trade/buy", tradeRequest(saved, { itemId: "S03", expectedCost: 220 }));
+  assert.equal(mirrorBuy.coinDelta, -220);
+  assert.equal(mirrorBuy.itemId, "S03");
+  const afterMirror = mirrorBuy.session.bookState.tradeShop;
+  assert.deepEqual(afterMirror.stock, { S02: 1, S03: 1 });
+  await assert.rejects(api("trade/buy", tradeRequest(afterMirror, { itemId: "S03", expectedCost: 220 })), { code: "TRADE_UNAVAILABLE" });
+  await assert.rejects(api("trade/use", tradeRequest(afterMirror, { itemId: "S03" })), { code: "TRADE_INVALID_ITEM" });
   await assert.rejects(api("packs/trade_ten/open", {
     ...post({ expectedCost: 100 }), headers: { "Idempotency-Key": "old-ten-price" },
   }), { code: "PACK_PRICE_CHANGED" });
-  assert.equal((await api("auth/me")).coins, 4320);
+  assert.equal((await api("auth/me")).coins, 4100);
   for (const n of [1, 2]) {
     const draw = await api("packs/trade_ten/open", {
       ...post({ expectedCost: 200 }), headers: { "Idempotency-Key": "paid-ten-" + n },
     });
     assert.equal(draw.cards.length, 10);
     assert.equal(draw.pack.cost, 200);
-    assert.deepEqual(draw.session.bookState.tradeShop, saved);
+    assert.deepEqual(draw.session.bookState.tradeShop, afterMirror);
   }
-  assert.deepEqual((await api("auth/me")).bookState.tradeShop.stock, { S02: 1 });
+  assert.deepEqual((await api("auth/me")).bookState.tradeShop.stock, { S02: 1, S03: 1 });
 });
 
-test("an older S02 stack grants the pass while retired pocket items are discarded", async () => {
+test("an older S02 stack grants the pass and keeps S03 while retired pocket items are discarded", async () => {
   const { api } = hunter({ book: {
-    islandMap: tradeMap, tradeShop: { stock: { S01: 1, S02: 4, S03: 1, S04: 1, S05: 3 }, heavenEquipped: true },
+    islandMap: tradeMap, tradeShop: { stock: { S01: 1, S02: 4, S03: 2, S04: 1, S05: 3 }, heavenEquipped: true },
   } });
   const shop = (await api("auth/me")).bookState.tradeShop;
-  assert.deepEqual(shop.stock, { S01: 1, S02: 1 });
+  assert.deepEqual(shop.stock, { S01: 1, S02: 1, S03: 1 });
   assert.equal(shop.heavenEquipped, true);
 });
 

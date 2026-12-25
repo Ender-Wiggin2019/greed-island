@@ -202,9 +202,9 @@ function Thumb({ id, variant = "normal", className = "" }) {
 // The response follows the choice ID, even if the choices are reordered.
 const biskyReactions = { greet: 1, ambush: 2, run: 3 };
 const visitorPoses = {
-  hisoka: { enter: "fan", reply_0: "thread", reply_1: "coin" },
+  hisoka: { enter: "fan", reply_0: "thread", reply_1: "coin", reply_2: "coin" },
   chrollo: { enter: "close", reply_0: "turn", reply_1: "open" },
-  genthru: { enter: "offer", reply_0: "spark", reply_1: "adjust" },
+  genthru: { enter: "offer", reply_0: "spark", reply_1: "adjust", reply_2: "spark" },
 };
 function visitorStyle(id, ended, choiceId) {
   if (id === "bisky") return portraitStyle(biskyEncounter, ended ? biskyReactions[choiceId] ?? 1 : 0, 2);
@@ -734,15 +734,34 @@ function outcomeGains(outcome) {
   return { coins, luck, cards, packs, affixChanges, highlights };
 }
 
-function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix, onInspectCard }) {
+function OutcomePanel({
+  result,
+  byId,
+  duelGate = null,
+  hasActiveBattle = false,
+  onNext,
+  onOpenMap,
+  onFightNow = null,
+  onInspectAffix,
+  onInspectCard,
+}) {
   const { t, tx } = useI18n();
   const btnRef = useRef(null);
+  const [fighting, setFighting] = useState(false);
   useEffect(() => {
     const raf = requestAnimationFrame(() => btnRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(raf);
   }, []);
 
   const { outcome, ended } = result;
+  const meetingDuelNpcId = outcome?.meetingDuelNpcId || null;
+  const canFightNow = Boolean(
+    ended &&
+      meetingDuelNpcId &&
+      onFightNow &&
+      !hasActiveBattle &&
+      duelGate?.allowed !== false,
+  );
   const won = outcome?.won;
   const g = outcomeGains(outcome);
   const stampText = outcome?.stamp || (won === true ? "大有收获" : won === false ? "略有波折" : "抉择落定");
@@ -884,10 +903,60 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix, onInspe
       {ended && outcome?.unlockedSiteId === ARENA_SITE && (
         <p className="evm-map-note">
           <IslandMapGlyph size={21} />
-          <span>{t("打开地图，点「岩石荒地战斗场」。有空再去，旅途照常继续。")}</span>
+          <span>
+            {meetingDuelNpcId && duelGate?.allowed === false
+              ? t("当前背包暂无可用对决咒语，战书已保留在地图「岩石荒地战斗场」，备好咒语后随时赴约。")
+              : meetingDuelNpcId
+                ? t("已收下正式实战战书！可立刻亮牌实战，或稍后在地图「岩石荒地战斗场」赴约。")
+                : t("打开地图，点「岩石荒地战斗场」。有空再去，旅途照常继续。")}
+          </span>
         </p>
       )}
-      {ended && outcome?.unlocksMap && onOpenMap ? (
+      {canFightNow ? (
+        <div className="evm-exits">
+          <button
+            ref={btnRef}
+            type="button"
+            className="gi-btn gi-btn--lg evm-next-btn"
+            disabled={fighting}
+            onClick={async () => {
+              if (fighting) return;
+              playClick();
+              setFighting(true);
+              try {
+                await onFightNow(meetingDuelNpcId);
+              } finally {
+                setFighting(false);
+              }
+            }}
+          >
+            <IntentGlyph kind="break" size={18} />
+            <span>{fighting ? t("正在亮牌…") : t("立刻亮牌实战")}</span>
+          </button>
+          {onOpenMap && (
+            <button
+              type="button"
+              className="gi-btn gi-btn--sea gi-btn--lg"
+              disabled={fighting}
+              onClick={() => {
+                playClick();
+                onOpenMap(ARENA_SITE);
+              }}
+            >
+              <IslandMapGlyph size={18} />
+              <span>{t("前往地图战斗场")}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="gi-btn gi-btn--night gi-btn--lg"
+            disabled={fighting}
+            onClick={onNext}
+          >
+            <span>{t("收下战书，稍后再战")}</span>
+          </button>
+        </div>
+      ) : ended && outcome?.unlocksMap && onOpenMap ? (
         <div className="evm-exits">
           <button
             ref={btnRef}
@@ -946,7 +1015,18 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix, onInspe
  *   onOpenMap?: () => void,
  * }} props
  */
-export default function EventStage({ event, byId, coins = null, onChoose, onClose, onOpenMap = null, onInspectCard = null }) {
+export default function EventStage({
+  event,
+  byId,
+  coins = null,
+  duelGate = null,
+  hasActiveBattle = false,
+  onChoose,
+  onClose,
+  onOpenMap = null,
+  onFightNow = null,
+  onInspectCard = null,
+}) {
   const { t, tx } = useI18n();
   const [view, setView] = useState(event || null);
   const [phase, setPhase] = useState("choose"); // choose | committing | resolving | outcome
@@ -1226,9 +1306,12 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
               <OutcomePanel
                 result={result}
                 byId={byId}
+                duelGate={duelGate}
+                hasActiveBattle={hasActiveBattle}
                 onNext={next}
                 onInspectCard={onInspectCard}
                 onOpenMap={onOpenMap}
+                onFightNow={onFightNow}
                 onInspectAffix={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
               />
             ) : pickingChoice ? (

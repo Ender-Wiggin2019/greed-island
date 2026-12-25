@@ -61,10 +61,13 @@ import { hasCardTag, PAUSE_PRESERVE_CARD_IDS } from "./card-tags.ts";
 import { isSingleBottleConsumable } from "./book-limits.ts";
 import { EGG_WIDGET_IDS } from "./widgets-engine.ts";
 import {
+  ANTOKIBA_TRADE_UNLOCK_CARDS,
+  DORIAS_CASINO_UNLOCK_CARDS,
   MAIN_STORY_EVENTS,
   type JourneyEventMods,
   type MainStoryFacts,
   shouldGuaranteeAntokibaTrade,
+  shouldGuaranteeDoriasDice,
 } from "./event-engine.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import {
@@ -80,6 +83,7 @@ import {
   arenaOpen,
   issueAntokibaBountyInvitations,
   meetingForStage,
+  realNpc,
   rememberMeeting,
 } from "./arena-encounters.js";
 import {
@@ -337,6 +341,7 @@ export interface JourneyChoiceDelta {
   unlocksMap?: boolean;
   unlockedSiteId?: DiscoverableMapSiteId | null;
   unlockedSiteName?: string | null;
+  meetingDuelNpcId?: string | null;
 }
 
 export interface ChooseJourneyEventResult {
@@ -350,6 +355,7 @@ export interface ChooseJourneyEventResult {
     unlocksMap?: boolean;
     unlockedSiteId?: DiscoverableMapSiteId | null;
     unlockedSiteName?: string | null;
+    meetingDuelNpcId?: string | null;
   };
   ended: boolean;
   event: JourneyEventView | null;
@@ -1226,6 +1232,13 @@ function resolveAlexandriteChoice(
   return { won: false, stamp: "变色微澜", nextNode: null };
 }
 
+function rotateChoicesBySeed(choices: JourneyChoiceView[], seed: number): JourneyChoiceView[] {
+  if (choices.length <= 1) return choices;
+  const offset = Math.abs(int(seed)) % choices.length;
+  if (offset === 0) return choices;
+  return [...choices.slice(offset), ...choices.slice(0, offset)];
+}
+
 const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
   /* 1. 神隐之洞 · 两幕贪婪 */
   {
@@ -1325,7 +1338,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       });
       return {
         narration: "幽暗的巨树洞底缓缓旋转着点点星光。越往深处探去，扑面而来的念力涡流越惊人。",
-        choices,
+        choices: rotateChoicesBySeed(choices, state.seed),
       };
     },
     resolveChoice(state, choiceId, targetCardId, ctx, delta) {
@@ -1366,14 +1379,14 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (choiceId === "probe_mouth") {
         const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
         if (tid) {
-          applyCardExp(ctx, delta, tid, 2);
-          delta.text = `柔和的星尘洒在卡面上，「${cardName(tid)}」稳步精进（经验 +2）。`;
+          applyCardExp(ctx, delta, tid, 5);
+          delta.text = `柔和的星尘洒在卡面上，「${cardName(tid)}」酣畅突破（经验 +5）！`;
         } else {
-          const coins = scaleRewardCoins(18, ctx);
+          const coins = scaleRewardCoins(48, ctx);
           delta.coins += coins;
-          delta.text = `柔和的星尘在掌心凝成 ${coins} 金币。`;
+          delta.text = `柔和的星尘在掌心凝成 ${coins} 金币！`;
         }
-        return { won: true, stamp: "星尘滋养", nextNode: null };
+        return { won: true, stamp: "星尘灌注", nextNode: null };
       }
 
       const tid = resolveTargetCard(ctx, "deckable_card", targetCardId);
@@ -1485,7 +1498,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
 
       return {
         narration: `手术台的霓虹管滋滋作响，白大褂怪医盯着${featured}搓起双手：「深夜免挂号费！把一张卡放上操作台，看看我能逼出它多少潜能？」`,
-        choices,
+        choices: rotateChoicesBySeed(choices, state.seed),
       };
     },
     resolveChoice(state, choiceId, targetCardId, ctx, delta) {
@@ -1611,7 +1624,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
 
       return {
         narration: "旧书摊的星盘吊灯下飘落一页温热的金箔残页，墨痕间隐隐流动着古猎人传承念力纹路的秘法。",
-        choices,
+        choices: rotateChoicesBySeed(choices, state.seed),
       };
     },
     resolveChoice(state, choiceId, targetCardId, ctx, delta) {
@@ -1636,15 +1649,15 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
           : "铭刻完成！";
         return { won: true, stamp: isSS ? "SS 降临" : "金箔 S 阶", nextNode: null };
       }
-      const n = applyAllDeckExp(ctx, delta, 1);
+      const n = applyAllDeckExp(ctx, delta, 3);
       if (n > 0) {
-        delta.text = `你细细抄录了古猎人手记，Book! 共 ${n} 张出战成长卡同步精进（经验 +1）！`;
+        delta.text = `你细细抄录了古猎人手记：Book! 共 ${n} 张出战成长卡同步精进（经验 +3）！`;
       } else {
-        const coins = scaleRewardCoins(24, ctx);
+        const coins = scaleRewardCoins(56, ctx);
         delta.coins += coins;
-        delta.text = `你细细抄录了古猎人手记，老学者赞赏地赠你 ${coins} 金币。`;
+        delta.text = `你细细抄录了古猎人手记，老学者赞赏地赠你 ${coins} 金币！`;
       }
-      return { won: true, stamp: "学有所得", nextNode: null };
+      return { won: true, stamp: "手记大成", nextNode: null };
     },
   },
 
@@ -1715,7 +1728,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
 
       return {
         narration: "云层裂开一道翡翠光柱，大天使的虚影停在你展开的集卡书上方，轻轻吹出一口温润愈息——这份神域恩典只停留片刻。",
-        choices,
+        choices: rotateChoicesBySeed(choices, _state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -1734,8 +1747,8 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
           : "圣光落满书页！";
         return { won: true, stamp: "SS 神域赐福", nextNode: null };
       }
-      applyShortenSanctuariesAndCooldowns(ctx, delta, 4, true);
-      delta.text = "温润愈息流遍你的整座工作台：所有短冷却即刻清零，圣殿与回收屋同步快进 4 小时！";
+      applyShortenSanctuariesAndCooldowns(ctx, delta, 8, true);
+      delta.text = "温润愈息流遍你的整座工作台：所有短冷却即刻清零，圣殿与回收屋一口气快进 8 小时！";
       return { won: true, stamp: "圣光回春", nextNode: null };
     },
   },
@@ -1796,7 +1809,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       ];
       return {
         narration: "一只尾翼流金的千年凤蝶落在你掌心的集卡书脊上，振翅间飘下细密如星砂的念力鳞粉。",
-        choices: maybeSwapAlexandriteChoice(choices, state, ctx),
+        choices: rotateChoicesBySeed(maybeSwapAlexandriteChoice(choices, state, ctx), state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -1812,18 +1825,18 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         return { won: true, stamp: forcedRank === "SS" ? "凤蝶 SS 奇光" : "鳞粉觉醒", nextNode: null };
       }
       if (choiceId === "dust_eggs_spring") {
-        const boosted = applyEggBoost(ctx, delta, 5);
+        const boosted = applyEggBoost(ctx, delta, 7);
         if (boosted > 0) {
-          delta.text = "随身奇蛋在温润鳞粉中轻轻晃动，孵化进度大幅推进 +5！";
+          delta.text = "随身奇蛋在温润鳞粉中轻轻晃动，孵化进度大幅推进 +7！";
         } else {
-          applyAltMeterBoost(ctx, delta, 50);
-          delta.text = "流金鳞粉融入泉水，美肌温泉热气骤升 +50！";
+          applyAltMeterBoost(ctx, delta, 65);
+          delta.text = "流金鳞粉融入泉水，美肌温泉热气骤升 +65！";
         }
         return { won: true, stamp: "温养蓄能", nextNode: null };
       }
-      applyExtraPackCard(ctx, delta, 1, "千年凤蝶鳞粉");
-      delta.text = "你将鳞粉封入香囊：下次在商店拆包时必多开 +1 张卡！";
-      return { won: true, stamp: "多开祝福", nextNode: null };
+      applyExtraPackCard(ctx, delta, 2, "千年凤蝶鳞粉");
+      delta.text = "你将满囊流金鳞粉封入香囊：下次在商店拆包时必多开 +2 张卡！";
+      return { won: true, stamp: "双倍多开", nextNode: null };
     },
   },
 
@@ -1838,12 +1851,14 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
     cardId: "025",
     steps: 3,
     weight: (ctx) => {
-      const unlocked = Array.isArray(ctx.bookState.unlockedPacks) && ctx.bookState.unlockedPacks.includes("dorias");
-      if (!unlocked && (int(ctx.bookState.stats?.eventsDone) < 8 || ctx.owned.size < 24)) return 0;
-      if (int(ctx.bookState.stats?.eventsDone) < 5) return 0;
+      if (!ctx.bookState.islandMap?.unlocked) return 0;
       const discovered = Boolean(ctx.bookState.islandMap?.unlockedSites?.includes("dorias_casino"));
-      // This encounter is the one-time unlock for the permanent map casino.
-      return discovered ? 0 : 14;
+      if (discovered) return 0;
+      const uniqueOwned = ctx.facts?.uniqueOwned ?? ctx.owned.size;
+      const unlocked = Array.isArray(ctx.bookState.unlockedPacks) && ctx.bookState.unlockedPacks.includes("dorias");
+      if (!unlocked && uniqueOwned < DORIAS_CASINO_UNLOCK_CARDS && int(ctx.bookState.stats?.eventsDone) < 2) return 0;
+      // Early-game one-time unlock for the permanent map casino before #025 drops in mid-game.
+      return 18;
     },
     renderNode(state, ctx) {
       const markBest = hasActiveCard(ctx, "011");
@@ -2228,7 +2243,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       ];
       return {
         narration: "宝石匠人将一枚七彩原石架在窗台日光下，折射出的虹光恰好落在了你展开的 Book! 书页上。",
-        choices: maybeSwapAlexandriteChoice(choices, state, ctx),
+        choices: rotateChoicesBySeed(maybeSwapAlexandriteChoice(choices, state, ctx), state.seed),
       };
     },
     resolveChoice(state, choiceId, targetCardId, ctx, delta) {
@@ -2242,14 +2257,14 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         return { won: true, stamp: "虹光折射", nextNode: "pick_affix" };
       }
       if (choiceId === "prism_spring") {
-        applyAltMeterBoost(ctx, delta, 60);
-        delta.text = "琉璃瓶中的七彩虹光尽数汇入美肌温泉，热气飙升 +60！";
+        applyAltMeterBoost(ctx, delta, 80);
+        delta.text = "琉璃瓶中的七彩虹光尽数汇入美肌温泉，热气飙升 +80！";
         return { won: true, stamp: "虹光蓄能", nextNode: null };
       }
-      const coins = scaleRewardCoins(32, ctx);
+      const coins = scaleRewardCoins(68, ctx);
       delta.coins += coins;
-      delta.text = `匠人笑眯眯地替你将切面碎钻换成了 ${coins} 金币。`;
-      return { won: true, stamp: "碎钻入袋", nextNode: null };
+      delta.text = `匠人笑眯眯地替你将切面碎钻换成了整整 ${coins} 金币！`;
+      return { won: true, stamp: "碎钻丰收", nextNode: null };
     },
   },
 
@@ -2312,7 +2327,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       ];
       return {
         narration: "月夜巷口窜出一只通体银亮的银犬，它凑过来嗅了嗅你书册里多余的重复卡，叮当衔来一只发光炼金盆。",
-        choices,
+        choices: rotateChoicesBySeed(choices, state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -2339,9 +2354,11 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         }
         return { won: true, stamp: "炼银大成", nextNode: null };
       }
-      const sp = pickRandomSpellId(ctx.random, ctx);
-      applyGrantCard(ctx, delta, sp, "normal");
-      delta.text = `银犬亲昵地蹭了蹭你的掌心，抖落 1 张「${cardName(sp)}」咒语卡。`;
+      const sp1 = pickRandomSpellId(ctx.random, ctx);
+      const sp2 = pickRandomSpellId(ctx.random, ctx);
+      applyGrantCard(ctx, delta, sp1, "normal");
+      applyGrantCard(ctx, delta, sp2, "normal");
+      delta.text = `银犬亲昵地蹭了蹭你的掌心，一口气抖落「${cardName(sp1)}」与「${cardName(sp2)}」两张咒语卡！`;
       return { won: true, stamp: "银犬谢礼", nextNode: null };
     },
   },
@@ -2419,7 +2436,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       });
       return {
         narration: "药炉升起薄荷与浆果的甜香，岛屿魔女推来几只五彩晶瓶：「刚出锅的秘制试制品，选一样尝尝鲜吧。」",
-        choices,
+        choices: rotateChoicesBySeed(choices, state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -2535,7 +2552,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       );
       return {
         narration: "林间岔道立着一尊半明半暗的女神石像，石座上刻着模糊古语：「触碰者，或承神明垂青，或受寒意轻噬。」",
-        choices,
+        choices: rotateChoicesBySeed(choices, state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -2665,7 +2682,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       ];
       return {
         narration: "扎着双马尾的少女叉腰站在通往玛莎多拉的乱石峡谷前，手里的铁铲敲得铛铛作响：「想让手里的卡早点独当一面？留下特训半小时！」",
-        choices,
+        choices: rotateChoicesBySeed(choices, _state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -2760,7 +2777,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       ];
       return {
         narration: "推着鎏金手推车的流动行商在树荫下歇脚，掀开丝绒布冲你招手：「刚从寿富拉比淘回几件稀罕玩意，识货就挑一件！」",
-        choices: maybeSwapAlexandriteChoice(choices, state, ctx),
+        choices: rotateChoicesBySeed(maybeSwapAlexandriteChoice(choices, state, ctx), state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -2779,12 +2796,12 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (choiceId === "buy_voucher") {
         delta.coins -= 18;
         const packId = (ctx.bookState.unlockedPacks || []).includes("pure_slot") ? "pure_slot" : "relic";
-        delta.freePacks[packId] = (delta.freePacks[packId] || 0) + 1;
-        delta.packs.push(packId);
-        delta.text = `超值捡漏！拿到 1 张${findLadderPack(packId)?.name || "卡包"}券！`;
+        delta.freePacks[packId] = (delta.freePacks[packId] || 0) + 2;
+        delta.packs.push(packId, packId);
+        delta.text = `超值捡漏！一口气淘到 2 张${findLadderPack(packId)?.name || "卡包"}券！`;
         return { won: true, stamp: "超值捡漏", nextNode: null };
       }
-      const coins = scaleRewardCoins(26, ctx);
+      const coins = scaleRewardCoins(52, ctx);
       delta.coins += coins;
       delta.text = `你替行商指明了商路近道，他慷慨回赠 ${coins} 金币！`;
       return { won: true, stamp: "满载谢礼", nextNode: null };
@@ -2846,7 +2863,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       ];
       return {
         narration: "林间奇异水池泛起罕见的银色潮汐，双尾金鱼围着浮光游成圆环，连池边鹅卵石都沾上了温润念力。",
-        choices: maybeSwapAlexandriteChoice(choices, state, ctx),
+        choices: rotateChoicesBySeed(maybeSwapAlexandriteChoice(choices, state, ctx), state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -2863,17 +2880,17 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (choiceId === "pond_bait") {
         delta.coins -= 15;
         if (ctx.random() < 0.75) {
-          const coins = scaleRewardCoins(48, ctx);
+          const coins = scaleRewardCoins(80, ctx);
           delta.coins += coins;
-          delta.text = `水池咕嘟沸腾，一尾变两尾再变四尾！银鱼一口气衔回 ${coins} 金币！`;
+          delta.text = `水池咕嘟沸腾，一尾变两尾再变四尾！银鱼一口气衔回整整 ${coins} 金币！`;
           return { won: true, stamp: "银潮丰收", nextNode: null };
         }
-        delta.coins += 15;
-        delta.text = "鱼群饱餐一顿游进水草深处，好在池底亮起 15 金币算是稳稳保本。";
+        delta.coins += 24;
+        delta.text = "鱼群饱餐一顿游进水草深处，好在池底亮起 24 金币小赚一笔。";
         return { won: false, stamp: "平安保本", nextNode: null };
       }
-      applyShortenSanctuariesAndCooldowns(ctx, delta, 2, true);
-      delta.text = "清凉池水洒满工作台：所有短冷却即刻清零，圣殿与回收屋快进 2 小时！";
+      applyShortenSanctuariesAndCooldowns(ctx, delta, 4, true);
+      delta.text = "清凉池水洒满工作台：所有短冷却即刻清零，圣殿与回收屋快进 4 小时！";
       return { won: true, stamp: "池水提速", nextNode: null };
     },
   },
@@ -3335,7 +3352,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         narration: isWhiteWave
           ? "青草坡上奔过一匹吐着红白双色气泡的骏马，此刻正迎面吹来一整片泛着冷光的纯白气泡！"
           : "青草坡上奔过一匹吐着红白双色气泡的骏马，此刻正迎面吹来一整片艳得刺眼的赤红气泡！",
-        choices,
+        choices: rotateChoicesBySeed(choices, state.seed),
       };
     },
     resolveChoice(state, choiceId, targetCardId, ctx, delta) {
@@ -3423,7 +3440,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       ];
       return {
         narration: "林间小径突然冲出一具挥舞巨盾的蓝色重甲，气势汹汹拦在路中——可铠甲关节的动作隐约有些僵硬，草丛后似乎还传出细微的窸窣声。",
-        choices,
+        choices: rotateChoicesBySeed(choices, _state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -3437,19 +3454,19 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         return { won: true, stamp: "凝眼识破", nextNode: null };
       }
       if (choiceId === "smash_armor") {
-        const coins = scaleRewardCoins(18, ctx);
+        const coins = scaleRewardCoins(60, ctx);
         delta.coins += coins;
-        delta.text = `你一拳把空铠甲砸得叮当乱响，草丛里操纵它的粉色小老鼠早就趁乱溜远了——好在空甲里滚出 ${coins} 金币。`;
+        delta.text = `你一拳把空铠甲砸得四分五裂，草丛里的粉色小老鼠早就趁乱溜远了——从空甲暗格里哗啦滚出 ${coins} 金币！`;
         return { won: true, stamp: "砸散空甲", nextNode: null };
       }
       const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
       if (tid) {
-        applyCardExp(ctx, delta, tid, 2);
-        delta.text = `你悄然从树影绕过，暗中观察空甲的念力走线让「${cardName(tid)}」颇有领悟（经验 +2）。`;
+        applyCardExp(ctx, delta, tid, 4);
+        delta.text = `你悄然从树影绕过，暗中观察空甲的念力走线让「${cardName(tid)}」大有所悟（经验 +4）！`;
       } else {
-        const coins = scaleRewardCoins(14, ctx);
+        const coins = scaleRewardCoins(42, ctx);
         delta.coins += coins;
-        delta.text = `你从树后灵巧绕过重甲，在林边拾得 ${coins} 金币。`;
+        delta.text = `你从树后灵巧绕过重甲，在林边拾得 ${coins} 金币！`;
       }
       return { won: true, stamp: "灵巧绕行", nextNode: null };
     },
@@ -3652,7 +3669,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       ];
       return {
         narration: "悬赏都市安多奇拔的猫咪餐馆摆出一座小山高的特大号意面，老板娘晃着怀表笑道：「三十分钟内吃光免单，还能抱走本店珍藏大奖！吃不完可就得掏饭钱咯。」",
-        choices,
+        choices: rotateChoicesBySeed(choices, _state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
@@ -3667,19 +3684,20 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       }
       if (choiceId === "pace_eat") {
         if (ctx.owned.has("066")) {
-          const coins = scaleRewardCoins(28, ctx);
-          delta.coins += coins;
-          delta.text = `眼看时间快到，你悄悄含了口「魔女的瘦身药」瞬间清空胃袋，惊险完赛赢走 ${coins} 金币奖金！`;
+          const packId = (ctx.bookState.unlockedPacks || []).includes("pure_slot") ? "pure_slot" : "relic";
+          delta.freePacks[packId] = (delta.freePacks[packId] || 0) + 2;
+          delta.packs.push(packId, packId);
+          delta.text = `眼看时间快到，你悄悄含了口「魔女的瘦身药」瞬间清空胃袋，惊险完赛抱走 2 张${findLadderPack(packId)?.name || "卡包"}券！`;
           return { won: true, stamp: "瘦身奇招", nextNode: null };
         }
-        const paid = Math.min(ctx.coins, 10);
-        delta.coins -= paid;
-        delta.text = `怀表清脆一响，盘里还剩小半座面山——你摸着圆滚滚的肚子爽快付了 ${paid} 金币餐费。`;
-        return { won: false, stamp: "撑到扶墙", nextNode: null };
+        const coins = scaleRewardCoins(48, ctx);
+        delta.coins += coins;
+        delta.text = `虽然没能独吞头奖，但你稳健吃掉大半座面山，老板娘乐得送上 ${coins} 金币参与奖！`;
+        return { won: true, stamp: "稳健完赛", nextNode: null };
       }
       delta.coins -= 12;
-      applyShortenSanctuariesAndCooldowns(ctx, delta, 2, true);
-      delta.text = "热腾腾的加路加打鱼汤下肚瞬间驱散疲惫：工作台所有短冷却清零，圣殿与回收屋快进 2 小时！";
+      applyShortenSanctuariesAndCooldowns(ctx, delta, 5, true);
+      delta.text = "热腾腾的加路加打鱼汤下肚瞬间驱散疲惫：工作台所有短冷却清零，圣殿与回收屋一口气快进 5 小时！";
       return { won: true, stamp: "鱼汤回元", nextNode: null };
     },
   },
@@ -3738,21 +3756,21 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       ];
       return {
         narration: "粉色心形浮云飘在恋爱都市爱爱的上空。刚拐过街角，叼着吐司的少女险些撞进你怀里，而斜对面咖啡馆的遮阳伞下，一名把玩扑克牌的高挑男子正眯眼朝你轻笑。",
-        choices,
+        choices: rotateChoicesBySeed(choices, _state.seed),
       };
     },
     resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
       if (choiceId === "catch_toast_girl") {
+        const packId = (ctx.bookState.unlockedPacks || []).includes("pure_slot") ? "pure_slot" : "relic";
         if (ctx.owned.has("071") || ctx.owned.has("064")) {
-          const packId = (ctx.bookState.unlockedPacks || []).includes("pure_slot") ? "pure_slot" : "relic";
-          delta.freePacks[packId] = (delta.freePacks[packId] || 0) + 1;
-          delta.packs.push(packId);
-          delta.text = `身上隐约散发的迷人气息让整条街的少女都围了上来！你在鲜花与欢呼中收下 1 张${findLadderPack(packId)?.name || "卡包"}券！`;
+          delta.freePacks[packId] = (delta.freePacks[packId] || 0) + 2;
+          delta.packs.push(packId, packId);
+          delta.text = `身上隐约散发的迷人气息让整条街的少女都围了上来！你在鲜花与欢呼中收下 2 张${findLadderPack(packId)?.name || "卡包"}券！`;
           return { won: true, stamp: "万人迷剧本", nextNode: null };
         }
-        const coins = scaleRewardCoins(26, ctx);
-        delta.coins += coins;
-        delta.text = `少女红着脸道谢，顺手塞给你一只贴满爱心的信封——拆开竟是整整 ${coins} 金币！`;
+        delta.freePacks[packId] = (delta.freePacks[packId] || 0) + 1;
+        delta.packs.push(packId);
+        delta.text = `少女红着脸道谢，塞给你一只贴满爱心的信封——拆开竟是 1 张${findLadderPack(packId)?.name || "卡包"}券！`;
         return { won: true, stamp: "心动谢礼", nextNode: null };
       }
       if (choiceId === "approach_card_man") {
@@ -3764,14 +3782,8 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
           : `高挑怪客用扑克轻点卡面，带着伸缩自在般的诡异微光轻笑：「不错的新芽，期待你成熟的那天。」——「${res?.cardName || "卡牌"}」觉醒【${res?.affix.short || "词条"}】！`;
         return { won: true, stamp: "红心轻点", nextNode: null };
       }
-      if (ctx.bookState.eventGauge) {
-        const cur = int(ctx.bookState.eventGauge.current);
-        const max = Math.max(10, int(ctx.bookState.eventGauge.max, 100));
-        ctx.bookState.eventGauge.current = Math.min(max, cur + 30);
-        if (ctx.bookState.eventGauge.current >= max) ctx.bookState.eventGauge.ready = true;
-      }
-      delta.highlights.push({ kind: "buff", label: "避开告白潮 · 下站旅途 +30", accent: "sea" });
-      delta.text = "你一路闪过七场转角偶遇与三份情书拦截，健步如飞冲出爱爱城门（旅途进度 +30）！";
+      applyExtraPackCard(ctx, delta, 2, "爱爱疾走");
+      delta.text = "你一路闪过七场转角偶遇与三份情书拦截，健步如飞冲出爱爱城门：下次商店拆包必多开 +2 张卡！";
       return { won: true, stamp: "钢铁直行", nextNode: null };
     },
   },
@@ -4045,10 +4057,11 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       const unlockedSites = ctx.bookState.islandMap?.unlockedSites || [];
       if (unlockedSites.includes("antokiba_trade")) return 0;
       if (!ctx.bookState.islandMap?.unlocked) return 0;
+      const uniqueOwned = ctx.facts?.uniqueOwned ?? ctx.owned.size;
       const packs = Array.isArray(ctx.bookState.unlockedPacks) ? ctx.bookState.unlockedPacks : [];
-      const midGame = packs.includes("pure_slot") || packs.includes("rare") || ctx.owned.size >= 36;
-      if (!midGame || int(ctx.bookState.stats?.eventsDone) < 10) return 0;
-      return 18;
+      const eligible = uniqueOwned >= ANTOKIBA_TRADE_UNLOCK_CARDS || packs.includes("pure_slot") || packs.includes("rare");
+      if (!eligible) return 0;
+      return 24;
     },
     renderNode(_state, ctx) {
       const markBest = hasActiveCard(ctx, "011");
@@ -4092,7 +4105,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         },
       ];
       return {
-        narration: "穿过安多奇拔喧闹的集市，你在街角推开一家挂着旧卡牌木牌的交换店。柜台后的老板擦拭着玻璃罩，抬眼笑问：「去玛莎多拉的路怎么走？以前也有两个少年在这里问过。既然摸到这儿来了，就把我的店标进地图吧——每天三张单卡专挑你缺的，架上还有两件贵重家伙，攒够盘缠随时来挑。」",
+        narration: "穿过安多奇拔喧闹的集市，你在街角推开一家挂着旧卡牌木牌的交换店。柜台后的老板擦拭着玻璃罩，抬眼笑问：「去玛莎多拉的路怎么走？以前也有两个少年在这里问过。既然摸到这儿来了，就把我的店标进地图吧——每天三张单卡专挑你缺的，架上还有三件压箱秘宝，攒够盘缠随时来挑。」",
         choices,
       };
     },
@@ -4109,13 +4122,13 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
           label: "永久解锁地图地点：安多奇拔交换店",
           accent: "sun",
         });
-        delta.text = "老板在地图悬赏都市一角盖下「交换店」印章——地图地点「安多奇拔交换店」已永久开启！日后随时可从地图进店选购每日三张单卡与常驻秘宝；柜台还转交两封战书：赏金猎人的念战，以及炸弹魔的夺卡战。";
+        delta.text = "老板在地图悬赏都市一角盖下「交换店」印章——地图地点「安多奇拔交换店」已永久开启！日后随时可从地图进店选购每日三张单卡与常驻秘宝（含「S03 幻梦演武镜」）；柜台还转交两封战书：赏金猎人的念战，以及炸弹魔的夺卡战。";
         return { won: true, stamp: "秘店开启", nextNode: null };
       }
       if (choiceId === "appraise_card_at_shop") {
         const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
         if (tid) applyCardExp(ctx, delta, tid, 2);
-        delta.text = `老板端详片刻连连赞叹${tid ? `，「${cardName(tid)}」在点拨下增长了 2 点经验` : ""}，并把「安多奇拔交换店」永久绘入你的岛屿地图，临别悄悄提醒：「柜台最里侧摆着『天堂制造』与『十连抽卡包解锁券』，价格不菲，攒够金币记得常来！」`;
+        delta.text = `老板端详片刻连连赞叹${tid ? `，「${cardName(tid)}」在点拨下增长了 2 点经验` : ""}，并把「安多奇拔交换店」永久绘入你的岛屿地图，临别悄悄提醒：「柜台最里侧摆着『幻梦演武镜』『十连抽卡包解锁券』与『天堂制造』，攒够金币记得常来！」`;
         return { won: true, stamp: "名家点拨", nextNode: null };
       }
       const coins = scaleRewardCoins(24, ctx);
@@ -4208,8 +4221,8 @@ function renderMainStoryNode(state: JourneyEventState, ctx: JourneyEventCtx): {
     },
     {
       id: "story_bonus_coins",
-      label: "多领一袋盘缠 +15 金币",
-      sublabel: "直接放进钱包，可以买卡包或留作旅途开销。",
+      label: "多领一袋行商厚赏 +45 金币，且下包多开 +1 张",
+      sublabel: "直接入袋 45 金币，且下次商店拆包必多开 1 张卡（冲图鉴首选）。",
       costs: [],
       rewards: [],
       chance: null,
@@ -4220,8 +4233,8 @@ function renderMainStoryNode(state: JourneyEventState, ctx: JourneyEventCtx): {
     },
     {
       id: "story_bonus_spell",
-      label: "带走「透视」和「防壁」各 1 张",
-      sublabel: "用「透视」查看对手的口袋卡，用「防壁」挡下下一次反抢或攻击。",
+      label: "带走三张实战咒语并全书快进 3 小时",
+      sublabel: "立即获得「透视」「防壁」「强夺」各 1 张，圣殿与回收屋快进 3 小时且全书出战卡经验 +1。",
       costs: [],
       rewards: [],
       chance: null,
@@ -4278,11 +4291,15 @@ function resolveMainStoryChoice(
   if (choiceId === "story_bonus_spell") {
     applyGrantCard(ctx, delta, "1002", "normal");
     applyGrantCard(ctx, delta, "1003", "normal");
-    delta.text = chapterReward + "「透视」和「防壁」各 1 张已放进口袋。";
+    applyGrantCard(ctx, delta, "1021", "normal");
+    applyShortenSanctuariesAndCooldowns(ctx, delta, 3, true);
+    applyAllDeckExp(ctx, delta, 1);
+    delta.text = chapterReward + "「透视」「防壁」「强夺」已放进口袋，工作台短冷却清零并快进 3 小时，全书出战卡经验 +1！";
     return { won: true, stamp: "篇章达成", nextNode: null };
   }
-  delta.coins += 15;
-  delta.text = chapterReward + "额外盘缠 +15 金币已到账。";
+  delta.coins += 45;
+  applyExtraPackCard(ctx, delta, 1, "主线行商厚赏");
+  delta.text = chapterReward + "行商厚赏 +45 金币已到账，且下次商店拆包必多开 +1 张卡！";
   return { won: true, stamp: "篇章达成", nextNode: null };
 }
 
@@ -4314,15 +4331,19 @@ function pickDynamicJourneyEventMeta(
   nature: "fortune" | "negative",
   ctx: JourneyEventCtx,
 ): JourneyEventMeta {
-  if (
-    nature === "fortune" &&
-    shouldGuaranteeAntokibaTrade(ctx.bookState, {
+  if (nature === "fortune") {
+    const guaranteeFacts = {
       uniqueOwned: ctx.facts?.uniqueOwned ?? ctx.owned.size,
       eventsDone: ctx.facts?.eventsDone ?? int(ctx.bookState.stats?.eventsDone),
-    })
-  ) {
-    const guaranteed = DYNAMIC_BY_ID.get("antokiba_trade_invite");
-    if (guaranteed) return guaranteed;
+    };
+    if (shouldGuaranteeAntokibaTrade(ctx.bookState, guaranteeFacts)) {
+      const guaranteed = DYNAMIC_BY_ID.get("antokiba_trade_invite");
+      if (guaranteed) return guaranteed;
+    }
+    if (shouldGuaranteeDoriasDice(ctx.bookState, guaranteeFacts)) {
+      const guaranteed = DYNAMIC_BY_ID.get("dorias_triple_dice");
+      if (guaranteed) return guaranteed;
+    }
   }
 
   const adv = ctx.bookState.adventure || {};
@@ -4481,7 +4502,14 @@ export function buildJourneyEventView(
       kind: "story", tier: "story", tierLabel: "旅途相遇", mood: "story", nature: "fortune",
       portraitId: meeting.id, sceneLabel: meeting.name, cardId: meeting.card, useParallax: false, featuredCardId: null, featuredCardName: null,
       narration: meeting.text, step: 1, steps: 1, mode: "journey", resonances: [],
-      choices: meeting.options.map(([label], i) => storyOption("reply_" + i, label)),
+      choices: meeting.options.map((rawOpt, i) => {
+        const label = String(rawOpt[0] || "");
+        const meta = (rawOpt[2] && typeof rawOpt[2] === "object" ? rawOpt[2] : null) as { sublabel?: string } | null;
+        return {
+          ...storyOption("reply_" + i, label),
+          ...(meta?.sublabel ? { sublabel: meta.sublabel } : {}),
+        };
+      }),
     };
   }
 
@@ -4588,13 +4616,58 @@ export function resolveJourneyEventChoice(
   let res: { won: boolean | null; stamp?: string | null; nextNode?: string | null };
   if (raw.meetingId) {
     const episode = meetingForStage(raw.meetingId)!;
-    rememberMeeting(bookState, episode.id, raw.meetingMode);
+    const choiceIdx = view.choices.indexOf(choice);
+    const opt = episode.options[choiceIdx] || episode.options[0];
+    const meta = (opt?.[2] || null) as {
+      effect?: string;
+      amount?: number;
+      spellId?: string;
+      mode?: "clash" | "magnet";
+    } | null;
+    const advantage = meta?.effect === "advantage";
+    const duelMode = raw.meetingMode ? (meta?.mode === "clash" ? "clash" : raw.meetingMode) : null;
+    rememberMeeting(bookState, episode.id, duelMode, advantage);
     if (episode.id === "collector") bookState.firstSpellDuelCompleted = true;
     if (ctx.mods.hasSignatureBoard && episode.id !== "collector") delta.coins += 18;
-    delta.text = episode.options[view.choices.indexOf(choice)][1];
+
+    if (meta?.effect === "advantage" && duelMode && realNpc(episode.id)) {
+      delta.highlights.push({
+        kind: "buff",
+        label: "先手破绽 · " + episode.name,
+        detail: "正式实战首回合对手昏迷，并揭露首张口袋卡",
+        accent: "sun",
+      });
+    } else if (meta?.effect === "coins") {
+      delta.coins += scaleRewardCoins(meta.amount || 24, ctx);
+    } else if (meta?.effect === "spell" && meta.spellId) {
+      applyGrantCard(ctx, delta, meta.spellId, "normal");
+    } else if (meta?.effect === "exp") {
+      const affected = applyAllDeckExp(ctx, delta, meta.amount || 2);
+      if (affected === 0) delta.coins += scaleRewardCoins(26, ctx);
+    } else if (meta?.effect === "gauge") {
+      if (ctx.bookState.eventGauge) {
+        const cur = int(ctx.bookState.eventGauge.current);
+        const max = Math.max(10, int(ctx.bookState.eventGauge.max, 100));
+        ctx.bookState.eventGauge.current = Math.min(max, cur + (meta.amount || 25));
+        if (ctx.bookState.eventGauge.current >= max) ctx.bookState.eventGauge.ready = true;
+      }
+      delta.coins += scaleRewardCoins(16, ctx);
+      delta.highlights.push({ kind: "buff", label: `顺风前行 · 下站旅途 +${meta.amount || 25}`, accent: "sea" });
+    } else if (meta?.effect === "extraPack") {
+      applyExtraPackCard(ctx, delta, 1, `${episode.name}的赠礼`);
+    } else if (meta?.effect === "clash_bounty") {
+      delta.coins += scaleRewardCoins(meta.amount || 36, ctx);
+      delta.highlights.push({ kind: "unlock", label: "正面宣战 · 夺卡战书", accent: "coral" });
+    }
+
+    delta.text = String(opt[1] || "");
     if (episode.id === "chrollo") delta.text += " 战斗场里多了团长的念影。";
+    const npcId = duelMode ? realNpc(episode.id) : null;
+    if (npcId && arenaOpen(bookState)) {
+      delta.meetingDuelNpcId = npcId;
+    }
     pointToArena(bookState, delta, episode.name);
-    res = { won: true, stamp: "约好再见", nextNode: null };
+    res = { won: true, stamp: advantage ? "先机入手" : "约好再见", nextNode: null };
   } else if (raw.nature === "story") {
     const delegateId = raw.storyId ? STORY_DELEGATE_EVENT_ID[raw.storyId] : null;
     const delegateMeta = delegateId && !isMapUnlockEventConsumed(bookState, delegateId)
@@ -4661,6 +4734,7 @@ export function resolveJourneyEventChoice(
       unlocksMap: Boolean(delta.unlocksMap),
       unlockedSiteId: delta.unlockedSiteId ?? null,
       unlockedSiteName: delta.unlockedSiteName ?? null,
+      meetingDuelNpcId: delta.meetingDuelNpcId ?? null,
     },
     ended,
     event: ended ? null : buildJourneyEventView(raw, ctx),

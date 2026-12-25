@@ -60,7 +60,7 @@ function Preview({ app }) {
               </Primary>
               {!view.rhythm && app.props.onPractice && (
                 <button className="na-link" disabled={pending} onClick={app.props.onPractice}>
-                  {t("先和比斯吉练习")}
+                  {app.props.dreamMirror ? t("入梦演练这位对手（S03）") : t("先回比斯吉教学课热身")}
                 </button>
               )}
             </div>

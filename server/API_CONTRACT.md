@@ -248,7 +248,7 @@ exposes `adventure.nenArena` for the map and `bookState.nenArena` for recovery.
 | POST route | Body | Result |
 | --- | --- | --- |
 | `/api/arena/settings` | An unlocked `gear` ID or null, or `read: true` | Save equipment for future outings or acknowledge the current invitations. |
-| `/api/arena/start` | `stageId` | Validate access, freeze gear and create a seeded match, replacing the previous training outing. |
+| `/api/arena/start` | `stageId` | Validate access, freeze gear and create a seeded match, replacing the previous training outing. Bisky's 3 lessons and special encounters (`arena`, `razor`, `hisoka`, `chrollo`) remain open once unlocked; regular rivals with real Book! duels require owning `S03` (`ARENA_DREAM_LOCKED` otherwise). |
 | `/api/arena/turn` | `matchId`, one-based `turn`, `taps`, `card`, zero-based `target`, optional cosmetic `firstDigit` | Replay the recorded segments, validate the new inputs and spend a single borrowed card or take the hit. |
 
 Each action returns the normalized profile and match. Repeating an identical
@@ -269,8 +269,9 @@ claims about guard, reserves, items, and unlocks are ignored.
 
 ## Antokiba Trade Shop
 
-Antokiba Trade Shop is unlocked once by its mid-game+ journey encounter
-(`antokiba_trade_invite`), after which the site stays permanently open on the
+Antokiba Trade Shop is unlocked once by its early-game journey encounter
+(`antokiba_trade_invite`, unlocked at 12 unique collectible cards or on
+entering later packs), after which the site stays permanently open on the
 island map and the introduction event retires. The following POST routes return
 the usual adventure response including the updated
 `session.bookState.tradeShop`. S-series items live in its `stock` and never
@@ -279,9 +280,11 @@ count as catalog cards.
 - `/api/trade/visit` creates three offers on the first visit after 00:00 UTC+8.
   Revisiting keeps the same card IDs, editions, prices and sold flags.
 - `/api/trade/buy` takes `expectedCost` and either `cardId` plus `variant` or
-  `itemId` (`S01` or `S02`). Only the stored quote can be charged.
+  `itemId` (`S01`, `S02`, or `S03`). Only the stored quote can be charged.
   Each item is purchased directly and permanently. S01 costs 1,680 coins.
   S02 costs 680 coins and immediately unlocks the ten-draw pack for purchase.
+  S03 (`幻梦演武镜`) costs 220 coins and unlocks penalty-free dream sparring
+  against all met regular rivals in the Battle Arena.
 - `/api/trade/use` takes `itemId: "S01"` to equip or unequip fast-forward.
 
 Send the current `day`, `revision` and `expectedUserId` with each buy or use.

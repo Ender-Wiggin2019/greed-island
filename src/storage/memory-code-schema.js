@@ -578,10 +578,23 @@ export const CODEC_SCHEMA_V3 = Object.freeze({
   NEN_MEDAL_INDEX: indexMap(NEN_MEDAL_IDS),
 });
 
-export const LATEST_CODEC_SCHEMA = CODEC_SCHEMA_V3;
 export const FROZEN_SCHEMA_V3_SHA256 =
   "a91be72527e2b86082a8768b7a141fcdd88243bb3ce3559a98ff624d8e366304";
 export const CODEC_SCHEMA_V3_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V3);
+
+/* ---------- CODEC_SCHEMA_V4 (subVersion = 4: appends S03 Dream Sparring Mirror) ---------- */
+
+const TRADE_ITEM_IDS_V4 = Object.freeze([...TRADE_ITEM_IDS, "S03"]);
+
+export const CODEC_SCHEMA_V4 = Object.freeze({
+  ...CODEC_SCHEMA_V3,
+  subVersion: 4,
+  TRADE_ITEM_IDS: TRADE_ITEM_IDS_V4,
+  TRADE_ITEM_INDEX: indexMap(TRADE_ITEM_IDS_V4),
+});
+
+export const LATEST_CODEC_SCHEMA = CODEC_SCHEMA_V4;
+export const CODEC_SCHEMA_V4_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V4);
 
 /**
  * Audits live game domain registries and runtime `bookState` keys against the

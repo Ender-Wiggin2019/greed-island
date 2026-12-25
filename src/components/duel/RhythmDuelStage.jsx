@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import RhythmApp from "../../../experiments/nen-flow/RhythmApp.jsx";
 import ArenaApp from "../../../experiments/nen-arena/ArenaApp.jsx";
 import arenaCss from "../../../experiments/nen-arena/styles.css?inline";
+import { opponentAlias } from "../../../experiments/nen-arena/catchup.js";
 import { resumeTrial } from "../../domain/nen-session.js";
 import { nenEncounter } from "./NenEncounter.jsx";
 import scoreCss from "../../../experiments/nen-flow/style.css?inline";
@@ -17,6 +18,15 @@ import { recoverRhythmAction } from "./rhythm-recovery.js";
 function Stage({ onAction, profile, match, onArena, allowPractice, ...props }) {
   const dialog = useRef(null);
   const [training, setTraining] = useState(false);
+  const hasDreamMirror = Boolean(profile?.dreamMirror);
+  const practiceStageId =
+    training && props.battle && hasDreamMirror
+      ? opponentAlias[props.battle.npcId] || props.battle.npcId
+      : props.stageId;
+  const practiceEntry =
+    training && props.battle && hasDreamMirror
+      ? "brief"
+      : props.entry;
   useLayoutEffect(() => {
     const el = dialog.current;
     const releaseScroll = acquireScrollLock();
@@ -40,8 +50,8 @@ function Stage({ onAction, profile, match, onArena, allowPractice, ...props }) {
         {training || !props.battle ? (
           <ArenaApp
             key="practice"
-            entry={props.entry}
-            stageId={props.stageId}
+            entry={practiceEntry}
+            stageId={practiceStageId}
             initialProfile={profile}
             host={{
               call: onArena,
@@ -57,6 +67,7 @@ function Stage({ onAction, profile, match, onArena, allowPractice, ...props }) {
             key="battle"
             nen={nenEncounter}
             {...props}
+            dreamMirror={hasDreamMirror}
             onPractice={allowPractice ? () => setTraining(true) : undefined}
             onAction={(payload, from) =>
               onAction(payload, from, {

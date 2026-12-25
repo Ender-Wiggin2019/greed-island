@@ -2,7 +2,8 @@ import { ALL, RAZOR, byId, LADDER } from "../../experiments/nen-arena/roster.js"
 import { allowed, canEnterLadder, gearFor, normalize, prizes, settle, unlocked } from "../../experiments/nen-arena/progress.js";
 import { heistState } from "../../experiments/nen-arena/administrator.js";
 import { RECORDS } from "../../experiments/nen-arena/achievements.js";
-import { arenaOpen, normalizeInvitations } from "./arena-encounters.js";
+import { arenaOpen, normalizeInvitations, realNpc } from "./arena-encounters.js";
+import { hasDreamMirror } from "./trade-shop.js";
 import { REPLAY_WINDOW, Trial } from "../../experiments/nen-arena/trial.js";
 import { reserveLimit } from "../../experiments/nen-arena/reserve.js";
 import { replayRally } from "../../experiments/nen-arena/replay.js";
@@ -127,11 +128,14 @@ export function normalizeArenaState(value) {
   return { profile, match: normalizeMatch(value?.match, profile), duels: normalizeInvitations(value?.duels) };
 }
 export function arenaProfile(book, ownedCardIds) {
-  return normalize({
-    ...book.nenArena?.profile,
-    journey: true,
-    islandProgress: { bookState: { ...book, knownOpponents: [] }, facts: { ownedCardIds } },
-  });
+  return {
+    ...normalize({
+      ...book.nenArena?.profile,
+      journey: true,
+      islandProgress: { bookState: { ...book, knownOpponents: [] }, facts: { ownedCardIds } },
+    }),
+    dreamMirror: hasDreamMirror(book),
+  };
 }
 
 function playStep(trial, step, legacy = false) {
@@ -202,6 +206,12 @@ export function arenaAction(book, route, input, { now, random, owned }) {
           ? "集齐全部 166 张常规卡后，才能挑战灯塔隐藏首领。"
           : "先在岛屿旅途中结识对手，再到战斗场切磋。",
       );
+    if (realNpc(stageId) && !hasDreamMirror(book)) {
+      invalid(
+        "DREAM_LOCKED",
+        "仅比斯吉三课免消耗教学。前往安多奇拔道具商店购入「S03 幻梦演武镜」，即可开启无损梦境演练；正式交锋请从地图战斗场的战书赴约！",
+      );
+    }
     const seed = Math.floor(random() * 4294967296) >>> 0;
     const id = [now.toString(36), seed.toString(36), (book.rev || 0).toString(36)].join("-");
     const encounters = [...profile.wins, ...Object.keys(profile.rematches || {})];
@@ -218,7 +228,7 @@ export function arenaAction(book, route, input, { now, random, owned }) {
     // Retrying the same request after a lost response is a read-only action.
     const through = (match.checkpoint?.through ?? 0) + match.steps.length;
     if (input.turn === through && JSON.stringify(step) === JSON.stringify(match.steps.at(-1)))
-      return { profile, match, repeated: true };
+      return { profile: { ...profile, dreamMirror: hasDreamMirror(book) }, match, repeated: true };
     if (match.finished || input.turn !== through + 1)
       invalid("STALE", "这一段已经结算，请返回地图继续。");
     const trial = resumeTrial(match);
@@ -250,5 +260,5 @@ export function arenaAction(book, route, input, { now, random, owned }) {
     }
   } else invalid("ROUTE", "未知修行动作。", 400);
   book.nenArena = { profile, match, duels: state.duels };
-  return { profile, match };
+  return { profile: { ...profile, dreamMirror: hasDreamMirror(book) }, match };
 }
