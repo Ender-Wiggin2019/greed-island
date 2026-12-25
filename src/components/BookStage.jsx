@@ -141,6 +141,7 @@ function hitKey(hit) {
   if (hit.zone === "sever") return `s${hit.index}`;
   return hit.zone;
 }
+
 const NOW_TICK_MS = 10000; // vault fill on the pockets refreshes this often
 
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -674,6 +675,14 @@ export default function BookStage({
     }
     return deck;
   }, [deck, drag, hover]);
+
+  // Hover previews can reflow the pocket grid before the next pointer event.
+  // Drop boxes are intentionally cached during a drag, but must be invalidated
+  // after that layout commit so a new row never uses the previous row's rects.
+  useLayoutEffect(() => {
+    const d = dragRef.current;
+    if (d?.started) forgetDropBoxes(d);
+  }, [drag, hover, previewDeck]);
 
   // The committed deck is evaluated once; drag previews re-evaluate only while hovering a target.
   const committedEval = useMemo(() => evalDeck(deck), [deck, evalDeck]);
@@ -1387,7 +1396,6 @@ export default function BookStage({
     d.lastHit = startHover;
     d.hoverKey = d.source === "pocket" ? `p${d.fromIndex}` : d.source === "sever" ? "s-1" : "";
     navigator.vibrate?.(8);
-    requestAnimationFrame(() => moveGhost(d.x, d.y));
     // Phone: the page scrolls as one sheet, so a card held near the top or
     // bottom edge carries the page along (the battle page may be off screen).
     // Resting on the sticky 出战 dock never scrolls: that is a drop target.
@@ -1440,7 +1448,14 @@ export default function BookStage({
       d.raf = requestAnimationFrame(tick);
     };
     d.raf = requestAnimationFrame(tick);
-  }, [hitTest, moveGhost]);
+  }, [hitTest]);
+
+  // A frame requested from startDrag may run before React mounts the portal.
+  // Use the latest client coordinates once the ref is attached, before paint.
+  useLayoutEffect(() => {
+    const d = dragRef.current;
+    if (drag && d?.started) moveGhost(d.x, d.y);
+  }, [drag, moveGhost]);
 
   const endDrag = useCallback(
     (commit) => {

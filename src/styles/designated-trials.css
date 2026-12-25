@@ -209,7 +209,13 @@
   z-index: 1250;
   display: grid;
   place-items: center;
-  padding: 16px;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  --dt-gutter: 16px;
+  padding:
+    calc(var(--dt-gutter) + var(--gi-safe-top, env(safe-area-inset-top, 0px)))
+    calc(var(--dt-gutter) + var(--gi-safe-right, env(safe-area-inset-right, 0px)))
+    calc(var(--dt-gutter) + var(--gi-safe-bottom, env(safe-area-inset-bottom, 0px)))
+    calc(var(--dt-gutter) + var(--gi-safe-left, env(safe-area-inset-left, 0px)));
   background: rgba(12, 8, 36, 0.8);
   backdrop-filter: blur(6px);
   overflow-y: auto;
@@ -239,8 +245,10 @@
 
 .dt-modal {
   width: min(580px, 100%);
-  max-height: min(90vh, 840px, calc(100vh - 24px - var(--gi-safe-top) - var(--gi-safe-bottom)));
-  max-height: min(90dvh, 840px, calc(100dvh - 24px - var(--gi-safe-top) - var(--gi-safe-bottom)));
+  min-width: 0;
+  min-height: 0;
+  max-height: min(100%, 90vh, 840px);
+  max-height: min(100%, 90dvh, 840px);
   display: flex;
   flex-direction: column;
   border-radius: var(--r-xl);
@@ -269,6 +277,7 @@
 
 .dt-hero-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
@@ -310,6 +319,7 @@
 }
 
 .dt-close-btn {
+  flex: none;
   margin-left: auto;
   width: 34px;
   height: 34px;
@@ -374,6 +384,7 @@
 }
 
 .dt-perk-strip {
+  max-width: 100%;
   margin-top: 12px;
   display: inline-flex;
   align-items: center;
@@ -1476,14 +1487,24 @@
 
 /* ---------- Mobile Responsiveness ---------- */
 @media (max-width: 640px) {
-  .dt-overlay {
-    padding: 8px;
-  }
-
-  .dt-hero,
-  .dt-body {
-    padding-left: 14px;
-    padding-right: 14px;
+  .dt-overlay { --dt-gutter: 10px; }
+  .dt-overlay .dt-modal { max-height: min(100%, 95vh); max-height: min(100%, 95dvh); }
+  .dt-hero, .dt-intro, .dt-result { overflow-wrap: anywhere; }
+  .dt-hero { padding: 10px 13px 13px; }
+  .dt-hero-top { gap: 6px; margin-bottom: 8px; }
+  .dt-hero-main { gap: 10px; }
+  .dt-close-btn { width: 40px; height: 40px; }
+  .dt-hero-medallion { flex-basis: 50px; width: 50px; height: 50px; }
+  .dt-perk-strip { border-radius: var(--r-md); margin-top: 9px; line-height: 1.45; }
+  .dt-perk-strip > svg, .dt-effect-preview > svg { flex: none; }
+  .dt-body { padding: 13px 13px 18px; overscroll-behavior: contain; }
+  .dt-intro-actions .gi-btn, .dt-result-actions .gi-btn {
+    flex: 1 1 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    white-space: normal;
+    line-height: 1.3;
+    font-size: 17px;
   }
 
   .dt-card-reveal {
@@ -1498,6 +1519,13 @@
   .imap-secret-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* In landscape, a fixed header can leave almost no room for the trial. */
+@media (max-height: 500px) {
+  .dt-overlay .dt-modal { overflow-y: auto; overscroll-behavior: contain; }
+  .dt-overlay .dt-hero, .dt-overlay .dt-body { flex: none; }
+  .dt-overlay .dt-body { overflow: visible; }
 }
 
 @media (prefers-reduced-motion: reduce) {
