@@ -2,7 +2,11 @@ import { CardKeywords } from "./CardKeywords";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Eye, Layers, Sparkles } from "lucide-react";
-import CardFace, { CardBack } from "./CardFace";
+import { CardBack } from "./CardFace";
+import OpeningCardFace from "./OpeningCardFace";
+import { createStereoProgress } from "./OpeningStereoFace";
+import { getParallaxCardAsset } from "../utils/parallax-cards.ts";
+import { SPELLS } from "../spell-engine";
 import { CoinText } from "./CoinText";
 import { SubAffixRow } from "./SubAffixUI.tsx";
 import { AffixPrismGlyph, BookDeckGlyph, TrophyCupGlyph } from "./IslandGlyphs";
@@ -57,13 +61,36 @@ function tierAccentColor(tier, isAlt) {
   return "var(--sun)";
 }
 
-/**
- * Full-viewport pack-opening-style reveal theater for NEW (previously unowned)
- * cards stolen during a duel (classic or rhythm). Already-owned duplicates are
- * skipped from this reveal so every flipped card is a brand-new binder unlock,
- * highlighting its rolled scarce A/S/SS sub-affix right away.
- */
-export default function DuelLootRevealStage({
+// Reuse the opening table's layered materialization, updating only the
+// stereo card while its planes fly in. Motion is optional, the print isn't.
+function RewardStereoFace({ item, open, reduced, inspecting, rate }) {
+  const [progress] = useState(createStereoProgress);
+  useEffect(() => {
+    if (!open) return;
+    if (reduced) {
+      progress.set(item.index, 1);
+      return;
+    }
+    let frame;
+    const start = performance.now();
+    const animate = (now) => {
+      const value = Math.min(1, Math.max(0, now - start - 160) * rate / 1650);
+      progress.set(item.index, value);
+      if (value < 1) frame = requestAnimationFrame(animate);
+    };
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [item.index, open, progress, rate, reduced]);
+  return (
+    <OpeningCardFace item={item} index={item.index} progress={progress}
+      motionEnabled={open && !reduced && !inspecting} showcase={open && !reduced && !inspecting} />
+  );
+}
+
+// Duels provide only first-time loot. Adventure receipts also include
+// repeat prints and use their own title, native dialog and automatic cascade.
+export default function CardRevealStage({
+  presentation = null,
   cards = [],
   npcName = "",
   totalStolen = 0,
@@ -75,6 +102,8 @@ export default function DuelLootRevealStage({
 }) {
   const { t, tx, cardNameById } = useI18n();
   const [reduced] = useState(prefersReducedMotion);
+  const automatic = Boolean(presentation);
+  const rate = presentation?.rate || 1;
 
   const items = useMemo(() => {
     const raw = Array.isArray(cards) ? cards.filter((c) => c && c.id) : [];
@@ -107,6 +136,7 @@ export default function DuelLootRevealStage({
         id,
         variant,
         isAlt: variant === "alt",
+        stereoAsset: entry.stereo ? getParallaxCardAsset(id) : null,
         card: resolvedCard,
         tier,
         deckCard: isGameDeckCard(resolvedCard),
@@ -137,7 +167,7 @@ export default function DuelLootRevealStage({
     }
   }, [items]);
 
-  // Play deal cues + auto-flip when only 1 card is stolen.
+  // Auto-reveal all earned cards, keeping manual flips for a duel spread.
   useEffect(() => {
     if (items.length === 0) return undefined;
     clearTimers();
@@ -152,7 +182,16 @@ export default function DuelLootRevealStage({
       const tid = window.setTimeout(() => playCardDeal(idx), idx * 65);
       timersRef.current.push(tid);
     });
-    if (items.length === 1) {
+    if (automatic && items.length > 1) {
+      items.forEach((it, i) => {
+        const timer = window.setTimeout(() => {
+          setFlippedSet((prev) => new Set(prev).add(i));
+          playCardFlip(tierSoundLevel(it.tier), it.isAlt);
+          if (i === items.length - 1) playGainMaterialize();
+        }, (T_SINGLE_AUTO_FLIP_MS + i * 220) / rate);
+        timersRef.current.push(timer);
+      });
+    } else if (items.length === 1) {
       const only = items[0];
       const tFlip = window.setTimeout(() => {
         setFlippedSet(new Set([0]));
@@ -167,15 +206,15 @@ export default function DuelLootRevealStage({
           const tAffix = window.setTimeout(() => playAffixOmen(only.subDesc.rank), 260);
           timersRef.current.push(tAffix);
         }
-      }, T_SINGLE_AUTO_FLIP_MS);
+      }, T_SINGLE_AUTO_FLIP_MS / rate);
       timersRef.current.push(tFlip);
     }
     return clearTimers;
-  }, [items, reduced, clearTimers]);
+  }, [items, reduced, clearTimers, automatic, rate]);
 
   // Lock background scrolling and restore focus on exit.
   useEffect(() => {
-    if (items.length === 0) return undefined;
+    if (items.length === 0 || automatic) return undefined;
     const previous = document.activeElement;
     const releaseLock = acquireScrollLock();
     rootRef.current?.focus({ preventScroll: true });
@@ -183,7 +222,7 @@ export default function DuelLootRevealStage({
       releaseLock();
       if (previous && previous.isConnected) previous.focus?.({ preventScroll: true });
     };
-  }, [items.length]);
+  }, [items.length, automatic]);
 
   const flippedCount = flippedSet.size;
   const allFlipped = items.length > 0 && flippedCount >= items.length;
@@ -204,6 +243,13 @@ export default function DuelLootRevealStage({
         setActiveIndex(idx);
         return;
       }
+      if (automatic) {
+        clearTimers();
+        setFlippedSet(new Set(items.map((it) => it.index)));
+        setActiveIndex(idx);
+        playCardFlip(tierSoundLevel(target.tier), target.isAlt);
+        return;
+      }
       setFlippedSet((prev) => {
         const next = new Set(prev);
         next.add(idx);
@@ -219,15 +265,17 @@ export default function DuelLootRevealStage({
         timersRef.current.push(tid);
       }
     },
-    [items, flippedSet],
+    [items, flippedSet, automatic, clearTimers],
   );
 
   const flipAllRemaining = useCallback(() => {
     const unflipped = items.filter((it) => !flippedSet.has(it.index));
     if (unflipped.length === 0) return;
     playClick();
-    if (reduced) {
+    if (reduced || automatic) {
+      clearTimers();
       setFlippedSet(new Set(items.map((it) => it.index)));
+      playGainMaterialize();
       return;
     }
     let bestIdx = activeIndex;
@@ -254,7 +302,7 @@ export default function DuelLootRevealStage({
       }, step * T_CASCADE_STEP_MS);
       timersRef.current.push(tid);
     });
-  }, [items, flippedSet, reduced, activeIndex]);
+  }, [items, flippedSet, reduced, activeIndex, automatic, clearTimers]);
 
   const handleClose = useCallback(() => {
     playClick();
@@ -263,7 +311,7 @@ export default function DuelLootRevealStage({
 
   // Escape & focus trap
   useEffect(() => {
-    if (items.length === 0 || inspecting) return undefined;
+    if (items.length === 0 || inspecting || automatic) return undefined;
     const onKey = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -298,7 +346,7 @@ export default function DuelLootRevealStage({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [allFlipped, flipAllRemaining, handleClose, inspecting, items.length]);
+  }, [allFlipped, flipAllRemaining, handleClose, inspecting, items.length, automatic]);
 
   if (items.length === 0 || typeof document === "undefined") return null;
 
@@ -311,7 +359,7 @@ export default function DuelLootRevealStage({
   const skippedOwned = Math.max(0, Number(totalStolen || 0) - items.length);
   const stageAccent = tierAccentColor(focused.tier, focused.isAlt);
 
-  return createPortal(
+  const stage = (
     <div
       ref={rootRef}
       hidden={inspecting}
@@ -322,8 +370,8 @@ export default function DuelLootRevealStage({
         (allFlipped ? " is-all-open" : "")
       }
       style={{ "--dlr-accent": stageAccent }}
-      role="dialog"
-      aria-modal="true"
+      role={presentation ? "group" : "dialog"}
+      aria-modal={presentation ? undefined : true}
       aria-labelledby="dlr-title"
       tabIndex={-1}
     >
@@ -340,8 +388,8 @@ export default function DuelLootRevealStage({
           <div className="dlr-kicker-row">
             <span className="dlr-kicker">
               <TrophyCupGlyph size={15} />
-              <span>{t("对决战利品 · 新卡收录")}</span>
-              <span className="dlr-kicker-en">NEW LOOT</span>
+              <span>{presentation?.label || t("对决战利品 · 新卡收录")}</span>
+              {!presentation && <span className="dlr-kicker-en">NEW LOOT</span>}
             </span>
             {!single && (
               <span className="dlr-count-pill">
@@ -353,11 +401,13 @@ export default function DuelLootRevealStage({
             {single
               ? focusedFlipped
                 ? focusedName
-                : t("发现未收录新卡")
-              : t("夺得 {count} 张未收录新卡", { count: items.length })}
+                : presentation ? t("获得卡牌") : t("发现未收录新卡")
+              : presentation ? t("获得 {count} 张卡牌", { count: items.length }) : t("夺得 {count} 张未收录新卡", { count: items.length })}
           </h2>
-          <p className="dlr-sub">
-            {npcName ? (
+          {(!presentation || presentation.text || presentation.location) && <p className="dlr-sub">
+            {presentation ? (
+              presentation.text ? <CoinText text={tx(presentation.text)} /> : presentation.location
+            ) : npcName ? (
               <span>{t("从「{name}」口袋夺得", { name: tx(npcName) })}</span>
             ) : (
               <span>{t("对决战利品已记入图鉴")}</span>
@@ -367,7 +417,7 @@ export default function DuelLootRevealStage({
                 {t("另有 {count} 张已有卡已直接入册", { count: skippedOwned })}
               </span>
             )}
-          </p>
+          </p>}
         </header>
 
         <div className={"dlr-cards" + (single ? " is-single" : "")} data-count={items.length}>
@@ -401,8 +451,8 @@ export default function DuelLootRevealStage({
                   className="dlr-card-btn"
                   aria-label={
                     open
-                      ? t("查看新卡：{name}（{rank} 级）", { name: itName, rank: it.card.rank })
-                      : t("点击翻开新卡")
+                      ? (presentation ? itName : t("查看新卡：{name}（{rank} 级）", { name: itName, rank: it.card.rank }))
+                      : t("点击翻开")
                   }
                   aria-pressed={!single && open ? selected : undefined}
                   onClick={() => flipOne(it.index)}
@@ -418,14 +468,16 @@ export default function DuelLootRevealStage({
                         />
                       </div>
                       <div className="dlr-card-side dlr-card-front" aria-hidden={!open}>
-                        <CardFace
-                          card={it.card}
-                          variant={it.variant}
-                          tilt={single}
-                          showcase={single}
+                        {it.stereoAsset ? (
+                          <RewardStereoFace item={it} open={open} reduced={reduced} inspecting={inspecting} rate={rate} />
+                        ) : <OpeningCardFace
+                          item={it}
+                          index={it.index}
+                          motionEnabled={single && !reduced}
+                          showcase={single && !reduced}
                           compact={!single && items.length >= 3}
                           autoShimmer
-                        />
+                        />}
                       </div>
                     </div>
                   </div>
@@ -455,16 +507,18 @@ export default function DuelLootRevealStage({
                 )}
                 <span className="dlr-card-num">№ {focused.card.number ?? focused.id}</span>
                 <strong className="dlr-card-name">{focusedName}</strong>
-                <span className="dlr-new-pill">NEW</span>
+                {focused.entry.isNew !== false && <span className="dlr-new-pill">NEW</span>}
                 {focused.isAlt && (
                   <span className="dlr-alt-pill">
                     <AffixPrismGlyph size={12} />
-                    {t("全幅异画")}
+                    {focused.stereoAsset ? t("立体全幅") : t("全幅异画")}
                   </span>
                 )}
               </div>
 
-              {focusedPrimary?.effectLine ? (
+              {presentation && SPELLS[focused.id]?.text ? (
+                <p className="dlr-plate-effect"><CoinText text={tx(SPELLS[focused.id].text)} /></p>
+              ) : focusedPrimary?.effectLine ? (
                 <p className="dlr-plate-effect">
                   <b>{tx(focusedPrimary.name)}</b>
                   {" · "}
@@ -478,7 +532,7 @@ export default function DuelLootRevealStage({
                 <div className="dlr-affix-box">
                   <div className="dlr-affix-head">
                     <Sparkles size={13} aria-hidden="true" />
-                    <span>{t("偷得附带副词条 · 已自动收入卡册")}</span>
+                    <span>{presentation ? t("副词条") : t("偷得附带副词条 · 已自动收入卡册")}</span>
                   </div>
                   <SubAffixRow
                     affix={focused.subDesc}
@@ -494,7 +548,7 @@ export default function DuelLootRevealStage({
           ) : (
             <p className="dlr-prompt-hint">
               <Layers size={15} aria-hidden="true" />
-              <span>{t("轻点卡背逐张揭晓，或点击下方按钮一次翻开")}</span>
+              <span>{presentation ? t("轻触揭晓奖励") : t("轻点卡背逐张揭晓，或点击下方按钮一次翻开")}</span>
             </p>
           )}
         </div>
@@ -521,7 +575,7 @@ export default function DuelLootRevealStage({
                   className="gi-btn gi-btn--paper dlr-secondary"
                   onClick={() => {
                     playClick();
-                    onInspect(focused.card, focused.variant);
+                    onInspect(focused.card, focused.stereoAsset ? "stereo" : focused.variant);
                   }}
                 >
                   <Eye size={16} aria-hidden="true" />
@@ -555,7 +609,7 @@ export default function DuelLootRevealStage({
           )}
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  return presentation ? stage : createPortal(stage, document.body);
 }

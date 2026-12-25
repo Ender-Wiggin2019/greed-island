@@ -1,17 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Crown, Heart, Lock, Play, Shield, Sparkles, Wind, X, Zap } from "lucide-react";
+import { Check, Crown, Heart, Lock, Play, Shield, Wind, X, Zap } from "lucide-react";
 import {
   SOUFRABI_DODGEBALL_STAGES,
   getMapArenaStageSpec,
   getMapSiteSpec,
 } from "../domain/island-map.ts";
-import { displayURL } from "../game";
 import { prefersReducedMotion } from "../utils/coin-fx";
-import { getParallaxCardAsset } from "../utils/parallax-cards.ts";
-import { stereoAction } from "../utils/stereo-motion.js";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import {
-  playAffixLine,
   playBubbleMistake,
   playClick,
   playGainMaterialize,
@@ -19,7 +15,7 @@ import {
 } from "../utils/sound";
 import { Coin, Coins } from "./Coin";
 import { TrophyCupGlyph } from "./IslandGlyphs";
-import StereoDetailFace from "./StereoDetailFace";
+import MapPrizeButton from "./MapPrizeButton";
 import MapChallengeButton from "./MapChallengeButton";
 import "../styles/island-map.css";
 
@@ -272,8 +268,6 @@ export default function DodgeballArenaModal({
     name: "一坪的海岸线",
     rank: "SS",
   };
-  const stereoAsset = useMemo(() => getParallaxCardAsset(rewardCardId), [rewardCardId]);
-  const stereoTapHint = stereoAction(rewardCardId);
   const reward = match?.rewardClaimed || null;
 
   const triggerDash = useCallback(() => {
@@ -632,11 +626,7 @@ export default function DodgeballArenaModal({
       const isFinal = clearedWave >= sim.totalWaves;
       const origin = anchorPointOf(canvasRef.current);
 
-      if (isFinal) {
-        playAffixLine("SS", { exclusive: true, index: 0 });
-      } else {
-        playGainMaterialize();
-      }
+      if (!isFinal) playGainMaterialize();
 
       const nextWave = Math.min(sim.totalWaves, clearedWave + 1);
       const nextBossHp = Math.max(0, sim.totalWaves - clearedWave);
@@ -1379,71 +1369,7 @@ export default function DodgeballArenaModal({
                     </div>
                   )}
 
-                  <div className="rps-prize-hero">
-                    {reward?.stereoCardId ? (
-                      <div className="rps-prize-card is-stereo is-hero">
-                        <div className="rps-prize-stereo-slot is-hero">
-                          {stereoAsset ? (
-                            <StereoDetailFace card={rewardCard} asset={stereoAsset} flipped={false} />
-                          ) : (
-                            <div className="rps-prize-frame is-hero">
-                              <img src={displayURL(rewardCard.id, "alt")} alt={rewardCard.name} draggable="false" />
-                            </div>
-                          )}
-                        </div>
-                        <b>
-                          <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
-                          № {rewardCard.number} {rewardCard.name} · 宗师立体动画全幅
-                        </b>
-                        <small>
-                          原著 SS★ 立体动画全幅 · 拖动观景，轻点{stereoTapHint || "掀起浪花"}
-                        </small>
-                        {onInspectCard && (
-                          <button
-                            type="button"
-                            className="gi-btn gi-btn--sm"
-                            onClick={() => {
-                              playClick();
-                              onInspectCard(rewardCard, "stereo");
-                            }}
-                          >
-                            全屏鉴赏立体卡
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="rps-prize-card is-hero">
-                        <div className="rps-prize-frame is-hero">
-                          <img
-                            src={displayURL(rewardCard.id, reward?.canonCardVariant === "normal" ? "normal" : "alt")}
-                            alt={rewardCard.name}
-                            draggable="false"
-                          />
-                        </div>
-                        <b>
-                          <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
-                          № {rewardCard.number} {rewardCard.name} · {reward?.canonCardVariant === "normal" ? "普通指定卡" : "全幅异画"}
-                        </b>
-                        <small>
-                          {reward?.canonCardVariant === "normal"
-                            ? "球场专属限定卡 · 挑战进阶 4 波与宗师 5 波可解锁全幅异画与立体全幅！"
-                            : "进阶 4 波专属全幅异画 · 迈向宗师 5 波冲击 SS★ 立体动画全幅！"}
-                        </small>
-                        {onInspectCard && (
-                          <button
-                            type="button"
-                            className="gi-btn gi-btn--sm"
-                            onClick={() => {
-                              playClick();
-                              onInspectCard(rewardCard, reward?.canonCardVariant === "normal" ? "normal" : "alt");
-                            }}
-                          >
-                            鉴赏珍稀战利品
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  <MapPrizeButton reward={reward} card={rewardCard} onInspect={onInspectCard} />
                 </>
               ) : (
                 <div className="imap-stat-pill is-earned">

@@ -1009,6 +1009,11 @@ registerDict({
   },
   "收下": { ja: "受け取る", en: "Claim" },
   "看升级效果（{n}）": { ja: "レベルアップ効果を見る（{n}）", en: "View Level Up ({n})" },
+  "略过整批升级": { ja: "今回の成長をまとめてスキップ", en: "Skip all upgrades" },
+  "点卡牌查看成长详情": { ja: "カードをタップして成長の詳細を確認", en: "Tap a card to see what changed" },
+  "全部收下": { ja: "まとめて受け取る", en: "Claim all" },
+  "返回汇总": { ja: "一覧に戻る", en: "Back to summary" },
+  "查看 {name} 的升级变化": { ja: "{name} の成長を見る", en: "View growth for {name}" },
   "下一张": { ja: "次のカード", en: "Next Card" },
   "等 {n} 张": { ja: "ほか {n} 枚", en: "+{n} cards" },
 

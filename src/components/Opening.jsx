@@ -55,10 +55,11 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import CardFace, { CardBack } from "./CardFace";
+import { CardBack } from "./CardFace";
+import OpeningCardFace from "./OpeningCardFace";
 import { useI18n } from "../i18n/react.jsx";
 import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
-import OpeningStereoFace, { createStereoProgress } from "./OpeningStereoFace";
+import { createStereoProgress } from "./OpeningStereoFace";
 import StereoThumbnail from "./StereoThumbnail";
 import { celebrateCoins } from "../utils/coin-fx";
 import ImageShareModal from "./ImageShareModal";
@@ -2933,33 +2934,16 @@ export default function Opening({
               {/* Persistent Front Face (mounts on click, NEVER unmounts after reveal!) */}
               <div className="hs-face hs-face-front" aria-hidden={isSealed}>
                 {!isSealed && (
-                  isStereo ? (
-                    <OpeningStereoFace
-                      card={item.card}
-                      asset={item.stereoAsset}
-                      index={i}
-                      progress={stereoProgress}
-                      quality={quality}
-                      revealMode="materialize"
-                      motionEnabled={!lightFan && !inspecting && isRevealed && beat === "cards"}
-                      showcase={!lightFan && !inspecting && isRevealed && beat === "cards" && castIdx === i}
-                      depthIntensity={1.05}
-                      foilIntensity={1.0}
-                      className="opening-stereo-face"
-                    />
-                  ) : (
-                    <CardFace
-                      card={item.card}
-                      variant={item.entry.variant}
-                      openingArt={artSize}
-                      lite={lightFan}
-                      tilt={isRevealed && !lightFan}
-                      autoShimmer={false}
-                      idleWobble={false}
-                      compact
-                      phase={i * 1.15}
-                    />
-                  )
+                  <OpeningCardFace
+                    item={item}
+                    index={i}
+                    progress={stereoProgress}
+                    quality={quality}
+                    motionEnabled={!lightFan && isRevealed && (!isStereo || (!inspecting && beat === "cards"))}
+                    showcase={Boolean(isStereo && !lightFan && !inspecting && isRevealed && beat === "cards" && castIdx === i)}
+                    openingArt={artSize}
+                    lite={lightFan}
+                  />
                 )}
               </div>
             </div>

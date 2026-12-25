@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import CardFace from "./CardFace";
 import CardImage from "./CardImage";
 import { Coin } from "./Coin";
@@ -6,6 +6,7 @@ import { GrowthSproutGlyph } from "./IslandGlyphs";
 import { GROWTH_RULES } from "../domain/card-growth.ts";
 import { playClick, playGainMaterialize, playHoverTick } from "../utils/sound";
 import { useI18n } from "../i18n/react.jsx";
+import { growthReportView, dismissGrowthBatch } from "./growth-report-navigation.js";
 import "../i18n/dict-ui-book.js";
 import "../styles/growth-report.css";
 
@@ -13,8 +14,7 @@ import "../styles/growth-report.css";
  * 成长播报 — card EXP / level-up popup (Book! edition).
  *
  *   <GrowthReport entries={GrowthEntry[]} byId guide onClose />
- *     pages: [guide (first growth ever)] → [summary (≥2 cards)] →
- *            [one spotlight per level-up, or the single card]
+ *     First-time guide, then one receipt. Tap a row for optional details.
  *   <GrowthToast entries byId onDone />  quiet gains (no level-up, not a pack)
  *   <GrowthRules compact />               the rules card (guide + inspector)
  *
@@ -115,7 +115,7 @@ function ExpBar({ entry, bar, big = false }) {
       ? `${entry.stepCopies}/${entry.stepNeed}`
       : "";
   return (
-    <div className={"gr-bar" + (big ? " is-big" : "") + (showMax ? " is-max" : "")}>
+    <span className={"gr-bar" + (big ? " is-big" : "") + (showMax ? " is-max" : "")}>
       <span key={bar.pops} className={"gr-bar-lv" + (bar.pops ? " is-pop" : "")}>
         Lv.<b>{bar.level}</b>
       </span>
@@ -128,7 +128,7 @@ function ExpBar({ entry, bar, big = false }) {
         {bar.pops > 0 && <span key={"f" + bar.pops} className="gr-bar-flash" aria-hidden="true" />}
       </span>
       <span className="gr-bar-count">{counter}</span>
-    </div>
+    </span>
   );
 }
 
@@ -236,7 +236,16 @@ export function GrowthRules({ compact = false }) {
 
 /* ------------------------------ pages ---------------------------------- */
 
-function GuidePage({ onNext, entry, byId }) {
+function BatchSkipButton({ onSkip }) {
+  const { t } = useI18n();
+  return (
+    <button type="button" className="gr-btn gr-skip-btn" onClick={onSkip}>
+      {t("略过整批升级")}
+    </button>
+  );
+}
+
+function GuidePage({ onNext, onSkip, entry, byId }) {
   const { t } = useI18n();
   const card = entry ? byId?.get(entry.cardId) : null;
   return (
@@ -252,9 +261,12 @@ function GuidePage({ onNext, entry, byId }) {
       <h2 className="gr-title">{t("第一次获得经验！")}</h2>
       <p className="gr-lede">{t("卡牌会靠经验升级，等级越高主效果越强。经验从这些地方来：")}</p>
       <GrowthRules />
-      <button type="button" className="gr-btn is-sun" onClick={onNext} autoFocus>
-        {t("明白了，看看成长")}
-      </button>
+      <div className="gr-page-actions">
+        <button type="button" className="gr-btn is-sun" onClick={onNext} autoFocus>
+          {t("明白了，看看成长")}
+        </button>
+        <BatchSkipButton onSkip={onSkip} />
+      </div>
     </div>
   );
 }
@@ -263,7 +275,12 @@ function SummaryRow({ entry, byId, index, onInspect }) {
   const { t, tx, cardNameById } = useI18n();
   const card = byId?.get(entry.cardId);
   const displayName = card?.name || cardNameById(entry.cardId, entry.name);
-  const bar = useGrowthBar(entry, { delay: 120 + index * 120 });
+  // A large batch should show its final numbers immediately. Only the
+  // optional spotlight plays every level and its associated sound.
+  const bar = {
+    level: entry.toLevel, width: entry.segments.at(-1)?.to ?? 0,
+    done: true, pops: entry.leveledUp ? 1 : 0,
+  };
   return (
     <li className={"gr-row" + (entry.leveledUp ? " is-level" : "") + (bar.pops ? " has-popped" : "")} style={{ "--i": index }}>
       <button
@@ -274,7 +291,6 @@ function SummaryRow({ entry, byId, index, onInspect }) {
       >
         <span className="gr-row-thumb">
           {card && <CardImage card={card} variant="normal" thumbnail className="gr-row-art" />}
-          {bar.pops > 0 && <span key={bar.pops} className="gr-row-burst" aria-hidden="true" />}
         </span>
         <span className="gr-row-main">
           <span className="gr-row-head">
@@ -284,34 +300,40 @@ function SummaryRow({ entry, byId, index, onInspect }) {
           </span>
           <ExpBar entry={entry} bar={bar} />
         </span>
-        {entry.leveledUp && bar.pops > 0 && <span className="gr-row-up">{t("升级!")}</span>}
+        {entry.leveledUp && <span className="gr-row-up">Lv.{entry.fromLevel} → {entry.toLevel}</span>}
       </button>
     </li>
   );
 }
 
-function SummaryPage({ entries, byId, onNext, nextLabel, onInspect }) {
+function SummaryPage({ entries, byId, onSkip, onInspect }) {
   const { t } = useI18n();
   const ups = entries.filter((e) => e.leveledUp).length;
+  useEffect(() => {
+    if (ups) playGainMaterialize();
+  }, [ups]);
   return (
     <div className="gr-page gr-summary">
       <p className="gr-eyebrow">
         <GrowthSproutGlyph size={14} /> {t("成长播报")}
       </p>
       <h2 className="gr-title">{ups > 0 ? t("{n} 张卡牌升级了！", { n: ups }) : t("{n} 张卡牌获得经验", { n: entries.length })}</h2>
+      <p className="gr-summary-hint">{t("点卡牌查看成长详情")}</p>
       <ul className="gr-rows">
         {entries.map((e, i) => (
           <SummaryRow key={e.cardId} entry={e} byId={byId} index={i} onInspect={onInspect} />
         ))}
       </ul>
-      <button type="button" className="gr-btn is-sun" onClick={onNext}>
-        {nextLabel}
-      </button>
+      <div className="gr-page-actions">
+        <button type="button" className="gr-btn is-sun" onClick={onSkip}>
+          {t("全部收下")}
+        </button>
+      </div>
     </div>
   );
 }
 
-function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
+function SpotlightPage({ entry, byId, onBack, onSkip, position }) {
   const { t, tx, cardNameById } = useI18n();
   const card = byId?.get(entry.cardId);
   const displayName = card?.name || cardNameById(entry.cardId, entry.name);
@@ -382,9 +404,16 @@ function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
         {entry.maxed && <p className="gr-effect-max">{t("已满级 · 之后再抽到同名卡会自动换成金币")}</p>}
       </div>
 
-      <button type="button" className="gr-btn is-sun" onClick={onNext}>
-        {nextLabel}
-      </button>
+      <div className="gr-page-actions">
+        <button type="button" className="gr-btn is-sun" onClick={onSkip}>
+          {position ? t("全部收下") : t("收下")}
+        </button>
+        {position && (
+          <button type="button" className="gr-btn gr-skip-btn" onClick={onBack}>
+            {t("返回汇总")}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -393,60 +422,44 @@ function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
 
 export default function GrowthReport({ entries = [], byId, guide = false, onGuideSeen, onClose }) {
   const { t } = useI18n();
-  const pages = useMemo(() => {
-    const list = [];
-    if (guide) list.push({ kind: "guide" });
-    if (entries.length >= 2) list.push({ kind: "summary" });
-    // Every changed card can be opened from the batch receipt, including a
-    // partial EXP gain that did not cross a level yet.
-    const spots = entries;
-    spots.forEach((e, i) => list.push({ kind: "spot", entry: e, position: spots.length > 1 ? `${i + 1}/${spots.length}` : "" }));
-    return list;
-  }, [entries, guide]);
-  const [index, setIndex] = useState(0);
-  const page = pages[index];
-
-  const next = useCallback(() => {
+  const [showGuide, setShowGuide] = useState(guide);
+  const [selectedId, setSelectedId] = useState(null);
+  const page = growthReportView(entries, showGuide, selectedId);
+  const skipBatch = useCallback(() => {
     playClick();
-    if (pages[index]?.kind === "guide") onGuideSeen?.();
-    if (index + 1 < pages.length) setIndex(index + 1);
-    else onClose?.();
-  }, [index, onClose, onGuideSeen, pages]);
-
-  const inspectEntry = useCallback((entry) => {
-    const target = pages.findIndex((candidate) => candidate.kind === "spot" && candidate.entry?.cardId === entry?.cardId);
-    if (target >= 0) {
-      playClick();
-      setIndex(target);
-    }
-  }, [pages]);
+    dismissGrowthBatch(page, { onGuideSeen, onClose });
+  }, [page, onGuideSeen, onClose]);
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === "Escape") {
-        if (pages.some((p) => p.kind === "guide")) onGuideSeen?.();
-        onClose?.();
-      }
+      if (e.key === "Escape") skipBatch();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, onGuideSeen, pages]);
+  }, [skipBatch]);
 
   if (!page) return null;
-  const isLast = index === pages.length - 1;
-  const upsLeft = pages.slice(index + 1).filter((p) => p.kind === "spot").length;
-  const nextLabel = isLast ? t("收下") : upsLeft > 0 ? t("看升级效果（{n}）", { n: upsLeft }) : t("下一张");
-
+  const finishGuide = () => {
+    playClick();
+    onGuideSeen?.();
+    setShowGuide(false);
+  };
+  const select = (entry) => {
+    playClick();
+    setSelectedId(entry?.cardId ?? null);
+  };
   return (
     <div className="gr-scrim" role="presentation">
-      <section className={"gr-sheet is-" + page.kind} role="dialog" aria-modal="true" aria-label={t("成长播报")} key={index}>
+      <section className={"gr-sheet is-" + page.kind} role="dialog" aria-modal="true" aria-label={t("成长播报")}>
         <span className="gr-sheet-pattern" aria-hidden="true" />
-        {page.kind === "guide" && <GuidePage onNext={next} entry={entries[0]} byId={byId} />}
-        {page.kind === "summary" && (
-          <SummaryPage entries={entries} byId={byId} onNext={next} nextLabel={nextLabel} onInspect={inspectEntry} />
+        {page.kind === "guide" && <GuidePage onNext={finishGuide} onSkip={skipBatch} entry={entries[0]} byId={byId} />}
+        {!showGuide && entries.length > 1 && (
+          <div hidden={page.kind !== "summary"}>
+            <SummaryPage entries={entries} byId={byId} onSkip={skipBatch} onInspect={select} />
+          </div>
         )}
         {page.kind === "spot" && (
-          <SpotlightPage entry={page.entry} byId={byId} onNext={next} nextLabel={nextLabel} position={page.position} />
+          <SpotlightPage entry={page.entry} byId={byId} onBack={() => select(null)} onSkip={skipBatch} position={page.position} />
         )}
       </section>
     </div>
