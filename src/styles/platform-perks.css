@@ -175,40 +175,54 @@
   .gi-perks-dialog .gi-perks-tab { font-size: 12px; gap: 3px; }
   .gi-perks-dialog .gi-perks-tab svg { width: 13px; }
 }
-/* Leaderboard (restrained 3-board Easter egg with B站 avatars) */
+/* Leaderboard (restrained 4-board Easter egg with B站 avatars & zero-flicker layout) */
 .gi-rank-body {
   display: grid;
   gap: 10px;
 }
 
-.gi-rank-controls {
+.gi-rank-pills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.gi-rank-subbar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.gi-rank-pills,
 .gi-rank-periods {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
 }
 
 .gi-rank-pill,
 .gi-rank-period {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 5px 11px;
+  padding: 6px 8px;
   border-radius: 999px;
-  border: 1.5px solid rgba(255, 246, 224, 0.24);
+  border: 1.5px solid rgba(255, 246, 224, 0.22);
   background: rgba(255, 255, 255, 0.05);
   color: var(--cream);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.gi-rank-period {
+  padding: 4px 9px;
+  font-size: 11.5px;
+  min-width: 44px;
 }
 
 .gi-rank-pill.is-active,
@@ -216,25 +230,41 @@
   background: var(--sun);
   border-color: var(--ink-900);
   color: var(--ink-900);
-  font-weight: 800;
 }
 
 .gi-rank-caption {
   margin: 0;
   font-size: 11.5px;
-  line-height: 1.4;
-  color: rgba(255, 246, 224, 0.72);
+  line-height: 18px;
+  min-height: 18px;
+  color: rgba(255, 246, 224, 0.74);
+  flex: 1 1 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gi-rank-mine {
   display: grid;
+  align-content: center;
   gap: 5px;
-  padding: 10px 12px;
+  min-height: 58px;
+  padding: 9px 12px;
   border-radius: 12px;
   background: rgba(255, 210, 63, 0.12);
   border: 1.5px solid rgba(255, 210, 63, 0.34);
   font-size: 13px;
   color: var(--sun-hi);
+  transition: opacity 0.14s ease;
+}
+
+.gi-rank-mine.is-swapping {
+  opacity: 0.72;
+}
+
+.gi-rank-mine-placeholder {
+  color: rgba(255, 246, 224, 0.72);
+  font-size: 12.5px;
 }
 
 .gi-rank-mine-main {
@@ -251,16 +281,17 @@
 
 .gi-rank-mine-val {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   font-family: "GI Numeral", system-ui, sans-serif;
+  font-size: 14px;
   color: var(--sun);
 }
 
-.gi-rank-mine-val em {
-  font-style: normal;
+.gi-rank-mine-val small {
   font-family: var(--font-body);
   font-size: 11.5px;
+  font-weight: 600;
   color: rgba(255, 246, 224, 0.76);
 }
 
@@ -269,6 +300,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 12px;
+  min-height: 16px;
   font-size: 11.5px;
   color: rgba(255, 246, 224, 0.78);
 }
@@ -278,14 +310,53 @@
   color: rgba(255, 246, 224, 0.64);
 }
 
+.gi-rank-stage {
+  position: relative;
+  height: 308px;
+  border-radius: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+.gi-rank-progress {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 2px;
+  margin-bottom: -2px;
+  border-radius: 999px;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gi-rank-progress.is-active::after {
+  content: "";
+  display: block;
+  width: 42%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sun);
+  animation: giRankBar 0.85s ease-in-out infinite;
+}
+
+@keyframes giRankBar {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+.gi-rank-stage.is-swapping .gi-rank-list {
+  opacity: 0.52;
+}
+
 .gi-rank-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 6px;
-  max-height: 330px;
-  overflow: auto;
+  transition: opacity 0.14s ease;
 }
 
 .gi-rank-list li {
@@ -293,12 +364,39 @@
   grid-template-columns: 36px 34px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
+  height: 54px;
+  box-sizing: border-box;
+  padding: 6px 12px;
   border-radius: 11px;
   border: 1px solid rgba(255, 246, 224, 0.08);
   background: rgba(255, 255, 255, 0.05);
   font-size: 13px;
 }
+
+.gi-rank-skel-row {
+  pointer-events: none;
+}
+
+.gi-skel-bar,
+.gi-skel-circle {
+  display: block;
+  background: rgba(255, 246, 224, 0.1);
+}
+
+.gi-skel-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+.gi-skel-bar {
+  height: 12px;
+  border-radius: 6px;
+}
+
+.gi-skel-bar.is-pos { width: 22px; }
+.gi-skel-bar.is-name { width: 58%; }
+.gi-skel-bar.is-score { width: 52px; }
 
 .gi-rank-list li.is-top-1 {
   background: rgba(255, 210, 63, 0.18);
@@ -427,7 +525,7 @@
 
 .gi-rank-score {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   font-family: "GI Numeral", system-ui, sans-serif;
   color: var(--sea-hi);
@@ -442,10 +540,19 @@
 }
 
 .gi-rank-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
   text-align: center;
-  padding: 28px 12px;
-  opacity: 0.76;
+  padding: 24px 12px;
+  opacity: 0.78;
   margin: 0;
+}
+
+@media (max-width: 420px) {
+  .gi-rank-pills {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* Cloud Sync Card & Conflict Dialog */

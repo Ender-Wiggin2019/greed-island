@@ -1841,6 +1841,7 @@ function Game({ fromTitle, fromCloud }) {
 
   useEffect(() => {
     if (init !== "ready" || !capabilities.leaderboard || !platform?.leaderboard || !session) return;
+    if (ownedCardIds.size > 0) void platform.leaderboard.submit("collection", ownedCardIds.size).catch(() => {});
     if (hunterStarMetric > 0) void platform.leaderboard.submit("hunterStar", hunterStarMetric).catch(() => {});
     if (bountyMetric > 0) void platform.leaderboard.submit("bounty", bountyMetric).catch(() => {});
     if (wealthMetric > 0) void platform.leaderboard.submit("wealth", wealthMetric).catch(() => {});
@@ -1849,6 +1850,7 @@ function Game({ fromTitle, fromCloud }) {
     capabilities.leaderboard,
     hunterStarMetric,
     init,
+    ownedCardIds.size,
     platform,
     session,
     wealthMetric,

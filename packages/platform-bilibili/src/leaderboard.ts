@@ -21,7 +21,8 @@ const MAX_SCORE = 16_777_215;
 const STORAGE_KEY = "gi_bili_lb_submitted_v2";
 
 export const DEFAULT_BOARD_MAP: Readonly<Record<LeaderboardMetricKey, number>> = Object.freeze({
-  hunterStar: 1,
+  collection: 1,
+  hunterStar: 2,
   bounty: 4,
   wealth: 5,
 });

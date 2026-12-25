@@ -385,6 +385,7 @@ export type PlatformNavTarget =
   | { readonly type: "url"; readonly url: string };
 
 export type LeaderboardMetricKey =
+  | "collection"
   | "hunterStar"
   | "bounty"
   | "wealth";

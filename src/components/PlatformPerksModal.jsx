@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Award, Check, ChevronRight, Coins, Crosshair, Gift, PackageOpen, Play, RefreshCw, Sparkles, Star, Trophy, UserPlus, UserRound, Zap } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Award, BookOpen, Check, ChevronRight, Coins, Crosshair, Gift, PackageOpen, Play, RefreshCw, Sparkles, Star, Trophy, UserPlus, UserRound, Zap } from "lucide-react";
 import { useCapabilities, useEntitlementStates, usePlatform } from "@gi/runtime-contract/react";
 import Dialog from "./Dialog";
 import { Coin } from "./Coin";
@@ -8,26 +8,75 @@ import { playClick } from "../utils/sound";
 import { useI18n } from "../i18n/react.jsx";
 import "../styles/platform-perks.css";
 
+const REGULAR_COLLECTION_TOTAL = 166;
+
 const BOARD_TABS = [
   {
+    key: "collection",
+    label: "卡牌收集",
+    caption: "已收录的常规图鉴卡数（上限 166 张）",
+    unit: "张",
+  },
+  {
     key: "hunterStar",
-    label: "猎人星级榜",
-    caption: "依据图鉴广度、全幅/立体藏品、SS 词条与隐藏管理员卡综合评定",
-    unit: "星级分",
+    label: "猎人星级",
+    caption: "图鉴、异画立体、SS 词条与 GM 卡综合",
+    unit: "分",
   },
   {
     key: "bounty",
     label: "悬赏榜",
-    caption: "依据正式猎人实战、首领印记、安多奇拔悬赏令与地图试炼评定",
+    caption: "正式实战、首领印记、悬赏令与试炼战绩",
     unit: "赏金",
   },
   {
     key: "wealth",
     label: "财力榜",
-    caption: "依据 Book! 工作台产金累计、现存金币与卡包资产综合评定",
+    caption: "工作台产金、现存金币与卡包资产综合",
     unit: "金币",
   },
 ];
+
+function BoardIcon({ metric, size = 13 }) {
+  if (metric === "collection") return <BookOpen size={size} aria-hidden="true" />;
+  if (metric === "hunterStar") return <Star size={size} aria-hidden="true" />;
+  if (metric === "bounty") return <Crosshair size={size} aria-hidden="true" />;
+  return <Coins size={size} aria-hidden="true" />;
+}
+
+function formatScoreNode(metric, rawScore, t) {
+  const n = Math.max(0, Number(rawScore) || 0);
+  if (metric === "collection") {
+    return (
+      <>
+        <span>{n.toLocaleString("zh-CN")}</span>
+        <small>{n <= REGULAR_COLLECTION_TOTAL ? `/ ${REGULAR_COLLECTION_TOTAL}` : t("张")}</small>
+      </>
+    );
+  }
+  if (metric === "wealth") {
+    return (
+      <>
+        <Coin size="xs" />
+        <span>{n.toLocaleString("zh-CN")}</span>
+      </>
+    );
+  }
+  if (metric === "bounty") {
+    return (
+      <>
+        <span>{n.toLocaleString("zh-CN")}</span>
+        <small>{t("赏金")}</small>
+      </>
+    );
+  }
+  return (
+    <>
+      <span>{n.toLocaleString("zh-CN")}</span>
+      <small>{t("分")}</small>
+    </>
+  );
+}
 
 function hunterStarTier(score) {
   const n = Math.max(0, Number(score) || 0);
@@ -123,16 +172,32 @@ export default function PlatformPerksModal({
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState("");
 
-  // Leaderboard tab state (restrained 3-board Easter egg inside Gift modal)
-  const [metric, setMetric] = useState("hunterStar");
+  // Leaderboard tab state (restrained 4-board Easter egg inside Gift modal, cached per key to prevent flicker)
+  const [metric, setMetric] = useState("collection");
   const [period, setPeriod] = useState("all");
-  const [boardLoading, setBoardLoading] = useState(false);
-  const [boardData, setBoardData] = useState({ total: null, list: [] });
-  const [myRank, setMyRank] = useState(null);
+  const [boardState, setBoardState] = useState({
+    key: "",
+    metric: "collection",
+    data: { total: null, list: [] },
+    mine: null,
+    ready: false,
+  });
+  const [boardFetching, setBoardFetching] = useState(false);
   const [boardError, setBoardError] = useState("");
+  const boardCacheRef = useRef(new Map());
+  const reqSeqRef = useRef(0);
+  const activeKey = `${metric}:${period}`;
+  const isSwapping = boardFetching && boardState.key !== activeKey;
+  const displayMetric = boardState.ready ? boardState.metric : metric;
+  const boardData = boardState.data;
+  const myRank = boardState.mine;
   const activeBoard = useMemo(
     () => BOARD_TABS.find((b) => b.key === metric) || BOARD_TABS[0],
     [metric],
+  );
+  const displayBoard = useMemo(
+    () => BOARD_TABS.find((b) => b.key === displayMetric) || BOARD_TABS[0],
+    [displayMetric],
   );
   const myPercentile = useMemo(() => {
     if (!myRank?.ranked || !boardData.total || boardData.total < 5 || myRank.rank <= 0) return null;
@@ -155,29 +220,49 @@ export default function PlatformPerksModal({
 
   useEffect(() => {
     if (tab !== "rank" || !platform?.leaderboard) return;
-    let alive = true;
-    setBoardLoading(true);
+    const key = `${metric}:${period}`;
+    const cached = boardCacheRef.current.get(key);
+    const seq = ++reqSeqRef.current;
     setBoardError("");
+    if (cached) {
+      setBoardState({
+        key,
+        metric,
+        data: cached.data,
+        mine: cached.mine,
+        ready: true,
+      });
+      // Fresh cache within 20s -> instant zero-flicker switch with no redundant SDK call
+      if (Date.now() - cached.at < 20_000) {
+        setBoardFetching(false);
+        return;
+      }
+    }
+    setBoardFetching(true);
     Promise.all([
       platform.leaderboard.getBoard(metric, period, 50),
       platform.leaderboard.getMine(metric, period).catch(() => null),
     ])
       .then(([board, mine]) => {
-        if (!alive) return;
-        setBoardData(board);
-        setMyRank(mine);
+        if (reqSeqRef.current !== seq) return;
+        const nextEntry = { data: board, mine, at: Date.now() };
+        boardCacheRef.current.set(key, nextEntry);
+        setBoardState({
+          key,
+          metric,
+          data: board,
+          mine,
+          ready: true,
+        });
       })
       .catch(() => {
-        if (!alive) return;
-        setBoardError(t("榜单暂时无法读取，请稍后重试。"));
+        if (reqSeqRef.current !== seq) return;
+        if (!cached) setBoardError("榜单暂时无法读取，请稍后重试。");
       })
       .finally(() => {
-        if (alive) setBoardLoading(false);
+        if (reqSeqRef.current === seq) setBoardFetching(false);
       });
-    return () => {
-      alive = false;
-    };
-  }, [metric, period, platform, t, tab]);
+  }, [metric, period, platform, tab]);
 
   async function handleRefresh() {
     if (!platform?.entitlements || refreshing) return;
@@ -363,28 +448,28 @@ export default function PlatformPerksModal({
 
         {tab === "rank" && showRankTab && (
           <div className="gi-rank-body">
-            <div className="gi-rank-controls">
-              <div className="gi-rank-pills" role="tablist" aria-label={t("排行榜分类")}>
-                {BOARD_TABS.map((b) => (
-                  <button
-                    key={b.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={metric === b.key}
-                    className={"gi-rank-pill" + (metric === b.key ? " is-active" : "")}
-                    onClick={() => { playClick(); setMetric(b.key); }}
-                  >
-                    {b.key === "hunterStar" ? (
-                      <Star size={12} aria-hidden="true" />
-                    ) : b.key === "bounty" ? (
-                      <Crosshair size={12} aria-hidden="true" />
-                    ) : (
-                      <Coins size={12} aria-hidden="true" />
-                    )}
-                    <span>{t(b.label)}</span>
-                  </button>
-                ))}
-              </div>
+            <div className="gi-rank-pills" role="tablist" aria-label={t("排行榜分类")}>
+              {BOARD_TABS.map((b) => (
+                <button
+                  key={b.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={metric === b.key}
+                  className={"gi-rank-pill" + (metric === b.key ? " is-active" : "")}
+                  onClick={() => {
+                    if (metric === b.key) return;
+                    playClick();
+                    setMetric(b.key);
+                  }}
+                >
+                  <BoardIcon metric={b.key} size={13} />
+                  <span>{t(b.label)}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="gi-rank-subbar">
+              <p className="gi-rank-caption">{t(activeBoard.caption)}</p>
               <div className="gi-rank-periods">
                 {[
                   ["all", "总榜"],
@@ -396,7 +481,11 @@ export default function PlatformPerksModal({
                     key={p}
                     type="button"
                     className={"gi-rank-period" + (period === p ? " is-active" : "")}
-                    onClick={() => { playClick(); setPeriod(p); }}
+                    onClick={() => {
+                      if (period === p) return;
+                      playClick();
+                      setPeriod(p);
+                    }}
                   >
                     {t(label)}
                   </button>
@@ -404,79 +493,89 @@ export default function PlatformPerksModal({
               </div>
             </div>
 
-            <p className="gi-rank-caption">{t(activeBoard.caption)}</p>
-
-            <div className="gi-rank-mine">
+            <div className={"gi-rank-mine" + (isSwapping ? " is-swapping" : "")}>
               <div className="gi-rank-mine-main">
-                {myRank?.ranked ? (
+                {!boardState.ready ? (
+                  <span className="gi-rank-mine-placeholder">{t("正在读取我的排名…")}</span>
+                ) : myRank?.ranked ? (
                   <>
                     <span className="gi-rank-mine-pos">
                       {t("我的排名：第 {rank} 名", { rank: myRank.rank })}
                     </span>
                     <span className="gi-rank-mine-val">
-                      {metric === "wealth" && <Coin size="xs" />}
-                      <strong>{Number(myRank.score).toLocaleString("zh-CN")}</strong>
-                      {metric !== "wealth" && <em>{t(activeBoard.unit)}</em>}
+                      {formatScoreNode(displayMetric, myRank.score, t)}
                     </span>
-                    {metric === "hunterStar" && <HunterStarBadge score={myRank.score} />}
+                    {displayMetric === "hunterStar" && <HunterStarBadge score={myRank.score} />}
                   </>
                 ) : (
-                  <span>{t("暂未上榜（继续开包、对战或经营工作台后自动记录）")}</span>
+                  <span>{t("暂未上榜（开包、实战或经营工作台后自动记录）")}</span>
                 )}
               </div>
               <div className="gi-rank-mine-meta">
-                {myPercentile != null && (
+                {boardState.ready && myPercentile != null && (
                   <span>{t("超越 {pct}% 猎人", { pct: myPercentile })}</span>
                 )}
-                {gapToPrev != null && (
+                {boardState.ready && gapToPrev != null && (
                   <span>{t("距上一名差 {diff}", { diff: gapToPrev.toLocaleString("zh-CN") })}</span>
                 )}
-                {boardData.total != null && (
-                  <small>{t("共 {n} 位猎人", { n: boardData.total })}</small>
+                {boardState.ready && boardData.total != null ? (
+                  <small>{t("{board} · 共 {n} 位猎人", { board: t(displayBoard.label), n: boardData.total })}</small>
+                ) : (
+                  <small>{t(activeBoard.label)}</small>
                 )}
               </div>
             </div>
 
-            {boardError ? (
-              <p className="gi-perks-feedback">{boardError}</p>
-            ) : boardLoading ? (
-              <p className="gi-rank-empty">{t("正在读取猎人榜…")}</p>
-            ) : boardData.list.length === 0 ? (
-              <p className="gi-rank-empty">{t("当前周期还没有猎人上榜，快来拿下第一名！")}</p>
-            ) : (
-              <ol className="gi-rank-list">
-                {boardData.list.map((entry) => {
-                  const isMe = Boolean(
-                    (myRank?.ranked && entry.rank === myRank.rank && Number(entry.score) === Number(myRank.score)) ||
-                      (myNickname && entry.nickname === myNickname && myRank?.ranked && entry.rank === myRank.rank),
-                  );
-                  return (
-                    <li
-                      key={`${entry.rank}-${entry.nickname}`}
-                      className={
-                        (entry.rank <= 3 ? `is-top is-top-${entry.rank}` : "") +
-                        (isMe ? " is-me" : "")
-                      }
-                    >
-                      <span className="gi-rank-pos">#{entry.rank}</span>
-                      <RankAvatar src={entry.avatar} nickname={entry.nickname} />
-                      <div className="gi-rank-who">
-                        <div className="gi-rank-who-top">
-                          <span className="gi-rank-name">{entry.nickname || t("无名猎人")}</span>
-                          {isMe && <em className="gi-rank-me-tag">{t("我")}</em>}
-                        </div>
-                        {metric === "hunterStar" && <HunterStarBadge score={entry.score} />}
-                      </div>
-                      <strong className="gi-rank-score">
-                        {metric === "wealth" && <Coin size="xs" />}
-                        <span>{Number(entry.score).toLocaleString("zh-CN")}</span>
-                        {metric === "bounty" && <small>{t("赏金")}</small>}
-                      </strong>
+            <div className={"gi-rank-stage" + (isSwapping ? " is-swapping" : "")} aria-busy={boardFetching || undefined}>
+              <div className={"gi-rank-progress" + (boardFetching ? " is-active" : "")} aria-hidden="true" />
+              {boardError ? (
+                <p className="gi-rank-empty">{t(boardError)}</p>
+              ) : !boardState.ready ? (
+                <ol className="gi-rank-list is-skeleton" aria-hidden="true">
+                  {[0, 1, 2, 3, 4].map((idx) => (
+                    <li key={idx} className="gi-rank-skel-row">
+                      <span className="gi-skel-bar is-pos" />
+                      <span className="gi-skel-circle" />
+                      <span className="gi-skel-bar is-name" />
+                      <span className="gi-skel-bar is-score" />
                     </li>
-                  );
-                })}
-              </ol>
-            )}
+                  ))}
+                </ol>
+              ) : boardData.list.length === 0 ? (
+                <p className="gi-rank-empty">{t("当前周期还没有猎人上榜，快来拿下第一名！")}</p>
+              ) : (
+                <ol className="gi-rank-list">
+                  {boardData.list.map((entry) => {
+                    const isMe = Boolean(
+                      (myRank?.ranked && entry.rank === myRank.rank && Number(entry.score) === Number(myRank.score)) ||
+                        (myNickname && entry.nickname === myNickname && myRank?.ranked && entry.rank === myRank.rank),
+                    );
+                    return (
+                      <li
+                        key={`${entry.rank}-${entry.nickname}`}
+                        className={
+                          (entry.rank <= 3 ? `is-top is-top-${entry.rank}` : "") +
+                          (isMe ? " is-me" : "")
+                        }
+                      >
+                        <span className="gi-rank-pos">#{entry.rank}</span>
+                        <RankAvatar src={entry.avatar} nickname={entry.nickname} />
+                        <div className="gi-rank-who">
+                          <div className="gi-rank-who-top">
+                            <span className="gi-rank-name">{entry.nickname || t("无名猎人")}</span>
+                            {isMe && <em className="gi-rank-me-tag">{t("我")}</em>}
+                          </div>
+                          {displayMetric === "hunterStar" && <HunterStarBadge score={entry.score} />}
+                        </div>
+                        <strong className="gi-rank-score">
+                          {formatScoreNode(displayMetric, entry.score, t)}
+                        </strong>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
           </div>
         )}
 
