@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
 import CardSearchField from "./CardSearchField.jsx";
 import { SubAffixChip } from "./SubAffixUI.tsx";
@@ -32,6 +32,8 @@ export interface CardPickerGridProps {
   items: CardPickerItem[];
   selectedId?: string | null;
   onSelect: (cardId: string, el: HTMLElement | null) => void;
+  /** Single-target rituals must not confirm a selection hidden by a search. */
+  onSelectionHidden?: () => void;
   emptyText?: string;
   /** Show search & rank filter bar automatically when item count exceeds this threshold (default 8). */
   searchThreshold?: number;
@@ -67,6 +69,7 @@ export default function CardPickerGrid({
   items,
   selectedId = null,
   onSelect,
+  onSelectionHidden,
   emptyText = "当前没有可选卡牌。",
   searchThreshold = 8,
   selectTone = "sun",
@@ -111,6 +114,12 @@ export default function CardPickerGrid({
       );
     });
   }, [query, rankGroup, resolved]);
+
+  useEffect(() => {
+    if (onSelectionHidden && selectedId && !filtered.some((item) => item.cardId === selectedId)) {
+      onSelectionHidden();
+    }
+  }, [filtered, onSelectionHidden, selectedId]);
 
   if (resolved.length === 0) {
     return <p className="gi-wmodal-desc gi-cpick-empty">{tx(emptyText)}</p>;

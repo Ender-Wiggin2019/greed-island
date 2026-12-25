@@ -1,6 +1,13 @@
 import { registerDict } from "./index.js";
 
 registerDict({
+  "秘境通关": { ja: "秘境クリア", en: "Trial cleared" },
+  "挑战成功": { ja: "チャレンジ成功", en: "Challenge cleared" },
+  "通关奖励": { ja: "クリア報酬", en: "Clear reward" },
+  "旅途收获": { ja: "旅の収穫", en: "Journey rewards" },
+  "轻触揭晓奖励": { ja: "タップで報酬を公開", en: "Tap to reveal" },
+  "轻触继续": { ja: "タップで続行", en: "Tap to continue" },
+  "获得 {count} 张卡牌": { ja: "カードを{count}枚獲得", en: "Received {count} cards" },
   "本章必得": { ja: "章の報酬", en: "Chapter reward" },
   "额外奖励 · 三选一": { ja: "追加報酬 · 3つから1つ", en: "Bonus · Choose one of three" },
   "挑一张卡，觉醒随机副词条": { ja: "カードを選んでランダムな副効果を覚醒", en: "Give one card a random sub-affix" },

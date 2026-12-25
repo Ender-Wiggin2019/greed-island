@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Crown, Shield, Sparkles, X } from "lucide-react";
+import { Check, Crown, Shield, X } from "lucide-react";
 import {
   DODGEBALL_ACTIONS,
   DODGEBALL_ROUNDS,
@@ -7,13 +7,10 @@ import {
   getMapSiteSpec,
   resolveLimeiroQuizQuestion,
 } from "../domain/island-map.ts";
-import { displayURL, thumbURL } from "../game";
+import { thumbURL } from "../game";
 import { prefersReducedMotion } from "../utils/coin-fx";
-import { getParallaxCardAsset } from "../utils/parallax-cards.ts";
-import { stereoAction } from "../utils/stereo-motion.js";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import {
-  playAffixLine,
   playBubbleMistake,
   playClick,
   playDiceLucky,
@@ -24,7 +21,7 @@ import {
 } from "../utils/sound";
 import { Coin, Coins } from "./Coin";
 import { IcosahedronGlyph, TrophyCupGlyph } from "./IslandGlyphs";
-import StereoDetailFace from "./StereoDetailFace";
+import MapPrizeButton from "./MapPrizeButton";
 import MapChallengeButton from "./MapChallengeButton";
 import "../styles/island-map.css";
 
@@ -143,11 +140,6 @@ export default function MapMinigameModal({
     name: site?.name || "奖品卡牌",
     rank: site?.rewardStereo ? "SS" : "A",
   };
-  const stereoAsset = useMemo(
-    () => (site?.rewardStereo ? getParallaxCardAsset(rewardCardId) : null),
-    [site?.rewardStereo, rewardCardId],
-  );
-  const stereoTapHint = site?.rewardStereo ? stereoAction(rewardCardId) : null;
 
   const stageLabels = useMemo(() => {
     if (siteId === "soufrabi_dodgeball") return DODGEBALL_ROUNDS.map((r) => r.stageLabel);
@@ -210,9 +202,8 @@ export default function MapMinigameModal({
       if (!mountedRef.current) return;
       if (res?.match) setMatch(res.match);
       const outcome = res?.roundLog?.outcome;
-      if (res?.won) {
-        playAffixLine("SS", { exclusive: true, index: 0 });
-      } else if (outcome === "win") {
+      if (res?.won) return; // The shared victory stage owns the fanfare.
+      if (outcome === "win") {
         if (siteId === "dorias_casino") playDiceLucky(round);
         else playGainMaterialize();
       } else if (outcome === "lose") {
@@ -388,46 +379,13 @@ export default function MapMinigameModal({
                     <span>专属成就已解锁：{site?.achievementLabel}</span>
                   </div>
 
-                  <div className="rps-prize-hero">
-                    <div className={"rps-prize-card is-hero" + (stereoAsset ? " is-stereo" : "")}>
-                      {stereoAsset ? (
-                        <div className="rps-prize-stereo-slot is-hero">
-                          <StereoDetailFace card={rewardCard} asset={stereoAsset} flipped={false} />
-                        </div>
-                      ) : (
-                        <div className="rps-prize-frame is-hero">
-                          <img src={displayURL(rewardCard.id, "alt")} alt={rewardCard.name} draggable="false" />
-                        </div>
-                      )}
-                      <b>
-                        <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
-                        № {rewardCard.number} {rewardCard.name}
-                      </b>
-                      <small>
-                        {stereoAsset
-                          ? `原著 SS★ 立体动画全幅 · 拖动观景，轻点${stereoTapHint || "触发专属动画"}`
-                          : "原著指定全幅异画卡 · 永久收录图鉴"}
-                      </small>
-                      {Number(reward?.coins) > 0 && (
-                        <span className="imap-stat-pill is-earned">
-                          <Coins value={reward.coins} sign="+" size="sm" />
-                          <span>已持有同款异画 · 额外赏金</span>
-                        </span>
-                      )}
-                      {onInspectCard && (
-                        <button
-                          type="button"
-                          className="gi-btn gi-btn--sm"
-                          onClick={() => {
-                            playClick();
-                            onInspectCard(rewardCard, stereoAsset ? "stereo" : "alt");
-                          }}
-                        >
-                          {stereoAsset ? "全屏鉴赏立体卡" : "鉴赏全幅卡"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <MapPrizeButton reward={reward} card={rewardCard} onInspect={onInspectCard} />
+                  {Number(reward?.coins) > 0 && (
+                    <span className="imap-stat-pill is-earned">
+                      <Coins value={reward.coins} sign="+" size="sm" />
+                      <span>额外赏金已入账</span>
+                    </span>
+                  )}
                 </>
               ) : (
                 <div className="imap-stat-pill is-earned">

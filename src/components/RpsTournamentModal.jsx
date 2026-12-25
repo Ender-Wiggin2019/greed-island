@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Crown, HelpCircle, Lock, Scale, ShieldAlert, Sparkles, X } from "lucide-react";
+import { Check, Crown, HelpCircle, Lock, Scale, ShieldAlert, X } from "lucide-react";
 import {
   ANTOKIBA_RPS_STAGES,
   ANTOKIBA_STEREO_PRIZE_CARD_ID,
@@ -11,13 +11,11 @@ import {
   getMapArenaStageSpec,
   getOpponentForRound,
 } from "../domain/island-map.ts";
-import { displayURL, thumbURL } from "../game";
+import { thumbURL } from "../game";
+import { RPS_CHAMPION_HOLD_MS } from "../utils/adventure-rewards";
 import { prefersReducedMotion } from "../utils/coin-fx";
-import { getParallaxCardAsset } from "../utils/parallax-cards.ts";
-import { stereoAction } from "../utils/stereo-motion.js";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import {
-  playAffixLine,
   playAffixOmen,
   playBubbleMistake,
   playClick,
@@ -27,7 +25,7 @@ import {
 } from "../utils/sound";
 import { Coin, Coins } from "./Coin";
 import { RpsHandGlyph, TrophyCupGlyph } from "./IslandGlyphs";
-import StereoDetailFace from "./StereoDetailFace";
+import MapPrizeButton from "./MapPrizeButton";
 import MapChallengeButton from "./MapChallengeButton";
 import "../styles/island-map.css";
 
@@ -194,8 +192,6 @@ export default function RpsTournamentModal({
     rank: "B",
     limit: 22,
   };
-  const stereoAsset = useMemo(() => getParallaxCardAsset(ANTOKIBA_STEREO_PRIZE_CARD_ID), []);
-  const stereoTapHint = stereoAction(ANTOKIBA_STEREO_PRIZE_CARD_ID);
 
   async function handleStart(retry, overrideStage = null) {
     if (busy || !onStart) return;
@@ -259,9 +255,7 @@ export default function RpsTournamentModal({
       setClashSeq((n) => n + 1);
       setPhase("clash");
 
-      if (res?.wonTournament) {
-        playAffixLine("SS", { exclusive: true, index: 0 });
-      } else if (outcome === "win") {
+      if (outcome === "win") {
         playGainMaterialize();
       } else if (outcome === "lose") {
         playBubbleMistake();
@@ -273,7 +267,7 @@ export default function RpsTournamentModal({
       const holdMs = reduced
         ? 0
         : res?.wonTournament
-          ? 760
+          ? RPS_CHAMPION_HOLD_MS
           : outcome === "win"
             ? 680
             : outcome === "draw"
@@ -539,71 +533,7 @@ export default function RpsTournamentModal({
                     </div>
                   )}
 
-                  <div className="rps-prize-hero">
-                    {reward?.stereoCardId ? (
-                      <div className="rps-prize-card is-stereo is-hero">
-                        <div className="rps-prize-stereo-slot is-hero">
-                          {stereoAsset ? (
-                            <StereoDetailFace card={stereoCard} asset={stereoAsset} flipped={false} />
-                          ) : (
-                            <div className="rps-prize-frame">
-                              <img src={displayURL(stereoCard.id, "alt")} alt={stereoCard.name} draggable="false" />
-                            </div>
-                          )}
-                        </div>
-                        <b>
-                          <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
-                          № {stereoCard.number} {stereoCard.name} · 唯一地图限定立体动画全幅
-                        </b>
-                        <small>
-                          宗师八轮头奖 · 无法从任何卡包抽取 · 拖动观景，轻点{stereoTapHint || "斩裂虚假幻影"}
-                        </small>
-                        {onInspectCard && (
-                          <button
-                            type="button"
-                            className="gi-btn gi-btn--sm"
-                            onClick={() => {
-                              playClick();
-                              onInspectCard(stereoCard, "stereo");
-                            }}
-                          >
-                            全屏鉴赏限定立体卡
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="rps-prize-card is-hero">
-                        <div className="rps-prize-frame is-hero">
-                          <img
-                            src={displayURL(stereoCard.id, reward?.canonCardVariant === "normal" ? "normal" : "alt")}
-                            alt={stereoCard.name}
-                            draggable="false"
-                          />
-                        </div>
-                        <b>
-                          <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
-                          № {stereoCard.number} {stereoCard.name} · {reward?.canonCardVariant === "normal" ? "普通指定卡（赛场保留）" : "全幅异画（赛场保留）"}
-                        </b>
-                        <small>
-                          {reward?.canonCardVariant === "normal"
-                            ? "猜拳擂台专属保留卡 · 挑战更高难度可继续解锁全幅异画与立体全幅！"
-                            : "进阶七轮专属全幅异画 · 迈向宗师八轮冲击唯一立体动画全幅！"}
-                        </small>
-                        {onInspectCard && (
-                          <button
-                            type="button"
-                            className="gi-btn gi-btn--sm"
-                            onClick={() => {
-                              playClick();
-                              onInspectCard(stereoCard, reward?.canonCardVariant === "normal" ? "normal" : "alt");
-                            }}
-                          >
-                            鉴赏珍稀战利品
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  <MapPrizeButton reward={reward} card={stereoCard} onInspect={onInspectCard} />
                 </>
               ) : (
                 <div className="imap-stat-pill is-earned">

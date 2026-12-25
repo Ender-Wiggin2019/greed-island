@@ -86,6 +86,8 @@ import { ARENA_SITE, BISKY_STORY } from "./domain/arena-encounters.js";
 import TradeShop from "./components/TradeShop";
 import PackUnlockBanner from "./components/PackUnlockBanner";
 import SeriesCompletionRewardStage from "./components/SeriesCompletionRewardStage";
+import AdventureRewardStage from "./components/AdventureRewardStage";
+import { adventureReceipt } from "./utils/adventure-rewards";
 import DuelLootRevealStage from "./components/DuelLootRevealStage";
 import OpeningLedger from "./components/OpeningLedger";
 import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
@@ -291,7 +293,9 @@ function Game({ fromTitle, fromCloud }) {
   const [history, setHistory] = useState([]);
   const [modal, setModal] = useState(null);
   const [detail, setDetail] = useState(null);
-  const [receipt, setReceipt] = useState(null);
+  const [pendingReceipt, setReceipt] = useState(null);
+  const receipt = pendingReceipt?.owner && pendingReceipt.owner !== session?.user?.id ? null : pendingReceipt;
+  const closeReceipt = useCallback(() => setReceipt(null), []);
   const [accompanyRosterOwner, setAccompanyRosterOwner] = useState(null);
   const [dismissedAccompanyOwner, setDismissedAccompanyOwner] = useState(null);
   const [opening, setOpening] = useState(null);
@@ -977,12 +981,16 @@ function Game({ fromTitle, fromCloud }) {
     setRecentHarvest((cur) => (cur?.id === eventId ? null : cur));
   }, []);
 
+  const knownPrints = useRef(null);
+  knownPrints.current = { normal: ownedCardIds, alt: altCardIds, stereo: stereoUnlocked };
+
   // v4 adventure routes (spells, duels, events, relics, sever, unlock acks).
   // Every response carries the fresh session + `coinDelta`; positive deltas
   // burst out of the element that produced them, in the same tick as the
   // balance. Battles/events/salvage can change copies: resync the collection.
   const adventureCall = useCallback(async (route, body = {}, from = null, { quiet = false, recover } = {}) => {
     setError("");
+    const priorPrints = knownPrints.current;
     let res;
     try {
       res = await api(route, { method: "POST", body });
@@ -1009,11 +1017,8 @@ function Game({ fromTitle, fromCloud }) {
       if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from), addToBalance: true });
       void refresh().catch(() => {});
     }
-    // Only show confirmed grants. Eggs and battles already have their own reveal stages.
-    if (["widgets/interact", "spells/cast", "genie/wish", "easter-egg/trigger"].includes(route) &&
-        res?.cards?.length && !res.widget?.meta?.unifiedHatchAnimation && !res.cast?.battle && !res.cast?.event) {
-      setReceipt({ cards: res.cards, text: res.widget?.statusText || res.text, owner: res.session?.user?.id });
-    }
+    const reward = adventureReceipt(route, res, priorPrints);
+    if (reward) setReceipt(reward);
     api("collection")
       .then((c) => {
         if (Array.isArray(c?.cards)) setCollection(c.cards);
@@ -2192,7 +2197,7 @@ function Game({ fromTitle, fromCloud }) {
     );
   }
 
-  const stageOverlayOpen = Boolean(opening || pendingSeriesRewards || pendingDuelRewards || adventureStage || diceStageOpen || modal || detail);
+  const stageOverlayOpen = Boolean(opening || receipt || pendingSeriesRewards || pendingDuelRewards || adventureStage || diceStageOpen || modal || detail);
   const ambientPaused = Boolean(stageOverlayOpen || page === "book" || page === "album");
 
   return (
@@ -2773,6 +2778,16 @@ function Game({ fromTitle, fromCloud }) {
           />
         )}
 
+        {receipt && (
+          <AdventureRewardStage
+            receipt={receipt}
+            byId={byId}
+            inspecting={Boolean(detail)}
+            onInspect={showDetail}
+            onClose={closeReceipt}
+          />
+        )}
+
         {/* Post-duel pack-style reveal for newly stolen (previously unowned) cards */}
         {pendingDuelRewards && !opening && !adventureStage && (
           <DuelLootRevealStage
@@ -2796,7 +2811,7 @@ function Game({ fromTitle, fromCloud }) {
         )}
 
         {/* Series completion reward page (fallback when player skips Opening early) */}
-        {pendingSeriesRewards && !pendingDuelRewards && !opening && (
+        {pendingSeriesRewards && !pendingDuelRewards && !opening && !receipt && !adventureStage && (
           <SeriesCompletionRewardStage
             key={pendingSeriesRewards.openingId}
             rewards={pendingSeriesRewards.rewards}
@@ -2877,13 +2892,7 @@ function Game({ fromTitle, fromCloud }) {
               }}
             />
           </Dialog>
-        ) : receipt && (!receipt.owner || receipt.owner === session?.user?.id) ? (
-          <Dialog key="receipt" title={t("获得卡牌")} onClose={() => setReceipt(null)}
-            footer={<button type="button" className="gi-btn" onClick={() => setReceipt(null)}>{t("收下")}</button>}>
-            {receipt.text && <p className="gi-award-text"><CoinText text={tx(receipt.text)} /></p>}
-            <AwardedCards cards={receipt.cards} byId={byId} onInspect={showDetail} exp={growthExp} />
-          </Dialog>
-        ) : duelBriefing ? (
+        ) : receipt ? null : duelBriefing ? (
           (() => {
             const liveBattle = adventure?.battle || duelBriefing.battle;
             const presetsObj = session?.book?.presets || {};

@@ -4,6 +4,7 @@ import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
 import { useI18n } from "../i18n/react.jsx";
 import "../i18n/dict-event-rewards.js";
+import CardPickerGrid from "./CardPickerGrid.tsx";
 import { SubAffixCodex } from "./SubAffixUI";
 import { SUB_AFFIX_DEFS, describeSubAffix, upgradeSubAffixRank } from "../domain/sub-affixes.ts";
 import { acquireScrollLock } from "../utils/scroll-lock";
@@ -536,7 +537,23 @@ function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick, on
 function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfirm, onInspectAffix }) {
   const { t, tx } = useI18n();
   const candidates = Array.isArray(choice?.targetCandidates) ? choice.targetCandidates : [];
-  const chosen = candidates.find((c) => c.cardId === selectedId) || candidates[0] || null;
+  const chosen = candidates.find((c) => c.cardId === selectedId) || null;
+  const pickerItems = useMemo(
+    () =>
+      candidates.map((c) => ({
+        cardId: String(c.cardId),
+        name: c.name,
+        rank: c.rank,
+        hasAltArt: Boolean(c.hasAlt),
+        badge: c.inDeck ? t("出战") : undefined,
+        badgeTone: c.inDeck ? "sun" : undefined,
+        meta: choice.targetMode === "damaged_consumable" || !c.maxLevel
+          ? c.hint
+          : [`Lv.${c.level}/${c.maxLevel}`, c.hasAlt && t("全幅")].filter(Boolean).join(" · "),
+        subAffixes: Array.isArray(c.affixes) ? c.affixes : undefined,
+      })),
+    [candidates, choice.targetMode, t],
+  );
   const disclosed = choice?.disclosedAffix || null;
   const isUpgradePick = choice?.targetMode === "upgradable_affix" && Boolean(chosen?.upgradableAffix);
   const upgradedNextDesc = useMemo(() => {
@@ -578,70 +595,20 @@ function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfi
         </div>
       )}
 
-      <div className="evm-picker-grid" role="radiogroup" aria-label={tx(choice.targetPrompt || "选择目标卡牌")}>
-        {candidates.map((c) => {
-          const isSelected = chosen?.cardId === c.cardId;
-          return (
-            <div
-              key={c.cardId}
-              role="radio"
-              tabIndex={busy ? -1 : 0}
-              aria-checked={isSelected}
-              aria-disabled={busy || undefined}
-              className={"evm-cand" + (isSelected ? " is-selected" : "") + (c.inDeck ? " is-deck" : "")}
-              onClick={() => {
-                if (busy) return;
-                playClick();
-                onSelect(c.cardId);
-              }}
-              onKeyDown={(e) => {
-                if (busy) return;
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  playClick();
-                  onSelect(c.cardId);
-                }
-              }}
-            >
-              <span className="evm-cand-top">
-                <Thumb id={c.cardId} variant={c.hasAlt ? "alt" : "normal"} className="evm-cand-thumb" />
-                <span className="evm-cand-badges">
-                  {c.inDeck && <em className="evm-cand-deck">出战</em>}
-                  {c.hasAlt && <em className="evm-cand-alt">全幅</em>}
-                  <em className={"evm-cand-rank r-" + String(c.rank || "D").toLowerCase()}>{c.rank}</em>
-                </span>
-              </span>
-              <b className="evm-cand-name">{c.name}</b>
-              <span className="evm-cand-hint">{c.hint}</span>
-              {c.affixes?.length > 0 && (
-                <span className="evm-cand-affixes">
-                  {c.affixes.slice(0, 2).map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      className={"evm-mini-ax is-clickable rank-" + a.rank}
-                      title={`${a.name} ${a.rank}：${a.detail || a.text}（点击看详解）`}
-                      aria-label={`查看「${c.name}」的词条 ${a.name} ${a.rank}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        playClick();
-                        onInspectAffix?.(a, c.name);
-                      }}
-                    >
-                      <AffixGlyphV4 id={a.id} size={11} />
-                      <span>{a.name} {a.rank}</span>
-                    </button>
-                  ))}
-                </span>
-              )}
-              {isSelected && (
-                <span className="evm-cand-check" aria-hidden="true">
-                  <Check size={13} strokeWidth={3} />
-                </span>
-              )}
-            </div>
-          );
-        })}
+      <div className="evm-picker-grid">
+        <CardPickerGrid
+          items={pickerItems}
+          selectedId={chosen?.cardId || null}
+          onSelectionHidden={() => onSelect(null)}
+          selectTone="sun"
+          compact
+          searchThreshold={8}
+          ariaLabel={tx(choice.targetPrompt || "选择目标卡牌")}
+          disabled={busy}
+          onSelect={(cardId) => {
+            if (!busy) onSelect(cardId);
+          }}
+        />
       </div>
 
       {chosen && (isUpgradePick || (chosen.affixes && chosen.affixes.length > 0)) && (

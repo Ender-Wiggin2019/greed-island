@@ -57,6 +57,7 @@ export default function DesignatedTrialModal({
   const [error, setError] = useState("");
   const [postponing, setPostponing] = useState(false);
   const mountedRef = useRef(true);
+  const attemptSettled = useRef(false);
   const closeRef = useRef(null);
 
   useEffect(() => {
@@ -104,7 +105,8 @@ export default function DesignatedTrialModal({
   const busy = phase === "settling" || postponing;
 
   async function handleWin() {
-    if (phase !== "playing") return;
+    if (phase !== "playing" || attemptSettled.current) return;
+    attemptSettled.current = true;
     setPhase("settling");
     setError("");
     try {
@@ -112,6 +114,7 @@ export default function DesignatedTrialModal({
       if (!mountedRef.current) return;
       setResolveResult(res || null);
       setPhase("victory");
+      if (!sandboxMode) return; // The shared reward stage owns the reveal and its sound.
       const rank = String(rewardCard?.rank || "S").toUpperCase();
       if (stage >= 3 || rank === "SS") {
         playRarityBreakthrough("mythic");
@@ -128,7 +131,8 @@ export default function DesignatedTrialModal({
   }
 
   async function handleFail() {
-    if (phase !== "playing") return;
+    if (phase !== "playing" || attemptSettled.current) return;
+    attemptSettled.current = true;
     playBubbleMistake();
     setPhase("settling");
     setError("");
@@ -149,6 +153,7 @@ export default function DesignatedTrialModal({
     playPageTurn();
     setError("");
     setResolveResult(null);
+    attemptSettled.current = false;
     setAttemptKey((k) => k + 1);
     setPhase("playing");
   }
@@ -384,13 +389,13 @@ export default function DesignatedTrialModal({
 
             {rewardCard && (firstTimeGranted || sandboxMode) && (
               <div className="dt-card-reveal">
-                <div className={"dt-card-stage" + (showStereoReveal ? " is-stereo" : "")}>
+                {sandboxMode && <div className={"dt-card-stage" + (showStereoReveal ? " is-stereo" : "")}>
                   {showStereoReveal ? (
                     <StereoDetailFace card={rewardCard} asset={parallaxAsset} flipped={false} />
                   ) : (
                     <CardFace card={rewardCard} variant={showAltReveal ? "alt" : "normal"} tilt />
                   )}
-                </div>
+                </div>}
                 <div className="dt-card-info">
                   <span className="dt-card-no">
                     № {rewardCard.number} · {rewardCard.rank} {t("级指定卡")}
