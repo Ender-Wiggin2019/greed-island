@@ -22,11 +22,13 @@
   isolation: isolate;
   display: grid;
   place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  --ev-gutter: 14px;
   padding:
-    calc(14px + env(safe-area-inset-top, 0px))
-    calc(14px + env(safe-area-inset-right, 0px))
-    calc(14px + env(safe-area-inset-bottom, 0px))
-    calc(14px + env(safe-area-inset-left, 0px));
+    calc(var(--ev-gutter) + var(--gi-safe-top, env(safe-area-inset-top, 0px)))
+    calc(var(--ev-gutter) + var(--gi-safe-right, env(safe-area-inset-right, 0px)))
+    calc(var(--ev-gutter) + var(--gi-safe-bottom, env(safe-area-inset-bottom, 0px)))
+    calc(var(--ev-gutter) + var(--gi-safe-left, env(safe-area-inset-left, 0px)));
   background:
     radial-gradient(60% 45% at 50% 22%, color-mix(in srgb, var(--ev-accent) 22%, transparent) 0%, transparent 72%),
     color-mix(in srgb, var(--night-950) 82%, transparent);
@@ -92,8 +94,11 @@
 .evm-modal {
   position: relative;
   width: min(636px, 100%);
-  max-height: min(92vh, 860px);
-  max-height: min(92dvh, 860px);
+  min-width: 0;
+  min-height: 0;
+  max-height: min(100%, 92vh, 860px);
+  max-height: min(100%, 92dvh, 860px);
+  overflow-wrap: anywhere;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -379,6 +384,7 @@
 }
 
 .evm-close {
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: 34px;
@@ -418,7 +424,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 64%;
+  max-width: 85%;
   padding: 5px 11px;
   border: 2px solid var(--ink-900);
   border-radius: var(--r-sm);
@@ -427,12 +433,11 @@
   font: 400 13px/1.1 var(--font-display);
   box-shadow: var(--pop-1);
   transform: rotate(-1.4deg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
 }
 
 .evm-scene-tag i {
+  white-space: nowrap;
   font: 400 12px/1 var(--font-num);
   font-style: normal;
   color: var(--ink-700);
@@ -440,6 +445,22 @@
 }
 
 /* ---------- Story Content Section (Middle) ---------- */
+
+/* One flexible column at each level keeps intrinsic button and badge
+   widths from stretching the story past the viewport. */
+.evm-content,
+.evm-story-head,
+.evm-decision-zone,
+.evm-choices,
+.evm-choice,
+.evm-choice-shell,
+.evm-choice-main,
+.evm-picker,
+.evm-cand,
+.evm-outcome {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
 
 .evm-content {
   display: grid;
@@ -466,6 +487,7 @@
 }
 
 .evm-narration {
+  white-space: pre-line;
   margin: 2px 0 0;
   padding: 11px 14px;
   border: 1.5px solid var(--on-night-line);
@@ -781,10 +803,7 @@
 }
 
 .evm-choice-label {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: block;
   font: 400 16.5px/1.3 var(--font-display);
   color: var(--ink-900);
   overflow-wrap: anywhere;
@@ -835,8 +854,8 @@
   border-radius: var(--r-pill);
   background: var(--ink-900);
   color: var(--cream);
-  font: 400 12.5px/1.1 var(--font-display);
-  white-space: nowrap;
+  max-width: 100%;
+  font: 400 12.5px/1.35 var(--font-display);
 }
 
 .evm-cost-pill b {
@@ -906,6 +925,7 @@
   animation: evm-choice-in var(--dur-2) var(--ease-out);
 }
 
+.evm-picker-total { display: none; }
 .evm-picker-head {
   display: flex;
   align-items: center;
@@ -942,11 +962,8 @@
 }
 
 .evm-picker-choice {
-  font: 400 16px/1.2 var(--font-display);
+  font: 400 16px/1.35 var(--font-display);
   color: var(--cream);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .evm-picker-grid {
@@ -1029,19 +1046,14 @@
 .evm-cand-rank.r-a { background: var(--rar-a); color: var(--cream); }
 
 .evm-cand-name {
-  font: 400 14px/1.15 var(--font-display);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 400 14px/1.35 var(--font-display);
 }
 
 .evm-cand-hint {
   font-size: 11px;
   font-weight: 600;
   color: var(--ink-700);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
 }
 
 .evm-cand-affixes {
@@ -1102,8 +1114,8 @@
 
 .evm-cand-check {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
+  left: 3px;
+  top: 3px;
   display: grid;
   place-items: center;
   width: 20px;
@@ -1165,6 +1177,7 @@
 }
 
 .evm-outcome-text {
+  white-space: pre-line;
   margin: 4px 0 0;
   font: 500 15px/1.6 var(--font-body);
   color: var(--ink-900);
@@ -1247,6 +1260,7 @@
 
 .evm-ax-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -1336,7 +1350,9 @@
 
 .evm-gain-copy {
   display: grid;
-  line-height: 1.2;
+  min-width: 0;
+  text-align: left;
+  line-height: 1.4;
 }
 
 .evm-gain-copy small {
@@ -1348,6 +1364,27 @@
 
 .evm-next-btn {
   width: 100%;
+}
+
+.evm-modal .gi-btn {
+  min-width: 0;
+  max-width: 100%;
+  padding-block: 9px;
+  line-height: 1.3;
+  white-space: normal;
+  text-wrap: balance;
+}
+.evm-destination { display: inline-block; margin-inline-start: 0.35em; }
+.evm-modal .gi-btn svg,
+.evm-gain > svg,
+.evm-reason > svg,
+.evm-cost-pill > svg { flex: none; }
+
+.evm-gain,
+.evm-affix-chip,
+.evm-mini-ax {
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* ---------- 024 If-TV Channel Preview Card Upgrade ---------- */
@@ -1452,58 +1489,116 @@
   }
 }
 
-/* ---------- Mobile Polish (<= 600px) ---------- */
-
-@media (max-width: 600px) {
-  .evm-overlay {
-    padding:
-      calc(8px + env(safe-area-inset-top, 0px))
-      8px
-      calc(8px + env(safe-area-inset-bottom, 0px))
-      8px;
-  }
-
+/* Compact the illustration and margins first. Story and controls can grow. */
+@media (max-width: 600px), (max-height: 500px) {
+  .evm-overlay { --ev-gutter: 9px; }
   .evm-modal {
     border-radius: 20px;
-    max-height: 94vh;
-    max-height: 94dvh;
+    max-height: min(100%, 95vh);
+    max-height: min(100%, 95dvh);
   }
-
   .evm-hero {
-    height: 158px;
+    height: clamp(114px, 19vh, 164px);
+    height: clamp(114px, 19dvh, 164px);
   }
-
-  .evm-content {
-    padding: 11px 13px 15px;
-    gap: 10px;
+  .evm-hud {
+    inset: 8px 9px auto;
+    align-items: flex-start;
+    gap: 5px;
   }
-
-  .evm-title {
-    font-size: 22px;
+  .evm-hud-left { flex-wrap: wrap; gap: 5px; padding-top: 5px; }
+  .evm-hud-right { flex: none; gap: 6px; }
+  .evm-tier-badge, .evm-purse, .evm-steps {
+    min-height: 30px;
+    padding-inline: 7px;
+    font-size: 13px;
   }
+  .evm-tier-badge { white-space: normal; line-height: 1.25; }
+  .evm-tier-badge svg { flex: none; }
+  .evm-purse { white-space: nowrap; }
+  .evm-steps { gap: 6px; }
+  .evm-close { width: 40px; height: 40px; }
+  .evm-hero-foot { left: 10px; bottom: 9px; }
+  .evm-scene-tag { padding: 4px 8px; font-size: 12px; }
 
-  .evm-narration {
-    font-size: 14px;
-    padding: 10px 12px;
-  }
-
-  .evm-choice-head {
-    flex-wrap: wrap;
-  }
-
+  .evm-content { padding: 12px clamp(10px, 3.4vw, 16px) 16px; gap: 13px; }
+  .evm-story-head { gap: 6px; }
+  .evm-subtitle { line-height: 1.4; letter-spacing: 0.04em; }
+  .evm-title { font-size: 22px; line-height: 1.24; text-wrap: balance; }
+  .evm-narration { font-size: 14px; line-height: 1.6; padding: 9px 11px; }
+  .evm-story-reward-preview { gap: 8px; padding: 8px 10px; }
+  .evm-decision-head .gi-eyebrow { line-height: 1.3; }
+  .evm-choice, .evm-choice-main { padding: 10px; }
+  .evm-choice-head { flex-wrap: wrap; gap: 6px 9px; }
   .evm-choice-trail.has-costs {
     width: 100%;
-    padding-left: 39px;
+    padding-left: 37px;
     justify-content: flex-start;
   }
-
-  .evm-choice-foot {
-    padding-left: 0;
+  .evm-choice-sub { font-size: 13px; }
+  .evm-choice-foot { padding-left: 37px; }
+  .evm-reason { line-height: 1.4; }
+  .evm-choice-affix-bar { gap: 7px; padding: 8px 10px 10px; }
+  .evm-affix-chip, .evm-affix-chip.is-compact {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    min-height: 36px;
+    border-radius: var(--r-md);
+    padding: 5px 7px;
+    text-align: left;
+    line-height: 1.4;
   }
-
+  .evm-affix-chip-badge { white-space: nowrap; }
+  .evm-modal.is-picking .evm-narration, .evm-modal.is-picking .evm-subtitle { display: none; }
+  .evm-modal.is-picking .evm-hero { height: 108px; }
+  .evm-picker { padding: 10px; gap: 10px; }
+  .evm-picker-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 9px;
+  }
+  .evm-picker-titles { display: contents; }
+  .evm-picker-choice { grid-column: 1 / -1; text-wrap: balance; }
+  .evm-picker-total { display: inline; font: 600 12px/1.4 var(--font-body); color: var(--ev-accent-hi); white-space: nowrap; }
+  .evm-picker-back { min-height: 40px; padding-inline: 8px; }
+  .evm-picker-eyebrow { line-height: 1.45; text-wrap: pretty; }
   .evm-picker-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+    max-height: clamp(190px, 37vh, 322px);
+    max-height: clamp(190px, 37dvh, 322px);
+    padding: 4px 4px 6px;
+    scroll-padding-block: 5px;
   }
+  .evm-cand {
+    grid-template-columns: 66px minmax(0, 1fr);
+    gap: 3px 8px;
+    padding: 6px 7px;
+  }
+  .evm-cand-top {
+    grid-row: 1 / span 3;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+  .evm-cand-thumb { width: 58px; height: 44px; }
+  .evm-cand-badges { flex-flow: row wrap; justify-content: center; }
+  .evm-cand-rank { position: absolute; left: 51px; top: 34px; }
+  .evm-cand-deck, .evm-cand-alt { padding-inline: 4px; }
+  .evm-cand-hint { font-size: 12px; }
+  .evm-cand-name { font-size: 15px; }
+  .evm-picker-upgrade-row { flex-direction: column; align-items: stretch; gap: 3px; }
+  .evm-picker-arrow { align-self: center; transform: rotate(90deg); }
+  .evm-picker-inspect, .evm-picker-disclosed { padding: 8px; gap: 6px; }
+  .evm-picker-inspect-kicker { line-height: 1.4; text-wrap: pretty; }
+  .evm-mini-ax { min-height: 28px; font-size: 11px; }
+  .evm-modal .gi-btn { min-height: 48px; padding-inline: 12px; font-size: 17px; }
+  .evm-outcome { padding: 17px 11px 12px; gap: 12px; }
+  .evm-outcome-text { font-size: 14px; }
+  .evm-ax-card { padding: 9px; gap: 8px; }
+  .evm-gain { padding: 6px 9px; }
+  .evm-exits .gi-btn { flex: 1 1 100%; }
+  .evm-destination { display: block; margin: 0; font-size: 0.88em; }
 }
 
 /* A meeting is a quiet, untimed spread. Keep both exits visible on a phone. */
@@ -1545,11 +1640,10 @@
 .evm-map-note svg { flex: none; }
 .evm-exits { display: flex; flex-wrap: wrap; gap: 10px; }
 .evm-exits .evm-next-btn { flex: 1 1 220px; }
-.evm-modal.is-meeting .evm-exits .evm-next-btn { flex-basis: 128px; }
+.evm-modal.is-meeting .evm-exits .gi-btn { flex: 1 1 112px; }
 @media (max-width: 520px) {
   .evm-modal.is-meeting .evm-hero-foot { bottom: 6px; left: 8px; }
   .evm-modal.is-meeting .evm-scene-tag { max-width: 40%; font-size: 11px; padding: 4px 7px; }
-  .evm-modal.is-meeting .evm-hud { padding: 8px; }
   .evm-modal.is-meeting .evm-purse-wrap { display: none; }
   .evm-modal.is-meeting .evm-outcome .gi-btn { padding-inline: 12px; font-size: 15px; }
 }

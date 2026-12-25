@@ -1786,7 +1786,12 @@
 .gi-trail.is-resume .gi-trail-eyebrow { color: var(--sun-hi); font-size: 14px; }
 .gi-trail.is-ready .gi-trail-title,
 .gi-trail.is-resume .gi-trail-title { font-size: 20px; line-height: 1.12; color: inherit; }
-.gi-trail.is-resume .gi-trail-title { text-shadow: 0 2px 0 var(--ink-900); }
+.gi-trail.is-resume .gi-trail-title {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  text-shadow: 0 2px 0 var(--ink-900);
+}
 .gi-trail-cta {
   display: inline-flex;
   align-items: center;

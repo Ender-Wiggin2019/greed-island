@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Info, X } from "lucide-react";
 import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
@@ -534,7 +534,7 @@ function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick, on
 
 /* Smooth in-modal Target Card Picker for affix grant / upgrade / EXP / alt-art choices. */
 function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfirm, onInspectAffix }) {
-  const { tx } = useI18n();
+  const { t, tx } = useI18n();
   const candidates = Array.isArray(choice?.targetCandidates) ? choice.targetCandidates : [];
   const chosen = candidates.find((c) => c.cardId === selectedId) || candidates[0] || null;
   const disclosed = choice?.disclosedAffix || null;
@@ -564,6 +564,7 @@ function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfi
           <span className="evm-picker-eyebrow">{tx(choice.targetPrompt || "选择目标卡牌")}</span>
           <b className="evm-picker-choice">
             <AffixInlineText text={choice.label} onInspect={onInspectAffix} />
+            <span className="evm-picker-total"> · {t("{count} 张卡", { count: candidates.length })}</span>
           </b>
         </div>
       </div>
@@ -902,9 +903,9 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix, onInspe
               {outcome.unlockedSiteId === ARENA_SITE
                 ? t("在地图上查看")
                 : outcome.unlockedSiteId === "antokiba_trade"
-                ? `前往「地图」拜访：${outcome.unlockedSiteName || "安多奇拔交换店"}`
+                ? <>前往地图拜访<span className="evm-destination">{outcome.unlockedSiteName || "安多奇拔交换店"}</span></>
                 : outcome.unlockedSiteName
-                  ? `前往「地图」挑战：${outcome.unlockedSiteName}`
+                  ? <>前往地图挑战<span className="evm-destination">{outcome.unlockedSiteName}</span></>
                   : "前往「地图」探索常驻小游戏"}
             </span>
           </button>
@@ -961,6 +962,8 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
   const closeRef = useRef(null);
   const listRef = useRef(null);
   const modalRef = useRef(null);
+  const decisionRef = useRef(null);
+  const choiceScrollRef = useRef(null);
   const timersRef = useRef([]);
   const mountedRef = useRef(true);
   phaseRef.current = phase;
@@ -1045,6 +1048,21 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
   const step = Math.max(1, Math.min(steps, Number(view?.step) || 1));
   const choices = useMemo(() => (Array.isArray(view?.choices) ? view.choices : []), [view?.choices]);
 
+  // Measure the new panel after it mounts. The banner and story can be any
+  // height, and a long list of choices may already have been scrolled.
+  useLayoutEffect(() => {
+    const modal = modalRef.current;
+    const panel = decisionRef.current;
+    if (!modal || !panel) return;
+    if (result || pickingChoice) {
+      modal.scrollTop = Math.max(0, panel.offsetTop - (result ? 20 : 9));
+      if (result) choiceScrollRef.current = null;
+    } else if (choiceScrollRef.current !== null) {
+      modal.scrollTop = choiceScrollRef.current;
+      choiceScrollRef.current = null;
+    }
+  }, [pickingChoice, result]);
+
   if (!view) return null;
 
   async function executeChoice(choice, targetCardId, el) {
@@ -1119,9 +1137,9 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
     if (choice.targetMode && cands.length > 0) {
       playClick();
       setError("");
+      choiceScrollRef.current = modalRef.current?.scrollTop ?? 0;
       setPickingChoice(choice);
       setSelectedTargetId(cands[0].cardId);
-      modalRef.current?.scrollTo?.({ top: 180, behavior: "smooth" });
       return;
     }
     void executeChoice(choice, null, el);
@@ -1164,7 +1182,10 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
         }
       }}
     >
-      <article className={"evm-modal" + (view.portraitId ? " is-meeting" : "")} ref={modalRef}>
+      <article
+        className={"evm-modal" + (view.portraitId ? " is-meeting" : "") + (pickingChoice ? " is-picking" : "")}
+        ref={modalRef}
+      >
         {/* TOP HALF: Illustrated Card Art Banner + Story */}
         <HeroArtBanner
           portraitId={view.portraitId}
@@ -1200,7 +1221,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
           </section>
 
           {/* BOTTOM HALF: Pure Decisions / Target Card Picker / Outcome */}
-          <section className="evm-decision-zone">
+          <section className="evm-decision-zone" ref={decisionRef}>
             {phase === "outcome" && result ? (
               <OutcomePanel
                 result={result}
@@ -1216,7 +1237,10 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
                 selectedId={selectedTargetId}
                 busy={phase === "committing" || phase === "resolving"}
                 onSelect={setSelectedTargetId}
-                onBack={() => setPickingChoice(null)}
+                onBack={() => {
+                  setError("");
+                  setPickingChoice(null);
+                }}
                 onConfirm={(c, tid, el) => executeChoice(c, tid, el)}
                 onInspectAffix={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
               />
@@ -1248,9 +1272,9 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
                     />
                   ))}
                 </ol>
-                {error && <p className="evm-error" role="alert">{error}</p>}
               </>
             )}
+            {error && <p className="evm-error" role="alert">{error}</p>}
           </section>
         </div>
       </article>

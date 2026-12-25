@@ -291,6 +291,8 @@
 /* Pre-battle Encounter Briefing card (main.jsx) */
 .gi-brief-box {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 12px;
 }
 .gi-brief-foe {
@@ -330,6 +332,7 @@
 }
 .gi-brief-presets-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -364,6 +367,9 @@
 .gi-brief-preset-btn small { font: 500 11px/1.1 var(--font-body); opacity: 0.85; }
 .gi-brief-preset-top {
   display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 4px;
 }
@@ -402,6 +408,23 @@
   justify-content: flex-end;
   gap: 8px;
 }
+@media (max-width: 480px) {
+  .gi-brief-presets-head { gap: 4px; line-height: 1.4; }
+  .gi-brief-preset-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .gi-brief-preset-btn {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    justify-items: start;
+    min-height: 44px;
+    padding-inline: 10px;
+    gap: 8px;
+    text-align: left;
+  }
+  .gi-brief-preset-top { justify-content: start; }
+  .gi-brief-preset-btn b { font-size: 15px; line-height: 1.3; }
+  .gi-brief-actions .gi-btn { width: 100%; white-space: normal; line-height: 1.35; }
+}
+
 .sd-spell-name {
   display: flex;
   align-items: center;

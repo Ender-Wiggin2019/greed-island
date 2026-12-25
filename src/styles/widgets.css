@@ -298,12 +298,14 @@
 /* ---------- Widget Interactive Drawer & Stage ---------- */
 .gi-wmodal-body {
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   gap: 12px;
 }
 
 .gi-wmodal-desc {
   margin: 0;
+  white-space: pre-line;
   font-size: 13px;
   color: var(--on-night-2);
   line-height: 1.5;
