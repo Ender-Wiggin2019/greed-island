@@ -25,6 +25,7 @@ import { normalizeArenaState } from "./domain/nen-session.js";
 import { ECONOMY } from "./domain/economy-config.ts";
 import { normalizeEconomy, payReturn } from "./domain/economy.ts";
 import { isRegisteredStereoCard } from "./utils/stereo-collection.js";
+import { normalizeEndings } from "./domain/endings.js";
 import { islandPass } from "./island-pass.js";
 import { MAX_FREE_PACKS, RETIRED_PACK_SIZES, STEREO_ART_PACK_ID, addPackVouchers, computeUnlockedPackIds, convertRetiredVouchers, echoVoucherId, isRetiredPack, packProgressMeta } from "./pack-ladder.js";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
@@ -1419,6 +1420,7 @@ export function normalizeBookState(raw, {
 
   const counters = cleanCountMap(raw.counters, { max: 1e6 });
   const roam = { seen: (Array.isArray(raw.roam?.seen) ? raw.roam.seen : []).map((n) => clampInt(n, 0, MAX_BOOK_CARDS - 1)).filter((n, i, a) => a.indexOf(n) === i) };
+  const endings = normalizeEndings(raw.endings);
 
   const betaMigration = isObj(raw.betaMigration)
     ? {
@@ -1465,6 +1467,7 @@ export function normalizeBookState(raw, {
     guideClaimedSteps: cleanIdList(raw.guideClaimedSteps, { max: 32 }),
     seriesRewardsClaimed: cleanIdList(raw.seriesRewardsClaimed, { max: 64 }),
     betaMigration,
+    ...(endings ? { endings } : {}),
   };
 
   // Legacy pocket: an old save with 022 in Book! keeps what its pocket accrued (5 min / 10 / 3).

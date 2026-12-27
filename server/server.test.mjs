@@ -1828,3 +1828,38 @@ test('offline Book! windows survive a server reload and are settled exactly once
   assert.equal((await post(client, 'book/offline', { phase: 'visible' })).body.changed, false);
   assert.equal(storedBook(client, userId).widgets['022'].charges, 6);
 });
+
+test('completion ceremonies persist to the correct server save without awarding inventory', async (t) => {
+  const { CARD_CATALOG, REGULAR_DEX_CARDS, GM_CARD_IDS } = await import('../src/domain/cards-catalog.ts');
+  const { REGISTERED_STEREO_CARD_IDS } = await import('../src/utils/stereo-collection.js');
+  const client = await makeClient({ cards: CARD_CATALOG });
+  t.after(() => client.close());
+  const { body: guest } = await client.request('/api/auth/guest', { method: 'POST' });
+  const id = guest.user.id;
+  const issue = (choice) => client.request('/api/book/ending', {
+    method: 'POST', body: JSON.stringify({ expectedUserId: id, ...choice }),
+  });
+  const choice = { kind: 'first', cardId: '017', variant: 'alt' };
+  assert.equal((await issue(choice)).response.status, 409);
+  const regular = REGULAR_DEX_CARDS.map(card => card.id);
+  const book = {
+    ...guest.bookState, catalogUnlocked: regular, catalogAltUnlocked: regular,
+    catalogStereoUnlocked: REGISTERED_STEREO_CARD_IDS, gmUnlocked: GM_CARD_IDS,
+  };
+  client.app.db.db.prepare('UPDATE users SET book_json = ? WHERE id = ?').run(JSON.stringify(book), id);
+  assert.equal((await issue({ ...choice, expectedUserId: 'other-save' })).response.status, 409);
+  assert.equal((await issue({ kind: 'true' })).response.status, 409);
+  assert.equal((await client.request('/api/auth/me')).body.bookState.endings, undefined);
+  const { body: first } = await issue(choice);
+  assert.equal(first.session.bookState.endings.first.cardId, '017');
+  assert.equal((await issue({ ...choice, cardId: '022' })).response.status, 409);
+  assert.equal((await client.request('/api/auth/me')).body.bookState.endings.trueAt, undefined);
+  const { body: final } = await issue({ kind: 'true' });
+  assert.equal(final.bonusCard.uncounted, true);
+  assert.equal((await issue({ kind: 'true' })).body.idempotent, true);
+  const { body: restored } = await client.request('/api/auth/me');
+  assert.deepEqual(restored.bookState.endings, final.ending);
+  assert.equal(restored.bookState.catalogUnlocked.length, regular.length);
+  assert.equal(restored.bookState.gmUnlocked.length, GM_CARD_IDS.length);
+  assert.equal(client.app.db.db.prepare('SELECT COUNT(*) AS n FROM card_collection WHERE user_id = ?').get(id).n, 0);
+});

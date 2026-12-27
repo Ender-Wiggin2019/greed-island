@@ -299,6 +299,7 @@ function playTone(ctx, {
   }
   osc.start(t0);
   osc.stop(t0 + duration + 0.03);
+  return { osc, envelope: g.gain };
 }
 
 function playFilteredNoise(ctx, {
@@ -591,6 +592,125 @@ export function playArrivalChime() {
   playTone(ctx, { freq: 587.33, duration: 0.42, gain: 0.05, attack: 0.012, pan: -0.12 });
   playTone(ctx, { freq: 880, start: 0.11, duration: 0.65, gain: 0.038, attack: 0.015, pan: 0.12 });
   playTone(ctx, { freq: 1760, start: 0.11, duration: 0.3, gain: 0.009, attack: 0.01 });
+}
+
+// The letter's unresolved fifth is answered by the D-major reveal. Fade
+// outstanding notes if the player turns the card before the phrase finishes.
+let endingNotes = [];
+export function playEndingCue(scene) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+  const t = ctx.currentTime;
+  for (const { osc, envelope } of endingNotes) {
+    const level = Math.min(0.025, Math.max(0.0001, envelope.value));
+    envelope.cancelScheduledValues(t);
+    envelope.setValueAtTime(level, t);
+    envelope.exponentialRampToValueAtTime(0.0001, t + 0.025);
+    osc.stop(t + 0.04);
+  }
+  endingNotes = [];
+  const note = options => endingNotes.push(playTone(ctx, options));
+
+  if (scene === "departure") {
+    // D -> G -> D progression under a descending, wind-chime-like goodbye.
+    [146.83, 220, 293.66].forEach((freq) => note({ freq, type: "triangle", start: 0, duration: 0.38, gain: 0.016, attack: 0.025 }));
+    [196, 246.94, 293.66].forEach((freq) => note({ freq, type: "triangle", start: 0.18, duration: 0.34, gain: 0.014, attack: 0.025 }));
+    [146.83, 220, 293.66, 369.99].forEach((freq) => note({ freq, type: "triangle", start: 0.38, duration: 0.46, gain: 0.014, attack: 0.03 }));
+    [1174.66, 987.77, 739.99, 587.33].forEach((freq, index) => {
+      note({
+        freq,
+        type: "sine",
+        start: 0.04 + index * 0.12,
+        duration: 0.34 - index * 0.025,
+        gain: 0.019,
+        attack: 0.006,
+        pan: (index % 2 ? 1 : -1) * 0.28,
+      });
+    });
+  } else if (scene === "return") {
+    // A small, warm G-major welcome: low triangle bed, then three soft notes.
+    [196, 246.94, 293.66].forEach((freq) => note({ freq, type: "triangle", duration: 0.42, gain: 0.021, attack: 0.04 }));
+    [392, 493.88, 587.33].forEach((freq, index) => {
+      note({ freq, type: index === 1 ? "triangle" : "sine", start: index * 0.095, duration: 0.28, gain: 0.024, attack: 0.012, pan: (index - 1) * 0.2 });
+    });
+  } else if (scene === "letter") {
+    // Open fifth and a cautious upward line; it deliberately avoids a cadence.
+    note({ freq: 146.83, type: "sine", duration: 0.56, gain: 0.010, attack: 0.08 });
+    note({ freq: 293.66, type: "triangle", start: 0.03, duration: 0.48, gain: 0.012, attack: 0.04, pan: -0.18 });
+    note({ freq: 440, type: "sine", start: 0.03, duration: 0.48, gain: 0.012, attack: 0.04, pan: 0.18 });
+    note({ freq: 493.88, type: "sine", start: 0.17, duration: 0.38, gain: 0.014, attack: 0.025 });
+    note({ freq: 554.37, type: "sine", start: 0.36, duration: 0.29, gain: 0.015, attack: 0.018, pan: 0.16 });
+  } else if (scene === "reveal") {
+    // Luminous D-major resolution, voiced from the warm middle register upward.
+    [146.83, 220, 293.66, 369.99, 440, 587.33].forEach((freq, index) => {
+      note({ freq, type: index < 2 ? "triangle" : "sine", start: 0.02 + (index > 2 ? 0.025 : 0), duration: 0.62, gain: index < 2 ? 0.014 : 0.018, attack: 0.035, pan: (index - 2.5) * 0.12 });
+    });
+    [1174.66, 1479.98, 1760].forEach((freq, index) => {
+      note({ freq, type: "sine", start: 0.08 + index * 0.06, duration: 0.62 - index * 0.04, gain: 0.021, attack: 0.012, pan: (index - 1) * 0.25 });
+    });
+  }
+}
+
+// The collection roll climbs a D-major carillon line and resolves into the
+// same D-major colour that opens the departure cue.  Keep these notes short:
+// the caller owns the timing between count updates.
+const ENDING_COUNT_SCALE = [
+  293.66, 329.63, 369.99, 440, 493.88, 554.37, 587.33, 659.25,
+  739.99, 880, 987.77, 1108.73, 1174.66, 1318.51, 1479.98, 1760,
+];
+
+export function playEndingCount(beat) {
+  if (!Number.isInteger(beat) || beat < 0 || beat > 16) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+
+  if (beat === 16) {
+    // A brief, warm D-major bell chord closes the roll without competing
+    // with the departure phrase that follows one second later.
+    playFilteredNoise(ctx, { duration: 0.035, gain: 0.012, freq: 2800, endFreq: 1500, q: 1.3, type: "bandpass", attack: 0.002 });
+    [
+      [293.66, 0, 0.022, 0.46, "triangle"],
+      [369.99, 0.012, 0.018, 0.43, "sine"],
+      [440, 0.024, 0.019, 0.45, "sine"],
+      [587.33, 0.038, 0.018, 0.48, "triangle"],
+      [1174.66, 0.052, 0.011, 0.34, "sine"],
+    ].forEach(([freq, start, gain, duration, type]) => {
+      playTone(ctx, { freq, type, start, duration, gain, attack: 0.008, pan: (freq < 500 ? -0.08 : 0.08) });
+    });
+    return;
+  }
+
+  const freq = ENDING_COUNT_SCALE[beat];
+  const pan = ((beat % 4) - 1.5) * 0.08;
+  playFilteredNoise(ctx, {
+    duration: 0.035,
+    gain: 0.011,
+    freq: 2300 + beat * 120,
+    endFreq: 1200 + beat * 60,
+    q: 1.35,
+    type: "bandpass",
+    attack: 0.002,
+    pan,
+  });
+  playTone(ctx, {
+    freq,
+    type: beat % 4 === 0 ? "triangle" : "sine",
+    duration: beat >= 13 ? 0.15 : 0.11,
+    gain: beat >= 13 ? 0.019 : 0.016,
+    attack: 0.003,
+    pan,
+  });
+  playTone(ctx, {
+    freq: freq * 2,
+    type: "sine",
+    start: 0.012,
+    duration: beat >= 13 ? 0.17 : 0.13,
+    gain: 0.006,
+    attack: 0.002,
+    pan: -pan,
+  });
 }
 
 export function playClick() {

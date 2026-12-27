@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ChevronUp, Search, X } from "lucide-react";
 import CardFace from "./CardFace";
+import { useIslandOwnerCard } from "./EndingRecord.jsx";
 import { Coin } from "./Coin";
 import { GuideHint, GuideToast, guideClass } from "./GuideSpotlight";
 import SeverBoard from "./SeverBoard";
@@ -467,6 +468,7 @@ export default function BookStage({
   onSetDuelPreset,
   onBindCushion,
   onTriggerGmToy,
+  onViewEndingCard,
   onUpdateCardAffix,
   onInspectCard,
   onClose,
@@ -1942,7 +1944,12 @@ export default function BookStage({
       .map((e) => ({ id: e.id, card: e.card, copies: e.copies, variant: e.variant }));
   }, [entries, severOn, severedSet]);
 
+  const ownerCard = useIslandOwnerCard();
   const activeTab = BINDER_TABS.find((tab) => tab.id === filters.tab) || BINDER_TABS[4];
+  const showOwnerCard = activeTab.id === "gm" && bookState?.endings?.trueAt != null && onViewEndingCard &&
+    filterBinderEntries([{
+      id: ownerCard.id, card: ownerCard, discovered: true, hasAlt: true, tier: getRarityTier(ownerCard),
+    }], filters).length > 0;
   const lockedTapSay = () => {
     playLockedTap();
     if (nextUnlock) say(t("再收录 {n} 种新卡，出战页多 1 页", { n: nextUnlock.remaining }));
@@ -1956,6 +1963,21 @@ export default function BookStage({
     const cellsOnPage = [];
     for (let k = 0; k < PER_PAGE; k += 1) {
       const item = list[k] || null;
+      // A souvenir in the spare sleeve after the GM register. Keep it
+      // outside entries, page totals, deck actions and the discovery count.
+      if (showOwnerCard && i === 0 && k === list.length) {
+        cellsOnPage.push(
+          <div className="gb-cell" key={ownerCard.id}>
+            <button type="button" className="gb-sleeve is-owned is-alt tier-gm" data-no-swipe=""
+              aria-label={t("鉴赏「{name}」", { name: ownerCard.name })} onClick={onViewEndingCard}>
+              <span className="gb-sleeve-art"><CardFace card={ownerCard} variant="alt" lite compact thumbnail /></span>
+              <SleeveShine />
+            </button>
+            <span className="gb-foot"><b>№ ∞</b><em>{t("限定")}</em></span>
+          </div>,
+        );
+        continue;
+      }
       cellsOnPage.push(
         <BinderSleeve
           key={item ? item.key : `blank-${k}`}
@@ -1982,7 +2004,7 @@ export default function BookStage({
           </span>
           <span className="gb-cpage-range">{first ? (first === last ? `№ ${first}` : `№ ${first} – ${last}`) : ""}</span>
         </header>
-        {list.length === 0 ? (
+        {list.length === 0 && !showOwnerCard ? (
           <div className="gb-cpage-empty">
             <GreedEmblem size={74} />
             <strong>{entries.length === 0 ? t("书页还空着") : t("这一页没有符合的卡")}</strong>

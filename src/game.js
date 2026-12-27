@@ -1,4 +1,5 @@
 import { api, requestKey, getGameMode, getConfig } from "./storage/game-api.js";
+import { TRUE_ENDING_BONUS_CARD } from "./domain/endings.js";
 import { TRADE_ITEMS } from "./domain/trade-shop.js";
 import { assetUrl } from "../shared/pwa/assets.js";
 
@@ -131,6 +132,7 @@ export const thumbURL = (id, variant) =>
  * satisfy the first reveal without a second request.
  */
 export const cardArtURL = (id, variant, size = "display") => {
+  if (id === TRUE_ENDING_BONUS_CARD.id) return assetUrl("/art/ending/island-owner.webp");
   if (Object.hasOwn(TRADE_ITEMS, id)) return assetUrl("/art/trade/" + id + ".webp");
   if (size === "thumb") return thumbURL(id, variant);
   if (size === "source") return artURL(id, variant);
