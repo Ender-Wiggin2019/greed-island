@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Lock } from "lucide-react";
 import HunterLicense, { licenseNumberFor } from "./HunterLicense";
+import { EndingKeepsakes } from "./EndingRecord.jsx";
 import { portraits } from "./island-portraits";
 import StoryIcon from "./StoryIcon";
 import { AffixPrismGlyph, BrassPadlockGlyph, MilestoneGlyph, TrophyCupGlyph } from "./IslandGlyphs";
@@ -444,7 +445,7 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect, discoveredTr
   );
 }
 
-export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, altCardIds, discoveredTrials, seriesRewardsClaimed = [], onInspect = null, stereoUnlocked = null, mapAchievements = [] }) {
+export default function PlayerLicense({ user, pass, ceremony, cards, collection, storyProgress, ownedCardIds, altCardIds, discoveredTrials, seriesRewardsClaimed = [], onInspect = null, stereoUnlocked = null, mapAchievements = [] }) {
   const { t, lang } = useI18n();
   const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const seriesRewardsClaimedSet = useMemo(
@@ -533,6 +534,8 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
         }}
         fileName={"greed-island-" + number + ".png"}
       />
+
+      {(ceremony?.saved?.first || ceremony?.progress.firstReady) && <EndingKeepsakes ceremony={ceremony} cards={cards} />}
 
       <section className="lp-trophies" aria-label={t("收藏总览")}>
         {trophies.map((trophy) => {

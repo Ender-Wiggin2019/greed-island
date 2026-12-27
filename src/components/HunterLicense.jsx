@@ -165,7 +165,7 @@ function slotLabel(zh, lang) {
   return lang === "en" ? out.toUpperCase() : out;
 }
 
-function printFields({ playerName, licenseNumber, hunterRank, collection, alt, badgeProgress, stats, lang = getLanguage() }) {
+function printFields({ playerName, licenseNumber, hunterRank, collection, alt, badgeProgress, stats, endingStats, lang = getLanguage() }) {
   const fields = [
     { text: "HUNTER ASSOCIATION", x: 912, y: 237, width: 248, size: 26, family: SHOUT, color: MUTED },
     { text: "GREED ISLAND", x: 1314, y: 237, width: 148, size: 24, family: SHOUT, align: "right", color: "#226e66" },
@@ -184,6 +184,14 @@ function printFields({ playerName, licenseNumber, hunterRank, collection, alt, b
     [slotLabel("卡牌", lang), numberText(stats?.cardsDrawn ?? collection.current, lang), 966, 707, 1164, narrowW, NUMERAL],
     [slotLabel("徽章", lang), progressText(badgeProgress, lang), 1317, 707, 1515, narrowW, NUMERAL],
   ];
+  // The departure print records the finishes earned on that day. The
+  // regular license continues to show the live copy and badge counters.
+  if (endingStats) {
+    slots[3][0] = slotLabel("立体", lang);
+    slots[3][1] = progressText(endingStats.stereo, lang);
+    slots[4][0] = endingStats.gm ? "GM" : slotLabel("完成", lang);
+    slots[4][1] = endingStats.gm ? progressText(endingStats.gm, lang) : "100%";
+  }
   slots.forEach(([label, value, left, y, right, labelWidth, family], index) => {
     const primary = index < 2;
     fields.push(
@@ -355,6 +363,7 @@ export function licenseNumberFor(userId) {
 
 export default function HunterLicense({
   faceOnly = false,
+  endingStats,
   playerName = "MASADORA PLAYER",
   portraitSrc = DEFAULT_PORTRAIT,
   licenseNumber = "GI-0000-0000",
@@ -417,7 +426,7 @@ export default function HunterLicense({
 
   const fields = printFields({
     playerName, licenseNumber: displayNumber, hunterRank: displayRank,
-    collection: collectionProgress, alt: altProgress, badgeProgress, stats, lang,
+    collection: collectionProgress, alt: altProgress, badgeProgress, stats, endingStats, lang,
   });
 
   if (faceOnly) return <LicenseFace fields={fields} portraitSrc={portraitSrc} />;

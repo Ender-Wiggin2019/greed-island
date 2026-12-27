@@ -417,6 +417,23 @@ export interface MainStoryEventSpec {
 
 /* ---------- BookStateV5 ---------- */
 
+export type EndingVariant = "normal" | "alt" | "stereo";
+
+export interface EndingFirstRecord {
+  cardId: string;
+  variant: EndingVariant;
+  at: number;
+  alt: number;
+  stereo: number;
+  gm: number;
+}
+
+export interface EndingsState {
+  /** Each persisted timestamp is the completion flag for that claim. */
+  first: EndingFirstRecord;
+  trueAt?: number;
+}
+
 export interface BookStateV5 {
   islandPass?: { name: string; portrait: string } | null;
   bookVersion: number;
@@ -485,5 +502,7 @@ export interface BookStateV5 {
   islandMap?: IslandMapState;
   /** 13 one-time Journey Designated Card Trials (discovery & completion registry) */
   designatedTrials?: DesignatedTrialsState;
+  /** Optional immutable departure / true-ending memory. */
+  endings?: EndingsState;
   rev: number;
 }

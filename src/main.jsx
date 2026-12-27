@@ -97,6 +97,9 @@ import { AmbientField } from "./components/AmbientField";
 import { useRenderQuality } from "./utils/render-quality";
 import IslandSettings from "./components/IslandSettings";
 import PlayerLicense from "./components/PlayerLicense";
+import { useEndingCeremony } from "./components/ending-ceremony.js";
+import { matchesEndingClaim } from "./domain/endings.js";
+import EndingStage from "./components/EndingStage.jsx";
 import CloudGate from "./components/CloudGate";
 import FirstArrival from "./components/FirstArrival";
 import { SoundTitle, SoundToggle, TitleStage } from "./components/SoundControls";
@@ -1009,7 +1012,7 @@ function Game({ fromTitle, fromCloud }) {
     const delta = Math.round(Number(res?.coinDelta) || 0);
     if (res?.session) {
       // A background auth/me started before issuance must not restore the blank form.
-      if (route === "intro/register" || route.startsWith("trade/") || route.startsWith("map/") || route.startsWith("arena/")) syncSeq.current++;
+      if (route === "intro/register" || route === "book/ending" || route.startsWith("trade/") || route.startsWith("map/") || route.startsWith("arena/")) syncSeq.current++;
       acceptSession(res.session);
       if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from) });
       if (delta < 0 && route.startsWith("map/")) playCoinSpend();
@@ -2172,6 +2175,25 @@ function Game({ fromTitle, fromCloud }) {
     return items;
   }, [mapUnlocked, session?.user?.isAdmin]);
 
+  // A lost response may follow a successful write. Only a matching receipt
+  // from this save can advance the ceremony, including on a recovery read.
+  const claimEnding = async (choice) => {
+    const expectedUserId = session.user.id;
+    const confirmed = (s) => s?.user?.id === expectedUserId && matchesEndingClaim(s.bookState?.endings, choice);
+    const result = await adventureCall("book/ending", { ...choice, expectedUserId }, null, {
+      quiet: true,
+      recover: fresh => confirmed(fresh) ? { session: fresh } : null,
+    });
+    if (!confirmed(result?.session)) throw new Error("Missing ending receipt");
+  };
+
+  const ceremony = useEndingCeremony(session, Boolean(
+    readyForStarter && !firstArrival && canShowNotice && !showNotices && !showAdjustmentNotices &&
+    !busy && !growthShow && !pendingSeriesRewards && !pendingDuelRewards &&
+    !accompanyRosterOwner && !(page === "shop" && (unlockEntries.length || nextPendingMilestone)) &&
+    ["shop", "book", "album", "history", "map", "license"].includes(page)
+  ));
+
   // Keep the existing save chooser, v1 migration prompt and recovery pages reachable.
   const showArrival = init !== "error" && firstArrival && !modal && !opening && !localSaveCandidate &&
     !["recover", "help", "admin", "card-adjustments"].includes(page) && legacyGate.status !== "pending";
@@ -2205,7 +2227,7 @@ function Game({ fromTitle, fromCloud }) {
     );
   }
 
-  const stageOverlayOpen = Boolean(opening || receipt || pendingSeriesRewards || pendingDuelRewards || adventureStage || diceStageOpen || modal || detail);
+  const stageOverlayOpen = Boolean(ceremony.active || opening || receipt || pendingSeriesRewards || pendingDuelRewards || adventureStage || diceStageOpen || modal || detail);
   const ambientPaused = Boolean(stageOverlayOpen || page === "book" || page === "album");
 
   return (
@@ -2570,6 +2592,7 @@ function Game({ fromTitle, fromCloud }) {
 
           {init === "ready" && page === "license" && (
           <PlayerLicense
+            ceremony={ceremony}
             discoveredTrials={adventure?.discoveredTrials}
             altCardIds={altCardIds}
             stereoUnlocked={stereoUnlocked}
@@ -2663,6 +2686,7 @@ function Game({ fromTitle, fromCloud }) {
             onSetDuelPreset={selectDuelPreset}
             onBindCushion={bindCushion}
             onTriggerGmToy={triggerGmToy}
+            onViewEndingCard={() => ceremony.open("card")}
             onUpdateCardAffix={updateCardAffix}
             onInspectCard={(card, variant, draft) => setDetail({ card, variant, draft })}
             adventure={adventure}
@@ -3272,6 +3296,22 @@ function Game({ fromTitle, fromCloud }) {
           />
         )}
         {growthShow?.mode === "toast" && <GrowthToast entries={growthShow.entries} byId={byId} onDone={closeGrowth} />}
+        {ceremony.active && (
+          <EndingStage
+            key={session.user.id + ":" + ceremony.active}
+            kind={ceremony.active}
+            progress={ceremony.progress}
+            discovered={session.bookState.catalogUnlocked}
+            saved={ceremony.saved}
+            user={session.user}
+            pass={session.bookState.islandPass}
+            cards={cards}
+            altCardIds={altCardIds}
+            stereoUnlocked={stereoUnlocked}
+            onRecord={claimEnding}
+            onClose={ceremony.close}
+          />
+        )}
         <CoinFxLayer />
         <FlyFxLayer />
       </div>

@@ -23,6 +23,7 @@ export interface BookStageProps {
   onRenamePreset?: (presetId: BookPresetId, name: string) => Promise<unknown> | void;
   onSetDuelPreset?: (presetId: BookPresetId) => Promise<unknown> | void;
   onBindCushion?: (creatureId: string | null) => Promise<unknown> | void;
+  onViewEndingCard?: () => void;
   onTriggerGmToy?: (cardId: string) => Promise<unknown> | void;
   onUpdateCardAffix?: (cardId: string, equipped: string[]) => Promise<unknown> | void;
   onInspectCard?: (card: Record<string, unknown>, variant: string, draft?: {

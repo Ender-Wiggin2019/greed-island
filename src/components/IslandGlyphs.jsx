@@ -2945,3 +2945,48 @@ export function CourtSticker({ kind, className = "" }) {
     </GlyphSvg>
   );
 }
+
+// A nautical star chart for the last card. Its two scales and compass
+// points also print as vector strokes on the player's keepsake.
+export function IslandStarDial({ className }) {
+  return (
+    <svg viewBox="-200 -200 400 400" className={className} aria-hidden="true" focusable="false"
+      fill="none" stroke="currentColor" strokeWidth=".85">
+      <circle r="177" opacity=".54" />
+      <circle r="171" strokeWidth="1.35" />
+      <circle r="166" strokeDasharray=".8 5.2" pathLength="600" strokeWidth="4" opacity=".85" />
+      <circle r="150" opacity=".4" />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map(angle => (
+        <g key={angle} transform={`rotate(${angle})`}>
+          <path d="M-10 -171Q-3 -172 0 -190Q3 -172 10 -171Q3 -170 0 -151Q-3 -170 -10 -171Z"
+            fill="currentColor" stroke="none" />
+          <path d="m0 -198 14 27-14 27-14-27Z" opacity=".7" />
+          <path d="M-15 -157Q-41 -157 -61 -137Q-65 -165 -95 -147" opacity=".65" />
+          <circle cx="-65" cy="-158" r="3.5" fill="currentColor" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** One brass notch per entry, lit clockwise from the top of the dial. */
+export function IslandCollectionRing({ count, total }) {
+  const arc = React.useId();
+  return (
+    <svg className="end-count-ring" viewBox="-200 -200 400 400" fill="none" aria-hidden="true" focusable="false">
+      <defs>
+        <mask id={arc} style={{ maskType: "alpha" }}>
+          <circle r="139" stroke="currentColor" strokeWidth="16" pathLength={total} strokeDasharray={`${count} ${total}`} />
+        </mask>
+      </defs>
+      <g transform="rotate(-90)" stroke="currentColor" strokeWidth="9">
+        <circle r="139" pathLength={total} strokeDasharray=".62 .38" opacity=".2" />
+        <circle r="139" pathLength={total} strokeDasharray=".62 .38" mask={`url(#${arc})`} />
+      </g>
+      <g transform={`rotate(${360 * count / total})`} fill="currentColor">
+        <path d="M0 -155 Q1 -141 11 -139 Q1 -137 0 -123 Q-1 -137 -11 -139 Q-1 -141 0 -155Z" />
+        <circle cy="-139" r="4" fill="var(--paper)" />
+      </g>
+    </svg>
+  );
+}

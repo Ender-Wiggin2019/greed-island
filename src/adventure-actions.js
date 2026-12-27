@@ -170,6 +170,13 @@ import {
   startMapDesignatedTrialAttempt,
   trialRetryOffer,
 } from "./domain/designated-trials.ts";
+import {
+  ENDING_VARIANT_SET,
+  REGULAR_ENDING_CARD_ID_SET,
+  TRUE_ENDING_BONUS_CARD,
+  endingProgress,
+  hasEndingFinish,
+} from "./domain/endings.js";
 
 export const DUEL_VISIBLE_CARD_IDS = new Set([
   ...ARMORY_TAG_IDS,
@@ -212,6 +219,7 @@ export const ADVENTURE_ROUTES = Object.freeze([
   "intro/register",
   "vaults/claim",
   "pocket/claim",
+  "book/ending",
   "book/sever",
   "book/bind-cushion",
   "presets/rename",
@@ -2103,6 +2111,53 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         harvest,
         claimedCharges: pocketClaim ? Math.round(pocketClaim.amount / 10) : 0,
         earnedCoins: int(earned),
+      };
+      break;
+    }
+
+    case "book/ending": {
+      const { kind, cardId, variant } = input;
+      const saved = bookState.endings;
+      const progress = endingProgress(bookState);
+      const at = Math.max(0, Math.floor(now));
+
+      if (kind === "first") {
+        if (saved?.first) {
+          if (saved.first.cardId !== cardId || saved.first.variant !== variant) {
+            throw ruleError("ENDING_ALREADY_CHOSEN", "通关纪念卡已经签发，不能更换。", 409);
+          }
+          changed = false;
+        } else {
+          if (!progress.firstReady) {
+            throw ruleError("ENDING_NOT_READY", "请先收齐图鉴中的常规卡。", 409, { progress });
+          }
+          if (!REGULAR_ENDING_CARD_ID_SET.has(cardId)) {
+            throw ruleError("ENDING_CARD_INVALID", "通关纪念只能选择常规图鉴卡。", 400);
+          }
+          if (!ENDING_VARIANT_SET.has(variant)) {
+            throw ruleError("ENDING_VARIANT_INVALID", "无效的通关卡面。", 400);
+          }
+          if (!hasEndingFinish(bookState, cardId, variant)) {
+            throw ruleError("ENDING_FINISH_LOCKED", "你尚未解锁这张卡的所选卡面。", 409);
+          }
+          const { alt, stereo, gm } = progress;
+          bookState.endings = { first: { cardId, variant, at, alt, stereo, gm } };
+        }
+      } else if (kind === "true") {
+        if (!saved?.first) throw ruleError("ENDING_FIRST_REQUIRED", "请先签发通关纪念卡。", 409);
+        if (saved.trueAt != null) {
+          changed = false;
+        } else {
+          if (!progress.trueReady) throw ruleError("TRUE_ENDING_NOT_READY", "真结局尚未解锁。", 409, { progress });
+          bookState.endings = { ...saved, trueAt: Math.max(saved.first.at, at) };
+        }
+      } else {
+        throw ruleError("ENDING_KIND_INVALID", "无效的结局签发类型。", 400);
+      }
+
+      response = {
+        ending: bookState.endings, progress, idempotent: !changed,
+        ...(kind === "true" ? { bonusCard: TRUE_ENDING_BONUS_CARD } : {}),
       };
       break;
     }
