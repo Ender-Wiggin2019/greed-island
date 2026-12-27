@@ -214,6 +214,15 @@ export function unpackEnvelopeFromCloudItems(
   };
 }
 
+/** Last confirmed account tag, also used to scope local leaderboard deduplication. */
+export function readLocalCloudOwner(): string | null {
+  try {
+    return globalThis.localStorage?.getItem(LOCAL_OWNER_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
 export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions): SaveSyncDriver {
   const sdk = options.sdk;
   const isEnabled = () => Boolean(sdk && (typeof options.enabled === "function" ? options.enabled() : options.enabled !== false));
@@ -237,13 +246,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
   // exact metadata we wrote, so a reload can recognize its own cloud copy.
   let lastWrittenMeta = "";
   try { lastWrittenMeta = globalThis.localStorage?.getItem(LOCAL_WRITE_KEY) ?? ""; } catch { /* private mode */ }
-  let activeOwnerTag: string | null = (() => {
-    try {
-      return globalThis.localStorage?.getItem(LOCAL_OWNER_STORAGE_KEY) || null;
-    } catch {
-      return null;
-    }
-  })();
+  let activeOwnerTag = readLocalCloudOwner();
 
   function persistLocalOwnerTag(tag: string | null): void {
     activeOwnerTag = tag;

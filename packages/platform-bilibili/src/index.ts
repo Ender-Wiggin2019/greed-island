@@ -8,7 +8,7 @@
  *   - 5-Key chunked GI2 cloud save sync with 307044 backoff
  *   - Configurable OfferCatalog (One-Click Triple -> 3 pure_slot, Charge -> 1 stereo_art, etc.)
  *   - Native album save, <2MB image share, Toy share & QR code
- *   - 5-board leaderboards, user profile, input safety & navigate
+ *   - 4 leaderboards, user profile, input safety & navigate
  * ============================================================================ */
 
 import {
@@ -23,6 +23,7 @@ import {
 import {
   createBilibiliCloudSyncDriver,
   createBilibiliSharedStorageAdapter,
+  readLocalCloudOwner,
 } from "./cloud-sync.ts";
 import { createBilibiliEntitlementService } from "./entitlements.ts";
 import {
@@ -185,7 +186,10 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
   const media = createBilibiliMediaAdapter({ sdk, isSupported });
   const identity = createBilibiliIdentityAdapter({ sdk, isSupported, now: options.now });
   const navigation = createBilibiliNavigationAdapter({ sdk, isSupported });
-  const leaderboard = createBilibiliLeaderboardAdapter({ sdk, isSupported, boardMap: options.boardMap });
+  const leaderboard = createBilibiliLeaderboardAdapter({
+    sdk, isSupported, boardMap: options.boardMap, now: options.now,
+    getOwner: () => identity.getCachedProfile()?.openId ?? readLocalCloudOwner(),
+  });
 
   // Built once and gated by the live snapshot: a late upgrade switches them on
   // without dropping a running sync, a claim or anyone's subscription.

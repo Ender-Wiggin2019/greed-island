@@ -1780,7 +1780,12 @@ function Game({ fromTitle, fromCloud }) {
     }
   }, [acceptSession, closeOpening, opening, platform, refresh, session?.user?.id, startOpeningPreload]);
 
-  // Report the 3 restrained leaderboard metrics lazily on progress updates (deduplicated & session-cached inside adapter)
+  // Match the album: count each known non-GM entry once, including spent cards
+  // in the permanent catalog, even if an imported save also contains unknown IDs.
+  const collectionMetric = useMemo(
+    () => cards.filter((card) => card.type !== "gm" && ownedCardIds.has(String(card.id))).length,
+    [cards, ownedCardIds],
+  );
   const hunterStarMetric = useMemo(() => {
     const bs = session?.bookState;
     if (!bs || typeof bs !== "object") return 0;
@@ -1801,14 +1806,14 @@ function Game({ fromTitle, fromCloud }) {
     }
     const gmCount = Array.isArray(bs.gmUnlocked) ? bs.gmUnlocked.length : 0;
     return (
-      ownedCardIds.size * 10 +
+      collectionMetric * 10 +
       altCardIds.size * 25 +
       stereoUnlocked.size * 60 +
       ssAffixCount * 35 +
       maxedCardCount * 20 +
       gmCount * 120
     );
-  }, [altCardIds.size, ownedCardIds.size, session?.bookState, stereoUnlocked.size]);
+  }, [altCardIds.size, collectionMetric, session?.bookState, stereoUnlocked.size]);
 
   const bountyMetric = useMemo(() => {
     const bs = session?.bookState;
@@ -1846,17 +1851,20 @@ function Game({ fromTitle, fromCloud }) {
 
   useEffect(() => {
     if (init !== "ready" || !capabilities.leaderboard || !platform?.leaderboard || !session) return;
-    if (ownedCardIds.size > 0) void platform.leaderboard.submit("collection", ownedCardIds.size).catch(() => {});
+    if (progress && !progress.confirmed()) return;
+    if (collectionMetric > 0) void platform.leaderboard.submit("collection", collectionMetric).catch(() => {});
     if (hunterStarMetric > 0) void platform.leaderboard.submit("hunterStar", hunterStarMetric).catch(() => {});
     if (bountyMetric > 0) void platform.leaderboard.submit("bounty", bountyMetric).catch(() => {});
     if (wealthMetric > 0) void platform.leaderboard.submit("wealth", wealthMetric).catch(() => {});
   }, [
     bountyMetric,
     capabilities.leaderboard,
+    collectionMetric,
     hunterStarMetric,
     init,
-    ownedCardIds.size,
     platform,
+    progress,
+    saveSyncStatus,
     session,
     wealthMetric,
   ]);

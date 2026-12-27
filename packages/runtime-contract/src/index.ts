@@ -384,6 +384,9 @@ export type PlatformNavTarget =
   | { readonly type: "suit"; readonly id: string; readonly extra?: Record<string, string> }
   | { readonly type: "url"; readonly url: string };
 
+/** Number of distinct non-GM cards eligible for the collection leaderboard. */
+export const REGULAR_COLLECTION_TOTAL = 166;
+
 export type LeaderboardMetricKey =
   | "collection"
   | "hunterStar"

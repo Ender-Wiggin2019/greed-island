@@ -45,7 +45,9 @@ function scenario() {
 test("A confirmed common point survives reload and changing GI2 export bytes, without keeping the save itself", async () => {
   const { state, make, storage } = scenario();
   const p = make();
+  assert.equal(p.confirmed(), false);
   await p.run("startup");
+  assert.equal(p.confirmed(), true);
   assert.equal(state.writes, 1);
   assert.equal((await make().run("compare")).verdict, "same");
   assert.equal((await make().run("compare")).lastCommonAt, 5000);
@@ -207,8 +209,10 @@ test("Postponing a conflict allows local play without a background cloud overwri
   const p = make();
   await p.run("startup");
   assert.ok(state.conflict);
+  assert.equal(p.confirmed(), false);
   p.pause();
   assert.equal(state.conflict, null);
+  assert.equal(p.confirmed(), false);
   assert.equal(p.allowed("background"), false);
   await p.run("background");
   assert.equal(state.writes + state.restores, 0);

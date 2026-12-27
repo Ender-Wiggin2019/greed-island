@@ -130,11 +130,24 @@ npm run build:toy && npm run verify:toy
 2. **记忆码 `extensions` 扩展协议**（`src/storage/memory-code-codec.js` / `memory-code.js` / `save-archive.js`）
    - 写入加密防篡改 `overflowDoc.x`，按平台命名空间（如 `bilibili`）隔离；无扩展时 0 字节开销。未知命名空间随存档保留。
 3. **全套端内 UI**
-   - `src/components/PlatformPerksModal.jsx`：**登岛福利** + **全服榜单**（5 榜 × 日/周/月/总榜）
+   - `src/components/PlatformPerksModal.jsx`：**登岛福利** + **全服榜单**（卡牌收集、猎人星级、悬赏、财力，均有日榜、周榜、月榜和总榜）
    - `src/components/MemoryCardPanel.jsx` & `src/components/CloudSyncConflictDialog.jsx`：自动分片云存档 + **3 个云端手动槽位（`ms1..ms3`）** + 跨 Toy 共享存档 + 切号/冲突安全护栏
    - `src/components/ImageShareModal.jsx`：Canvas 自动底部合成官方 `getQrCode` 二维码海报 + `saveImageToAlbum` / `sharePicture`（<1.85 MB 压缩护栏）/ `share`，已剔除 X.com 分享
    - `src/components/FirstArrival.jsx`：可选择系统预设昵称或填入 B 站昵称，头像由系统分配。
    - 全站 73 处 CSS 安全区统一迁移至 `--gi-safe-top/right/bottom/left`，由 `getContainerState` / `onContainerChange` 实时驱动。规则见「手机端适配」。
+
+### 4.3 排行榜数据兼容
+
+旧版本复用过所有 5 个榜位，同一玩家的旧高分可能压住新成绩。新版由 `packages/platform-bilibili/src/leaderboard.ts` 统一转换平台分数，界面和游戏逻辑只使用还原后的数值。
+
+| 榜单 | 平台榜位 | 历史数据处理 |
+|---|---|---|
+| 卡牌收集 | 1 | 只接收 1 至 166 种常规卡，使用平台最高的 166 个分值，隔离旧卡数和猎人积分。 |
+| 猎人星级 | 2 | 新分数从 1,000,001 起，隔离旧异画张数和星级积分。 |
+| 悬赏 | 4 | 旧对决和赏金都是 5 的倍数。新分数按 5 点为一档，使用 12,500,000 以上非 5 的倍数。 |
+| 财力 | 3 | 旧骰子连胜最高 12。从 13 起记录财力，显示上限 16,777,203。原 5 号榜混有成就与财力，停用。 |
+
+玩家进入新版后按存档重新上榜，无需清榜。旧成绩无法区分单位，也无法还原未回访玩家的图鉴和历史峰值。平台总人数包含旧记录，读取前 100 条仍看不到新旧分界或列表末尾时，隐藏总人数与超越比例。更改计分单位时需同步核对榜位、分值范围、提交缓存版本和迁移测试。
 
 ---
 

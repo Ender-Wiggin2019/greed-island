@@ -189,8 +189,13 @@ export function createCloudProgress({ sync, capture, restore, refresh, startFres
     return !ready && !postponed && !sync.getStatus().conflict;
   }
 
+  // A postponed account conflict allows local play but must not publish
+  // that save's leaderboard scores under the newly signed-in account.
+  function confirmed() {
+    return ready && !sync.getStatus().conflict;
+  }
   function allowed(reason) {
-    return ready && !running && !sync.getStatus().conflict && (sync.canAutoPush?.(reason) ?? true);
+    return confirmed() && !running && (sync.canAutoPush?.(reason) ?? true);
   }
   function pause() {
     if (running) return;
@@ -198,7 +203,7 @@ export function createCloudProgress({ sync, capture, restore, refresh, startFres
     postponed = true;
     sync.setConflict?.(null);
   }
-  return { run, allowed, pause, needsStart, busy: () => running };
+  return { run, allowed, confirmed, pause, needsStart, busy: () => running };
 }
 
 const shared = new WeakMap();

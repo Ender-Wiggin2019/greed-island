@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Award, BookOpen, Check, ChevronRight, Coins, Crosshair, Gift, PackageOpen, Play, RefreshCw, Sparkles, Star, Trophy, UserPlus, UserRound, Zap } from "lucide-react";
+import { REGULAR_COLLECTION_TOTAL } from "@gi/runtime-contract";
 import { useCapabilities, useEntitlementStates, usePlatform } from "@gi/runtime-contract/react";
 import Dialog from "./Dialog";
 import { Coin } from "./Coin";
@@ -8,13 +9,11 @@ import { playClick } from "../utils/sound";
 import { useI18n } from "../i18n/react.jsx";
 import "../styles/platform-perks.css";
 
-const REGULAR_COLLECTION_TOTAL = 166;
-
 const BOARD_TABS = [
   {
     key: "collection",
     label: "卡牌收集",
-    caption: "已收录的常规图鉴卡数（上限 166 张）",
+    caption: `已收录的常规图鉴卡数（上限 ${REGULAR_COLLECTION_TOTAL} 张）`,
     unit: "张",
   },
   {
@@ -50,7 +49,7 @@ function formatScoreNode(metric, rawScore, t) {
     return (
       <>
         <span>{n.toLocaleString("zh-CN")}</span>
-        <small>{n <= REGULAR_COLLECTION_TOTAL ? `/ ${REGULAR_COLLECTION_TOTAL}` : t("张")}</small>
+        <small>/ {REGULAR_COLLECTION_TOTAL}</small>
       </>
     );
   }
@@ -175,30 +174,16 @@ export default function PlatformPerksModal({
   // Leaderboard tab state (restrained 4-board Easter egg inside Gift modal, cached per key to prevent flicker)
   const [metric, setMetric] = useState("collection");
   const [period, setPeriod] = useState("all");
-  const [boardState, setBoardState] = useState({
-    key: "",
-    metric: "collection",
-    data: { total: null, list: [] },
-    mine: null,
-    ready: false,
-  });
+  const [boards, setBoards] = useState({});
   const [boardFetching, setBoardFetching] = useState(false);
-  const [boardError, setBoardError] = useState("");
-  const boardCacheRef = useRef(new Map());
-  const reqSeqRef = useRef(0);
+  const [errorKey, setErrorKey] = useState("");
   const activeKey = `${metric}:${period}`;
-  const isSwapping = boardFetching && boardState.key !== activeKey;
-  const displayMetric = boardState.ready ? boardState.metric : metric;
-  const boardData = boardState.data;
-  const myRank = boardState.mine;
-  const activeBoard = useMemo(
-    () => BOARD_TABS.find((b) => b.key === metric) || BOARD_TABS[0],
-    [metric],
-  );
-  const displayBoard = useMemo(
-    () => BOARD_TABS.find((b) => b.key === displayMetric) || BOARD_TABS[0],
-    [displayMetric],
-  );
+  const boardState = boards[activeKey];
+  const boardError = errorKey === activeKey;
+  const isSwapping = boardFetching && !boardState;
+  const boardData = boardState?.data ?? { total: null, list: [] };
+  const myRank = boardState?.mine;
+  const activeBoard = BOARD_TABS.find((b) => b.key === metric) || BOARD_TABS[0];
   const myPercentile = useMemo(() => {
     if (!myRank?.ranked || !boardData.total || boardData.total < 5 || myRank.rank <= 0) return null;
     if (myRank.rank === 1) return 99;
@@ -220,49 +205,31 @@ export default function PlatformPerksModal({
 
   useEffect(() => {
     if (tab !== "rank" || !platform?.leaderboard) return;
-    const key = `${metric}:${period}`;
-    const cached = boardCacheRef.current.get(key);
-    const seq = ++reqSeqRef.current;
-    setBoardError("");
-    if (cached) {
-      setBoardState({
-        key,
-        metric,
-        data: cached.data,
-        mine: cached.mine,
-        ready: true,
-      });
-      // Fresh cache within 20s -> instant zero-flicker switch with no redundant SDK call
-      if (Date.now() - cached.at < 20_000) {
-        setBoardFetching(false);
-        return;
-      }
+    // Never render another metric or period under the selected heading.
+    setErrorKey("");
+    if (boardState && Date.now() - boardState.at < 20_000) {
+      setBoardFetching(false);
+      return;
     }
+    let cancelled = false;
     setBoardFetching(true);
     Promise.all([
       platform.leaderboard.getBoard(metric, period, 50),
       platform.leaderboard.getMine(metric, period).catch(() => null),
     ])
-      .then(([board, mine]) => {
-        if (reqSeqRef.current !== seq) return;
-        const nextEntry = { data: board, mine, at: Date.now() };
-        boardCacheRef.current.set(key, nextEntry);
-        setBoardState({
-          key,
-          metric,
-          data: board,
-          mine,
-          ready: true,
-        });
+      .then(([data, mine]) => {
+        if (cancelled) return;
+        const entry = { data, mine, at: Date.now() };
+        setBoards((previous) => ({ ...previous, [activeKey]: entry }));
       })
       .catch(() => {
-        if (reqSeqRef.current !== seq) return;
-        if (!cached) setBoardError("榜单暂时无法读取，请稍后重试。");
+        if (!cancelled && !boardState) setErrorKey(activeKey);
       })
       .finally(() => {
-        if (reqSeqRef.current === seq) setBoardFetching(false);
+        if (!cancelled) setBoardFetching(false);
       });
-  }, [metric, period, platform, tab]);
+    return () => { cancelled = true; };
+  }, [activeKey, boardState, metric, period, platform, tab]);
 
   async function handleRefresh() {
     if (!platform?.entitlements || refreshing) return;
@@ -495,31 +462,31 @@ export default function PlatformPerksModal({
 
             <div className={"gi-rank-mine" + (isSwapping ? " is-swapping" : "")}>
               <div className="gi-rank-mine-main">
-                {!boardState.ready ? (
-                  <span className="gi-rank-mine-placeholder">{t("正在读取我的排名…")}</span>
+                {!boardState ? (
+                  <span className="gi-rank-mine-placeholder">{boardError ? t("暂时无法读取我的排名") : t("正在读取我的排名…")}</span>
                 ) : myRank?.ranked ? (
                   <>
                     <span className="gi-rank-mine-pos">
                       {t("我的排名：第 {rank} 名", { rank: myRank.rank })}
                     </span>
                     <span className="gi-rank-mine-val">
-                      {formatScoreNode(displayMetric, myRank.score, t)}
+                      {formatScoreNode(metric, myRank.score, t)}
                     </span>
-                    {displayMetric === "hunterStar" && <HunterStarBadge score={myRank.score} />}
+                    {metric === "hunterStar" && <HunterStarBadge score={myRank.score} />}
                   </>
                 ) : (
                   <span>{t("暂未上榜（开包、实战或经营工作台后自动记录）")}</span>
                 )}
               </div>
               <div className="gi-rank-mine-meta">
-                {boardState.ready && myPercentile != null && (
+                {boardState && myPercentile != null && (
                   <span>{t("超越 {pct}% 猎人", { pct: myPercentile })}</span>
                 )}
-                {boardState.ready && gapToPrev != null && (
+                {boardState && gapToPrev != null && (
                   <span>{t("距上一名差 {diff}", { diff: gapToPrev.toLocaleString("zh-CN") })}</span>
                 )}
-                {boardState.ready && boardData.total != null ? (
-                  <small>{t("{board} · 共 {n} 位猎人", { board: t(displayBoard.label), n: boardData.total })}</small>
+                {boardState && boardData.total != null ? (
+                  <small>{t("{board} · 共 {n} 位猎人", { board: t(activeBoard.label), n: boardData.total })}</small>
                 ) : (
                   <small>{t(activeBoard.label)}</small>
                 )}
@@ -529,8 +496,8 @@ export default function PlatformPerksModal({
             <div className={"gi-rank-stage" + (isSwapping ? " is-swapping" : "")} aria-busy={boardFetching || undefined}>
               <div className={"gi-rank-progress" + (boardFetching ? " is-active" : "")} aria-hidden="true" />
               {boardError ? (
-                <p className="gi-rank-empty">{t(boardError)}</p>
-              ) : !boardState.ready ? (
+                <p className="gi-rank-empty">{t("榜单暂时无法读取，请稍后重试。")}</p>
+              ) : !boardState ? (
                 <ol className="gi-rank-list is-skeleton" aria-hidden="true">
                   {[0, 1, 2, 3, 4].map((idx) => (
                     <li key={idx} className="gi-rank-skel-row">
@@ -565,10 +532,10 @@ export default function PlatformPerksModal({
                             <span className="gi-rank-name">{entry.nickname || t("无名猎人")}</span>
                             {isMe && <em className="gi-rank-me-tag">{t("我")}</em>}
                           </div>
-                          {displayMetric === "hunterStar" && <HunterStarBadge score={entry.score} />}
+                          {metric === "hunterStar" && <HunterStarBadge score={entry.score} />}
                         </div>
                         <strong className="gi-rank-score">
-                          {formatScoreNode(displayMetric, entry.score, t)}
+                          {formatScoreNode(metric, entry.score, t)}
                         </strong>
                       </li>
                     );
