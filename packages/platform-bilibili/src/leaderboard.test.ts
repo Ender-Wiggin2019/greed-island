@@ -9,84 +9,164 @@ function row(nickname: string, score: number, rank = 1) {
   return { nickname, score, rank, avatar: "" };
 }
 
-test("collection replaces a legacy hunter best and excludes even plausible old counts in all periods", async () => {
+const collectionBase = 16_777_049;
+
+test("all periods keep original card counts, decode v3 and separate out-of-range points without writing", async () => {
   assert.equal(REGULAR_COLLECTION_TOTAL, REGULAR_DEX_CARDS.length);
-  const { sdk, controller } = createMockToySdk({
-    nickname: "returning",
-    boards: new Map([[1, [row("returning", 4320), row("points", 4100, 2), row("old", 166, 3), row("ambiguous", 65, 4)]]]),
-  });
-  sdk.clearScore = async () => assert.fail("migration must not clear a player's other records");
+  const rows = [
+    row("v3-low", collectionBase + 1), row("points", 4320, 2),
+    row("full", 166, 3), row("returning", 87, 4), row("old", 65, 5),
+  ];
+  const before = structuredClone(rows);
+  const { sdk } = createMockToySdk({ nickname: "returning", boards: new Map([[1, rows]]) });
+  sdk.clearScore = async () => assert.fail("must not clear records");
+  sdk.submitScore = async () => assert.fail("reading a board must never submit");
   const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
-  assert.deepEqual(await adapter.getBoard("collection"), { total: 0, list: [] });
-  assert.deepEqual(await adapter.getMine("collection"), { ranked: false, rank: 0, score: 0 });
+  for (const period of ["all", "month", "week", "day"] as const) {
+    const [board, mine] = await Promise.all([adapter.getBoard("collection", period), adapter.getMine("collection", period)]);
+    assert.deepEqual(board, {
+      total: 5, rankedTotal: 4, history: [rows[1]],
+      list: [row("full", 166), row("returning", 87, 2), row("old", 65, 3), row("v3-low", 1, 4)],
+    });
+    assert.deepEqual(mine, { ranked: true, rank: 2, score: 87 });
+  }
+  const top = await adapter.getBoard("collection", "all", 1);
+  assert.equal(top.total, 5);
+  assert.deepEqual(top.list, [row("full", 166)]);
+  assert.deepEqual(rows, before);
+});
+
+test("a lower local save cannot replace a raw or encoded collection best and fresh players use raw counts", async () => {
+  const { sdk, controller } = createMockToySdk({
+    nickname: "returning", boards: new Map([[1, [row("v3", collectionBase + 87), row("returning", 166, 2)]]]),
+  });
+  sdk.clearScore = async () => assert.fail("never reset a score");
+  const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true, getOwner: () => controller.state.nickname });
   for (const invalid of [-1, 0, 1.5, 167, 4100, Infinity, NaN]) {
     assert.equal(await adapter.submit("collection", invalid), null);
   }
-  assert.equal(controller.state.boards.get(1)?.[0].score, 4320);
-  assert.deepEqual(await adapter.submit("collection", 87), { score: 87 });
-  controller.state.nickname = "full";
-  const otherAdapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
-  assert.deepEqual(await otherAdapter.submit("collection", 166), { score: 166 });
-  controller.state.nickname = "returning";
-  for (const period of ["all", "month", "week", "day"] as const) {
-    assert.deepEqual(await adapter.getBoard("collection", period), {
-      total: 2,
-      list: [row("full", 166), row("returning", 87, 2)],
-    });
-    assert.deepEqual(await adapter.getMine("collection", period), { ranked: true, rank: 2, score: 87 });
-  }
-  assert.deepEqual(await adapter.getBoard("collection", "all", 1), { total: 2, list: [row("full", 166)] });
-  assert.deepEqual(await adapter.submit("collection", 75), { score: 87 });
-  const reloaded = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
-  assert.deepEqual(await reloaded.submit("collection", 12), { score: 87 }, "the SDK returns the encoded best");
+  assert.deepEqual(await adapter.submit("collection", 1), { score: 166 });
+  controller.state.nickname = "v3";
+  assert.deepEqual(await adapter.submit("collection", 25), { score: 87 });
+  assert.deepEqual(await adapter.submit("collection", 95), { score: 95 });
+  controller.state.nickname = "fresh";
+  assert.deepEqual(await adapter.submit("collection", 7), { score: 7 });
+  assert.deepEqual(controller.state.boards.get(1), [
+    row("v3", collectionBase + 95), row("returning", 166, 2), row("fresh", 7, 3),
+  ]);
 });
 
-test("old variant, duel, dice and achievement records stay out of the other three boards", async () => {
+test("opening a small save never replaces legacy points or turns them into a card count", async () => {
+  const { sdk, controller } = createMockToySdk({
+    nickname: "old-points", boards: new Map([[1, [row("old-points", 4320), row("returning", 20, 2)]]]),
+  });
+  const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true, getOwner: () => controller.state.nickname });
+  const submit = sdk.submitScore;
+  sdk.clearScore = async () => assert.fail("must not clear old records");
+  const dailyScores: number[] = [];
+  sdk.submitScore = async (req) => { dailyScores.push(req.score); return submit(req); };
+  assert.equal(await adapter.submit("collection", 1), null);
+  assert.equal(await adapter.submit("collection", 166), null);
+  assert.deepEqual(dailyScores, [1, 166], "fresh periods can still accept real counts without overwriting points");
+  assert.deepEqual(await adapter.getMine("collection"), { ranked: false, rank: 0, score: 0, historicalScore: 4320 });
+  assert.deepEqual((await adapter.getBoard("collection")).history, [row("old-points", 4320)]);
+  sdk.submitScore = submit;
+  controller.state.nickname = "returning";
+  assert.deepEqual(await adapter.submit("collection", 40), { score: 40 });
+  assert.deepEqual(controller.state.boards.get(1), [row("old-points", 4320), row("returning", 40, 2)]);
+});
+
+test("a change of owner during the format lookup cannot apply another player's encoding", async () => {
+  const { sdk } = createMockToySdk();
+  let owner = "before";
+  sdk.getMyRank = async () => {
+    owner = "after";
+    return { ranked: true, rank: 1, score: collectionBase + 1 };
+  };
+  sdk.submitScore = async () => assert.fail("the old account's pending score must be discarded");
+  const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true, getOwner: () => owner });
+  assert.equal(await adapter.submit("collection", 2), null);
+});
+
+test("a page of only v3 scores cannot establish the comparable total or positions below the cap", async () => {
+  const current = Array.from({ length: 100 }, (_, i) => row(`v3-${i}`, collectionBase + (i === 0 ? 166 : 1), i + 1));
+  const { sdk } = createMockToySdk({
+    nickname: "v3-1", boards: new Map([[1, [...current, row("points", 700, 101), row("full", 166, 102)]]]),
+  });
+  const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
+  const board = await adapter.getBoard("collection");
+  assert.equal(board.total, 102);
+  assert.equal(board.rankedTotal, null);
+  assert.deepEqual(board.list, [row("v3-0", 166)]);
+  assert.deepEqual(await adapter.getMine("collection"), { ranked: true, rank: 0, score: 1 });
+});
+
+test("883 records and a 100-row response yield the real top 50, not the 21 v3 records", async () => {
+  const current = Array.from({ length: 21 }, (_, i) => row(`v3-${i}`, collectionBase + (i === 0 ? 166 : 1), i + 1));
+  const points = [4320, 340, 300, 215].map((s, i) => row(`points-${i}`, s, i + 22));
+  const original = Array.from({ length: 858 }, (_, i) => row(`old-${i}`, Math.max(1, 166 - i), i + 26));
+  const { sdk, controller } = createMockToySdk({
+    nickname: "old-0", boards: new Map([[1, [...current, ...points, ...original]]]),
+  });
+  const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
+  const board = await adapter.getBoard("collection");
+  assert.equal(board.total, 883);
+  assert.equal(board.rankedTotal, 879);
+  assert.equal(board.list.length, 50);
+  assert.deepEqual(board.history, points);
+  assert.deepEqual(board.list.slice(0, 3), [row("v3-0", 166), row("old-0", 166, 2), row("old-1", 165, 3)]);
+  assert.deepEqual(board.list[49], row("old-48", 118, 50));
+  assert.deepEqual(await adapter.getMine("collection"), { ranked: true, rank: 2, score: 166 });
+  controller.state.nickname = "old-110";
+  assert.deepEqual(await adapter.getMine("collection"), { ranked: true, rank: 112, score: 56 });
+  controller.state.nickname = "v3-1";
+  assert.deepEqual(await adapter.getMine("collection"), { ranked: true, rank: 0, score: 1 });
+  sdk.getRankInfo = async () => { throw Object.assign(new Error("old host"), { type: "unsupported" }); };
+  const fallback = await adapter.getBoard("collection", "week");
+  assert.equal(fallback.total, null);
+  assert.deepEqual(fallback.list, board.list);
+});
+
+test("historical points and encoded scores are normalized together, while board 3 remains a separate read-only archive", async () => {
   const { sdk, controller } = createMockToySdk({
     nickname: "returning",
     boards: new Map([
-      [2, [row("returning", 320), row("variants", 140, 2)]],
-      [3, [row("returning", 12), row("dice", 5, 2)]],
-      [4, [row("returning", 9200), row("duel", 1650, 2)]],
-      [5, [row("old wealth", 16_777_215), row("achievements", 1750, 2)]],
+      [2, [row("v3", 1_000_055), row("points", 4220, 2), row("variants", 276, 3)]],
+      [3, [row("returning", 30_012), row("dice", 12, 2)]],
+      [4, [row("v3", 12_500_019), row("returning", 1925, 2), row("duel", 10, 3)]],
+      [5, [row("returning", 20_000), row("old", 1750, 2)]],
     ]),
   });
   const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
-  for (const [metric, score] of [["hunterStar", 55], ["bounty", 15], ["wealth", 1]] as const) {
-    assert.deepEqual(await adapter.getBoard(metric), { total: 0, list: [] });
-    assert.deepEqual(await adapter.submit(metric, score), { score });
-    assert.deepEqual(await adapter.getBoard(metric), { total: 1, list: [row("returning", score)] });
-    assert.deepEqual(await adapter.getMine(metric), { ranked: true, score, rank: 1 });
-  }
-  assert.equal(controller.state.boards.get(5)?.[0].score, 16_777_215);
+  const stars = await adapter.getBoard("hunterStar");
+  assert.deepEqual(stars.list, [row("points", 4220), row("v3", 55, 2)]);
+  assert.equal(stars.total, 3);
+  const bounty = await adapter.getBoard("bounty");
+  assert.deepEqual(bounty.list, [row("returning", 1925), row("v3", 80, 2)]);
+  assert.equal(bounty.rankedTotal, 2);
+  assert.deepEqual(await adapter.getMine("bounty"), { ranked: true, rank: 1, score: 1925 });
+  const wealth = await adapter.getBoard("wealth");
+  assert.equal(wealth.total, 2);
+  assert.deepEqual(wealth.list, [row("returning", 20_000), row("old", 1750, 2)]);
+  assert.deepEqual(wealth.history, [row("returning", 30_000)]);
+  await adapter.submit("wealth", 10_000);
+  assert.equal(controller.state.boards.get(5)?.[0].score, 20_000);
+  assert.equal(controller.state.boards.get(3)?.[0].score, 30_012);
+  await adapter.submit("wealth", 16_777_215);
+  assert.equal((await adapter.getMine("wealth"))?.score, 16_777_215);
+});
+
+test("v3 bounty improvements retain the encoded scale including the largest supported score", async () => {
+  const { sdk, controller } = createMockToySdk({
+    nickname: "returning", boards: new Map([[4, [row("returning", 12_500_003)]]]),
+  });
+  const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
   for (const score of [20, 25, 30, 35, 40, 45, 100, 255, 1085, 999_995, 16_777_215]) {
     assert.deepEqual(await adapter.submit("bounty", score), { score });
     assert.equal((await adapter.getBoard("bounty")).list[0].score, score);
     assert.equal((await adapter.getMine("bounty"))?.score, score);
     assert.notEqual(controller.state.boards.get(4)![0].score % 5, 0);
   }
-  assert.deepEqual(await adapter.submit("wealth", 10_000_000), { score: 10_000_000 });
-});
-
-test("legacy rows below the SDK page limit cannot inflate the count or crowd out the new top 50", async () => {
-  const { sdk, controller } = createMockToySdk({ nickname: "new" });
-  const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
-  await adapter.submit("collection", 166);
-  const top = controller.state.boards.get(1)![0].score;
-  const legacy = Array.from({ length: 150 }, (_, i) => row(`old-${i}`, 4500 - i, 101 + i));
-  const current = Array.from({ length: 100 }, (_, i) => row(`new-${i}`, top - i, i + 1));
-  controller.state.boards.set(1, [...current, ...legacy]);
-  const first = await adapter.getBoard("collection");
-  assert.equal(first.list.length, 50);
-  assert.equal(first.list[49].score, 117);
-  assert.equal(first.total, null, "the top 100 don't establish the total of new players");
-  controller.state.boards.set(1, [...current.slice(0, 60), ...legacy]);
-  assert.equal((await adapter.getBoard("collection")).total, 60);
-  sdk.getRankInfo = async () => { throw Object.assign(new Error("old host"), { type: "unsupported" }); };
-  const fallback = await adapter.getBoard("collection", "week", 75);
-  assert.equal(fallback.list.length, 60);
-  assert.equal(fallback.list[0].score, 166);
-  assert.equal(fallback.total, 60);
 });
 
 test("invalid board overrides cannot silently route multiple metrics to one slot", () => {
@@ -98,10 +178,10 @@ test("invalid board overrides cannot silently route multiple metrics to one slot
   }
 });
 
-test("an extreme old duel record cannot leave a gap in bounty ranks or change my rank", async () => {
+test("a mixed snapshot is shared by the list and the player rank", async () => {
   const { sdk } = createMockToySdk({
     nickname: "returning",
-    boards: new Map([[4, [row("duel", 16_777_215)]]]),
+    boards: new Map([[4, [row("duel", 10)]]]),
   });
   const adapter = createBilibiliLeaderboardAdapter({ sdk, isSupported: () => true });
   await adapter.submit("bounty", 550);
@@ -109,7 +189,7 @@ test("an extreme old duel record cannot leave a gap in bounty ranks or change my
   const fetch = sdk.getRankInfo;
   sdk.getRankInfo = async (req) => { calls++; return fetch(req); };
   const [board, mine] = await Promise.all([adapter.getBoard("bounty"), adapter.getMine("bounty")]);
-  assert.deepEqual(board, { total: 1, list: [row("returning", 550)] });
+  assert.deepEqual(board, { total: 2, rankedTotal: 1, list: [row("returning", 550)], history: [row("duel", 10, 2)] });
   assert.deepEqual(mine, { ranked: true, rank: 1, score: 550 });
   assert.equal(calls, 1);
 });

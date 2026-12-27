@@ -323,7 +323,7 @@ test("Bilibili leaderboard deduplicates submits, inputSafety blocks rejected/rat
   assert.equal(latestTop, 64);
   off();
 
-  // Leaderboard submit + rank info across the 4 boards (collection=1, hunterStar=2, bounty=4, wealth=3)
+  // Leaderboard submit + rank info across the 4 boards (collection=1, hunterStar=2, bounty=4, wealth=5)
   const s0 = await platform.leaderboard!.submit("collection", 86);
   assert.equal(s0?.score, 86);
   const colBoard = await platform.leaderboard!.getBoard("collection", "all", 10);
@@ -451,8 +451,8 @@ test("checkInputSafety distinguishes not_logged_in and unsupported from rejected
   assert.equal(previewRes.status, "unsupported");
 });
 
-test("Toy leaderboard maps the 4 boards (collection=1, hunterStar=2, bounty=4, wealth=3) and persists dedup across reloads", async () => {
-  assert.deepEqual(DEFAULT_BOARD_MAP, { collection: 1, hunterStar: 2, bounty: 4, wealth: 3 });
+test("Toy leaderboard maps the 4 boards (collection=1, hunterStar=2, bounty=4, wealth=5) and persists dedup across reloads", async () => {
+  assert.deepEqual(DEFAULT_BOARD_MAP, { collection: 1, hunterStar: 2, bounty: 4, wealth: 5 });
 
   const mem = new Map([["gi_bili_lb_submitted_v2", JSON.stringify({ 1: 4320, 2: 16_777_215 })]]);
   const origSession = (globalThis as Record<string, unknown>).sessionStorage;

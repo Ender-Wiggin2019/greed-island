@@ -403,12 +403,20 @@ export interface LeaderboardEntry {
 }
 
 export interface LeaderboardBoardResult {
+  /** Host record count, including prior versions. */
   readonly total: number | null;
+  /** Comparable records only. Null when the host prefix cannot establish it. */
+  readonly rankedTotal: number | null;
   readonly list: readonly LeaderboardEntry[];
+  /** Historical scores shown separately and excluded from comparisons. */
+  readonly history?: readonly LeaderboardEntry[];
 }
 
 export interface MyLeaderboardRank {
   readonly ranked: boolean;
+  /** An incompatible legacy score, displayed without a current unit or rank. */
+  readonly historicalScore?: number;
+  /** Zero when the score is known but the exact place is outside the available page. */
   readonly rank: number;
   readonly score: number;
 }

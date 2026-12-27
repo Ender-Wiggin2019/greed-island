@@ -10,69 +10,94 @@ import {
 import type { ToyError, ToyRankItem, ToySdk } from "./sdk-types.ts";
 
 const MAX_SCORE = 16_777_215;
-const STORAGE_KEY = "gi_bili_lb_submitted_v3";
+const STORAGE_KEY = "gi_bili_lb_submitted_v4";
 
-// These slots have ALL been used before. Never reuse a slot with a different
-// unit without also reserving a new, higher score range for that unit.
+// Keep the original boards. v3 put a second set of wealth records on the
+// old dice board. It stays readable, never joined by nickname or written to.
 export const DEFAULT_BOARD_MAP: Readonly<Record<LeaderboardMetricKey, number>> = Object.freeze({
-  collection: 1, // previously also hunter points
-  hunterStar: 2, // previously also variant counts
-  bounty: 4,     // previously also duel points
-  wealth: 3,     // dice streaks were capped at 12; retire the mixed wealth/achievements slot 5
+  collection: 1,
+  hunterStar: 2,
+  bounty: 4,
+  wealth: 5,
 });
-
-const BASE = {
-  collection: MAX_SCORE - REGULAR_COLLECTION_TOTAL,
+const WEALTH_ARCHIVE = 3;
+const V3_BASE = {
+  collection: 16_777_049,
   hunterStar: 1_000_000,
   bounty: 12_500_000,
   wealth: 12,
 } as const;
 
-// A higher encoded score replaces an old best without clearScore, even when
-// the new player-facing score is smaller. Only the adapter sees these values.
-function encodeScore(metric: LeaderboardMetricKey, score: number): number | null {
-  if (!Number.isSafeInteger(score) || score <= 0) return null;
-  if (metric === "collection" && score > REGULAR_COLLECTION_TOTAL) return null;
+function validScore(metric: LeaderboardMetricKey, score: number) {
+  if (!Number.isSafeInteger(score) || score <= 0 || score > MAX_SCORE) return false;
+  if (metric === "collection") return score <= REGULAR_COLLECTION_TOTAL;
+  if (metric === "hunterStar") return score >= 10 && score % 5 === 0;
+  if (metric === "bounty") return score >= 15 && score % 5 === 0;
+  return true;
+}
+
+function isV3(metric: LeaderboardMetricKey, stored: number) {
+  if (metric === "wealth" || stored <= V3_BASE[metric]) return false;
+  return metric !== "bounty" || stored % 5 !== 0;
+}
+
+// Only existing v3 players need to keep using the higher range. Otherwise
+// even a one-card save would outrank or overwrite an original 166-card best.
+function encodeV3(metric: LeaderboardMetricKey, score: number): number {
   if (metric === "bounty") {
-    // Both legacy formulas produced multiples of 5. Store the new five-point
-    // units in the four other positions of each block, preserving their order.
-    if (score % 5 !== 0) return null;
-    const units = Math.min(score, MAX_SCORE) / 5 - 1;
-    return BASE.bounty + Math.floor(units / 4) * 5 + (units % 4) + 1;
+    const units = score / 5 - 1;
+    return V3_BASE.bounty + Math.floor(units / 4) * 5 + (units % 4) + 1;
   }
-  return Math.min(MAX_SCORE, BASE[metric] + score);
+  return V3_BASE[metric] + score;
 }
 
 function decodeScore(metric: LeaderboardMetricKey, stored: number): number | null {
-  const value = stored - BASE[metric];
-  if (!Number.isSafeInteger(stored) || stored > MAX_SCORE || value <= 0) return null;
-  if (metric === "bounty") {
-    if (value % 5 === 0) return null;
-    const score = (value - Math.floor(value / 5)) * 5;
-    return score <= MAX_SCORE ? score : null;
+  if (!Number.isSafeInteger(stored) || stored > MAX_SCORE) return null;
+  let score = stored;
+  if (isV3(metric, stored)) {
+    const value = stored - V3_BASE[metric];
+    score = metric === "bounty" ? (value - Math.floor(value / 5)) * 5 : value;
   }
-  return value;
+  return validScore(metric, score) ? score : null;
 }
 
-function decodeBoard(
-  metric: LeaderboardMetricKey,
-  rows: readonly ToyRankItem[],
-  total: number | null,
-) {
-  const excludedRanks: number[] = [];
-  const list = rows.flatMap((entry) => {
+function decodeBoard(metric: LeaderboardMetricKey, rows: readonly ToyRankItem[], total: number | null) {
+  const history: ToyRankItem[] = [];
+  const normalized = rows.flatMap((entry) => {
     const score = decodeScore(metric, entry.score);
     if (score === null) {
-      excludedRanks.push(entry.rank);
+      history.push(entry);
       return [];
     }
-    return [{ ...entry, rank: entry.rank - excludedRanks.length, score }];
-  });
-  // SDK totals include legacy players. Only count the new prefix when we
-  // can see its end, otherwise omit the total (and hence the percentile).
-  const last = rows.at(-1);
-  const complete = total === rows.length || (last && last.score <= BASE[metric]);
-  return { total: complete ? list.length : null, list, excludedRanks };
+    return [{ ...entry, score }];
+  }).sort((a, b) => b.score - a.score || a.rank - b.rank);
+
+  // The SDK returns a prefix in storage order. Unseen ordinary scores can
+  // outrank low v3 scores. Only assign places that the prefix proves.
+  const complete = total === rows.length || (total === null && rows.length < 100);
+  const tail = rows.at(-1)?.score ?? 0;
+  const cutoff = complete ? 0 : metric === "collection" ? Math.min(tail, REGULAR_COLLECTION_TOTAL) : tail;
+  const ranked = normalized.filter((entry) => entry.score >= cutoff);
+  const list = ranked.map((entry, i) => ({ ...entry, rank: i + 1 }));
+  // Once we reach raw card counts, all out-of-range old points are visible.
+  const regularTail = metric === "collection" && tail > 0 && tail <= REGULAR_COLLECTION_TOTAL;
+  const rankedTotal = total !== null && (complete || regularTail || metric === "wealth")
+    ? total - history.length : null;
+
+  function adjustedRank(nativeRank: number, stored: number) {
+    if (metric === "wealth") return nativeRank;
+    const entry = rows.find((row) => row.rank === nativeRank);
+    if (entry) {
+      if (entry.score !== stored) return 0; // standings changed between the two reads
+      return ranked.findIndex((row) => row.rank === nativeRank) + 1;
+    }
+    if (regularTail && stored <= tail && nativeRank > rows.length) {
+      // Every unseen row before this player is an ordinary card count.
+      return nativeRank - rows.length + normalized.filter((row) => row.score >= stored).length;
+    }
+    return 0;
+  }
+  return { total, rankedTotal, list, history, adjustedRank };
 }
 
 function readSessionCache(key: string): Map<number, number> {
@@ -129,24 +154,26 @@ export function createBilibiliLeaderboardAdapter(options: {
     return currentCache;
   }
 
-  async function readPage(metric: LeaderboardMetricKey, period: LeaderboardPeriod) {
-    if (!sdk) return decodeBoard(metric, [], null);
-    // Request the longest available prefix to find the legacy boundary.
-    const request = { board: map[metric], period, limit: 100 };
-    if (isSupported("getRankInfo") && typeof sdk.getRankInfo === "function") {
+  async function readRows(board: number, period: LeaderboardPeriod) {
+    const request = { board, period, limit: 100 };
+    if (sdk && isSupported("getRankInfo") && typeof sdk.getRankInfo === "function") {
       try {
         const info = await sdk.getRankInfo(request);
-        return decodeBoard(metric, info.list ?? [], info.total);
+        return { list: info.list ?? [], total: info.total };
       } catch (err) {
         if ((err as ToyError)?.type !== "unsupported") throw err;
       }
     }
-    const list = isSupported("getRankList") ? await sdk.getRankList(request) : [];
-    return decodeBoard(metric, list ?? [], null);
+    const list = sdk && isSupported("getRankList") ? await sdk.getRankList(request) : [];
+    return { list: list ?? [], total: null };
   }
 
-  // Only old duel scores can interleave with the new range. Share the same
-  // top page between the list and personal rank, even when fetched in parallel.
+  async function readPage(metric: LeaderboardMetricKey, period: LeaderboardPeriod) {
+    const { list, total } = await readRows(map[metric], period);
+    return decodeBoard(metric, list, total);
+  }
+
+  // The list and personal rank must use the same sorted snapshot.
   const pending = new Map<string, ReturnType<typeof readPage>>();
   function pageFor(metric: LeaderboardMetricKey, period: LeaderboardPeriod) {
     const key = `${metric}:${period}`;
@@ -159,40 +186,55 @@ export function createBilibiliLeaderboardAdapter(options: {
 
   return {
     async submit(metric, rawScore) {
-      if (!sdk || !isSupported("submitScore")) return null;
+      if (!sdk || !isSupported("submitScore") || !validScore(metric, rawScore)) return null;
       const board = map[metric];
-      const score = encodeScore(metric, rawScore);
-      if (score === null) return null;
       const { key, scores } = submissionCache();
       const prev = scores.get(board);
-      if (prev !== undefined && score <= prev) {
-        const cached = decodeScore(metric, prev);
-        if (cached !== null) return { score: cached };
+      const cached = prev === undefined ? null : decodeScore(metric, prev);
+      if (cached !== null && rawScore <= cached) return { score: cached };
+
+      // Learn this player's format once. Never convert a compatible old best
+      // to the v3 range just because the player opened an older save.
+      let previous = prev;
+      if (previous === undefined && metric !== "wealth" && isSupported("getMyRank")) {
+        const mine = await sdk.getMyRank({ board, period: "all" });
+        if (submissionCache().key !== key) return null;
+        if (mine.ranked) previous = mine.score;
       }
+      // Even for an old points record (e.g. 4,320), send only the ordinary
+      // 1..166 count. The host keeps the higher all-time record, while a
+      // fresh day/week can still accept this player's real card count.
+      const encoded = previous !== undefined && isV3(metric, previous);
+      const score = encoded ? encodeV3(metric, rawScore) : rawScore;
+      if (score > MAX_SCORE) return null;
       const res = await sdk.submitScore({ board, score });
-      const best = Math.max(score, Number(res?.score) || score);
-      const decoded = decodeScore(metric, best);
-      if (decoded === null) return null;
-      // The returned all-time best can exceed today's actual submission.
+      const best = decodeScore(metric, Math.max(score, Number(res?.score) || score));
       scores.set(board, Math.max(score, scores.get(board) ?? 0));
       writeSessionCache(key, scores);
-      return { score: decoded };
+      return best === null ? null : { score: best };
     },
     async getBoard(metric, period: LeaderboardPeriod = "all", limit = 50): Promise<LeaderboardBoardResult> {
-      const { total, list } = await pageFor(metric, period);
+      const { total, rankedTotal, list, history } = await pageFor(metric, period);
       const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
-      return { total, list: list.slice(0, safeLimit) };
+      const result = { total, rankedTotal, list: list.slice(0, safeLimit) };
+      if (metric === "wealth" && map.wealth === 5 && !boards.includes(WEALTH_ARCHIVE)) {
+        const archive = await readRows(WEALTH_ARCHIVE, period).catch(() => null);
+        const records = archive?.list.filter((row) => row.score > V3_BASE.wealth)
+          .map((row) => ({ ...row, score: row.score - V3_BASE.wealth }));
+        if (records?.length) return { ...result, history: records };
+      }
+      return history.length ? { ...result, history } : result;
     },
     async getMine(metric, period: LeaderboardPeriod = "all"): Promise<MyLeaderboardRank | null> {
       if (!sdk || !isSupported("getMyRank")) return null;
       const [mine, page] = await Promise.all([
         sdk.getMyRank({ board: map[metric], period }),
-        metric === "bounty" ? pageFor(metric, period) : null,
+        pageFor(metric, period),
       ]);
-      const score = mine.ranked ? decodeScore(metric, mine.score) : null;
-      if (score === null) return { ranked: false, rank: 0, score: 0 };
-      const excluded = page?.excludedRanks.filter((rank) => rank < mine.rank).length ?? 0;
-      return { ranked: true, rank: mine.rank - excluded, score };
+      if (!mine.ranked) return { ranked: false, rank: 0, score: 0 };
+      const score = decodeScore(metric, mine.score);
+      if (score === null) return { ranked: false, rank: 0, score: 0, historicalScore: mine.score };
+      return { ranked: true, rank: page.adjustedRank(mine.rank, mine.score), score };
     },
     async clearMine(metrics) {
       if (!sdk || !isSupported("clearScore")) return;

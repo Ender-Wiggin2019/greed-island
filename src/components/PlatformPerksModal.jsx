@@ -31,7 +31,7 @@ const BOARD_TABS = [
   {
     key: "wealth",
     label: "财力榜",
-    caption: "工作台产金、现存金币与卡包资产综合",
+    caption: "工作台、金币与卡包资产，含早期综合记录",
     unit: "金币",
   },
 ];
@@ -74,6 +74,31 @@ function formatScoreNode(metric, rawScore, t) {
       <span>{n.toLocaleString("zh-CN")}</span>
       <small>{t("分")}</small>
     </>
+  );
+}
+
+function RankHistory({ metric, records, t }) {
+  if (!records?.length) return null;
+  const wealth = metric === "wealth";
+  return (
+    <details className="gi-rank-history">
+      <summary>
+        {wealth ? t("另存的财力记录（{n} 条）", { n: records.length })
+          : t("旧版记录（{n} 条，未参与排名）", { n: records.length })}
+      </summary>
+      {wealth && <p>{t("这段记录来自另一张榜，可能有同名玩家，单独保留。")}</p>}
+      <ul>
+        {records.map((entry) => (
+          <li key={entry.rank}>
+            <span className="gi-rank-name">{entry.nickname || t("无名猎人")}</span>
+            <span className="gi-rank-score">
+              {wealth ? formatScoreNode(metric, entry.score, t)
+                : t("旧版数值 {n}", { n: entry.score.toLocaleString("zh-CN") })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -185,10 +210,10 @@ export default function PlatformPerksModal({
   const myRank = boardState?.mine;
   const activeBoard = BOARD_TABS.find((b) => b.key === metric) || BOARD_TABS[0];
   const myPercentile = useMemo(() => {
-    if (!myRank?.ranked || !boardData.total || boardData.total < 5 || myRank.rank <= 0) return null;
-    if (myRank.rank === 1) return 99;
-    return Math.max(1, Math.min(99, Math.round(((boardData.total - myRank.rank) / boardData.total) * 100)));
-  }, [boardData.total, myRank]);
+    const total = boardData.rankedTotal;
+    if (!myRank?.ranked || !total || total < 5 || myRank.rank <= 0 || myRank.rank > total) return null;
+    return Math.floor(((total - myRank.rank) * 100) / total);
+  }, [boardData.rankedTotal, myRank]);
   const gapToPrev = useMemo(() => {
     if (!myRank?.ranked || myRank.rank <= 1) return null;
     const prev = boardData.list.find((e) => e.rank === myRank.rank - 1);
@@ -467,13 +492,15 @@ export default function PlatformPerksModal({
                 ) : myRank?.ranked ? (
                   <>
                     <span className="gi-rank-mine-pos">
-                      {t("我的排名：第 {rank} 名", { rank: myRank.rank })}
+                      {myRank.rank > 0 ? t("我的排名：第 {rank} 名", { rank: myRank.rank }) : t("我的成绩")}
                     </span>
                     <span className="gi-rank-mine-val">
                       {formatScoreNode(metric, myRank.score, t)}
                     </span>
                     {metric === "hunterStar" && <HunterStarBadge score={myRank.score} />}
                   </>
+                ) : myRank?.historicalScore != null ? (
+                  <span>{t("我的旧版记录 {n}（未参与排名）", { n: myRank.historicalScore.toLocaleString("zh-CN") })}</span>
                 ) : (
                   <span>{t("暂未上榜（开包、实战或经营工作台后自动记录）")}</span>
                 )}
@@ -486,7 +513,7 @@ export default function PlatformPerksModal({
                   <span>{t("距上一名差 {diff}", { diff: gapToPrev.toLocaleString("zh-CN") })}</span>
                 )}
                 {boardState && boardData.total != null ? (
-                  <small>{t("{board} · 共 {n} 位猎人", { board: t(activeBoard.label), n: boardData.total })}</small>
+                  <small>{t("{board} · 共 {n} 条记录", { board: t(activeBoard.label), n: boardData.total })}</small>
                 ) : (
                   <small>{t(activeBoard.label)}</small>
                 )}
@@ -495,6 +522,7 @@ export default function PlatformPerksModal({
 
             <div className={"gi-rank-stage" + (isSwapping ? " is-swapping" : "")} aria-busy={boardFetching || undefined}>
               <div className={"gi-rank-progress" + (boardFetching ? " is-active" : "")} aria-hidden="true" />
+              <RankHistory key={activeKey} metric={metric} records={boardData.history} t={t} />
               {boardError ? (
                 <p className="gi-rank-empty">{t("榜单暂时无法读取，请稍后重试。")}</p>
               ) : !boardState ? (
@@ -509,7 +537,7 @@ export default function PlatformPerksModal({
                   ))}
                 </ol>
               ) : boardData.list.length === 0 ? (
-                <p className="gi-rank-empty">{t("当前周期还没有猎人上榜，快来拿下第一名！")}</p>
+                <p className="gi-rank-empty">{boardData.total > 0 ? t("当前记录不足以确定名次。") : t("当前周期还没有猎人上榜，快来拿下第一名！")}</p>
               ) : (
                 <ol className="gi-rank-list">
                   {boardData.list.map((entry) => {

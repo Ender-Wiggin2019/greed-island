@@ -350,6 +350,34 @@
   opacity: 0.52;
 }
 
+.gi-rank-history {
+  margin: 0 0 8px;
+  color: var(--cream);
+  font-size: 12px;
+}
+
+.gi-rank-history summary {
+  cursor: pointer;
+  padding: 5px 8px;
+  color: var(--sun);
+}
+
+.gi-rank-history p {
+  margin: 4px 8px;
+}
+
+.gi-rank-history ul {
+  margin: 0;
+  padding: 0 8px;
+}
+
+.gi-rank-history li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
 .gi-rank-list {
   list-style: none;
   margin: 0;
