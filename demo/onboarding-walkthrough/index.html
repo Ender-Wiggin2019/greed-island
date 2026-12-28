@@ -143,9 +143,9 @@
 
     <section class="card">
       <div class="card-head">
-        <h2>桌面端全流程演出串烧视频（1280 × 860 · 16 幕实机帧）</h2>
+        <h2>桌面端全流程演出串烧视频（1280 × 860 · 17 幕实机帧）</h2>
       </div>
-      <video controls playsinline preload="metadata" poster="./frames/d06-event1-choose-white-red.png">
+      <video controls playsinline preload="metadata" poster="./frames/d05-event1-ready-45.png">
         <source src="./onboarding-walkthrough.mp4" type="video/mp4" />
       </video>
     </section>
@@ -154,8 +154,8 @@
       <div class="card-head">
         <h2>逐幕交互式分镜（支持键盘 ← / → 切换）</h2>
         <div class="mode-tabs" role="tablist">
-          <button type="button" class="tab-btn active" id="tabDesktop">桌面端 1280×860（16 幕）</button>
-          <button type="button" class="tab-btn" id="tabMobile">移动端 390×844（11 幕）</button>
+          <button type="button" class="tab-btn active" id="tabDesktop">桌面端 1280×860（17 幕）</button>
+          <button type="button" class="tab-btn" id="tabMobile">移动端 390×844（13 幕）</button>
         </div>
       </div>
       <div class="stage-box">
@@ -180,10 +180,11 @@
   <script>
     const DESKTOP_SLIDES = [
       { file: "d01-starter-022.png", beat: "幕 1 · 免费初遇包", wallet: "0 金币", title: "0 金币起手 · 空白 022 脱拉A梦", desc: "卡面自带【产金】标签与直白效果说明，一键「放入 Book!」自动入驻第 1 格并预充 1/3 份立即可领。" },
-      { file: "d02-claim-022-15of45.png", beat: "幕 2 · 第一桶金", wallet: "16 金币 · 15/45", title: "领取 022 获得 +16 金币，旅途 15/45", desc: "伊妲 3/9 与顶部旅途条同步预告：「领 022 并拆 2 包基础包，即刻出发遇泡泡马」。" },
+      { file: "d02-claim-022-15of45.png", beat: "幕 2 · 第一桶金", wallet: "16 金币 · 15/45", title: "领取 022 撒金 +16，伊妲 RPG 对话框自动避让上方 Toast", desc: "底部悬浮伊妲 RPG 角色对话框（破框立绘 + 尖尾气泡 + 15 字短台词），金币提示气泡自动抬升零重叠。" },
       { file: "d03-pack1-607-buyagain.png", beat: "幕 3 · 付费第 1 包", wallet: "21 金币 · 30/45", title: "607 万金礼券当场 +15 现钞，高亮「再来一包」", desc: "买第 1 包花 10 赚 15 净赚 5 金币（钱包涨到 21），底部直接呼吸高亮「再来一包 10 金币」丝滑连开第 2 包。" },
       { file: "d04-pack2-051-s.png", beat: "幕 4 · 付费第 2 包", wallet: "11 金币 · 45/45", title: "第 2 包爆出 S 级指定卡「051 掌上飞龙」！", desc: "开出 S 卡带来前期情绪高点，钱包余 11 金币（自带多次失败重试预算），同时热气球直冲 45/45 满格！" },
-      { file: "d05-event1-ready-45.png", beat: "幕 5 · 事件就绪", wallet: "11 金币 · 45/45", title: "连开 2 包触发首遇：《林间遇马》（单行无点号标题）", desc: "顶部旅途条改用纯单行无点号标题「林间奇遇 / 林间遇马」，信息干净一眼可读。" },
+      { file: "d05-event1-ready-45.png", beat: "幕 5 · 伊妲 RPG 对话框", wallet: "11 金币 · 45/45", title: "悬浮游戏对话框：立绘破框 + 尖尾气泡 + 16 字短台词", desc: "告别生硬的页内大白横幅，伊妲透明立绘从日轮徽章上方破框探出，名牌贴纸「伊妲 5/9」、尖尾气泡与单行台词「爆出 S 飞龙啦！热气球满格，出发！」清爽呈现。" },
+      { file: "d05b-attendant-collapsed.png", beat: "幕 5 · 一键收起气泡", wallet: "11 金币 · 45/45", title: "点击立绘或「–」收起为左下角「伊妲 5/9」小气泡", desc: "绝不阻挡卡包操作，随时点击左下角小贴纸即可再次展开对话，进入奇遇或开包时自动退场。" },
       { file: "d06-event1-choose-white-red.png", beat: "幕 5 · 白红念泡抉择", wallet: "11 金币", title: "《林间遇马》：一句短叙事 + 亲选白色或红色念泡", desc: "移除副标题叠行与长段说明，仅保留一句 31 字画面感叙事，并由玩家主动选择「选择白色念泡（免费，+12–30）」或「选择红色念泡（花 3 金，更耐久，+16–42）」。" },
       { file: "d06b-event1-play-white.png", beat: "幕 5 · 气球充念", wallet: "11 金币", title: "选定白泡后直入充念试炼（一屏完显无裁切）", desc: "无缝切入对应颜色气球，仅留 1 句轻盈叙事，把注意力完全交给变色进度条与按住手感。" },
       { file: "d07-event1-fail-retry-3coins.png", beat: "幕 5 · 充爆失败重选", wallet: "11 金币", title: "80% 充爆失败！留场重选「花 3 金重吹白泡」或「花 5 金改吹红泡」", desc: "失败文案精炼至 1 句，清晰告知爆裂进度，并支持重新花钱选择白泡或改换更耐久的红泡再战。" },
@@ -198,7 +199,9 @@
     ];
 
     const MOBILE_SLIDES = [
-      { file: "m01-shop-event1-ready.png", beat: "手机端 · 45/45 就绪", wallet: "390×844 · 11 金币", title: "商店顶栏与无点号「林间遇马」旅途条零溢出", desc: "连开 2 包后，伊妲指引卡、干净单行「林间遇马」出发条与底部导航在 390×844 竖屏中层级分明。" },
+      { file: "m00-shop-pack1-dialog.png", beat: "手机端 · 3/9 对话框", wallet: "390×844 · 16 金币", title: "手机端 RPG 对话框：15 字均衡双行，首屏直见基础包", desc: "移出页内臃肿大白框后，商店头图、旅途条、快捷栏与基础包首屏一次全露；伊妲悬浮于底栏上方 10px，文字均衡双行零孤字。" },
+      { file: "m01-shop-event1-ready.png", beat: "手机端 · 45/45 就绪", wallet: "390×844 · 11 金币", title: "5/9 满格就绪：伊妲立绘破框 + 无点号「林间遇马」出发条", desc: "从旧版 6 行长段大白横幅蜕变为主流游戏对话气泡，名牌「伊妲 5/9」与「跳过 / –」整齐落在边框顶沿，泡内只留短台词与单按钮。" },
+      { file: "m01b-attendant-collapsed.png", beat: "手机端 · 收起角标", wallet: "390×844 · 11 金币", title: "一键收起为左下角「伊妲 5/9」小贴纸，完整露出「取出卡包」", desc: "收起后停靠在底栏上方 10px 左侧角落，0 遮挡拆包主按钮。" },
       { file: "m02-event1-choose-white-red.png", beat: "手机端 · 白红泡抉择", wallet: "390×844 · 11 金币", title: "《林间遇马》手机端单行标题 + 白/红念泡双选一屏全览", desc: "单行标题「林间遇马」、31 字短叙事与白/红两个大按钮一屏居中呈现，阅读零压力。" },
       { file: "m02b-event1-balloon-idle.png", beat: "手机端 · 气球充念一屏完显", wallet: "390×844 · 11 金币", title: "选定白泡直入充念，无需滚动直达 48px 按住按钮", desc: "专为移动端收紧头图与画布高度，气球、变色压力条与大拇指按住按钮一屏完整呈现，屏蔽长按系统菜单。" },
       { file: "m03-event1-fail-retry.png", beat: "手机端 · 失败重选白/红泡", wallet: "390×844 · 11 金币", title: "87% 爆裂失败 → 同屏直出「3 金重吹白泡 / 5 金改吹红泡」", desc: "手机端失败短叙事与两个重试选项均在 390×844 单屏内完整呈现，无任何滚动或裁切。" },

@@ -1,13 +1,19 @@
-import React, { useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ChevronRight, Minus } from "lucide-react";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound.js";
 import "../styles/guide-attendant.css";
 
+const TYPEWRITER_MS = 24;
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
 /**
- * Lightweight, non-blocking onboarding companion featuring Attendant Eeta
- * (接待员 · 伊妲) from the arrival CG. Never blocks normal gameplay; players
- * can collapse it to a pill or skip onboarding cleanly at any time.
+ * Floating RPG-style character dialogue box for Attendant Eeta (伊妲).
+ * Breaking-out bust portrait + comic speech bubble with SVG tail, tilted
+ * nameplate, layout-stable typewriter reveal, and one-tap corner collapse.
  */
 export default function GuideAttendant({
   guidance,
@@ -18,80 +24,161 @@ export default function GuideAttendant({
   const { t, tx } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
 
+  const fullLine = guidance ? tx(guidance.line) : "";
+  const [typedLen, setTypedLen] = useState(() => (prefersReducedMotion() ? fullLine.length : 0));
+
+  useEffect(() => {
+    if (!fullLine) {
+      setTypedLen(0);
+      return undefined;
+    }
+    if (prefersReducedMotion()) {
+      setTypedLen(fullLine.length);
+      return undefined;
+    }
+    setTypedLen(0);
+    const chars = Array.from(fullLine);
+    let idx = 0;
+    const timer = window.setInterval(() => {
+      idx += 1;
+      setTypedLen(idx);
+      if (idx >= chars.length) window.clearInterval(timer);
+    }, TYPEWRITER_MS);
+    return () => window.clearInterval(timer);
+  }, [fullLine]);
+
   if (!guidance) return null;
+
+  const chars = Array.from(fullLine);
+  const doneTyping = typedLen >= chars.length;
+  const visibleLine = doneTyping ? fullLine : chars.slice(0, typedLen).join("");
 
   if (collapsed) {
     return (
-      <div className="gi-attendant-wrap" data-onboarding-stage={guidance.stage}>
+      <div
+        className="gi-attendant-dock is-collapsed"
+        data-onboarding-stage={guidance.stage}
+      >
         <button
           type="button"
-          className="gi-attendant-pill"
+          className="gi-attendant-fab"
           onClick={() => {
             playClick();
             setCollapsed(false);
           }}
-          aria-label={t("展开接待员伊妲的新手指引")}
+          aria-label={t("展开伊妲的新手对话")}
         >
-          <img src="/art/intro/attendant.webp" alt="" />
-          <span>{tx(guidance.badge)}</span>
-          <ChevronUp size={15} />
+          <span className="gi-attendant-fab-art" aria-hidden="true">
+            <img src="/art/intro/attendant.webp" alt="" />
+          </span>
+          <span className="gi-attendant-fab-name">{tx(guidance.speaker)}</span>
+          <span className="gi-attendant-step">{tx(guidance.badge)}</span>
         </button>
       </div>
     );
   }
 
   return (
-    <div className="gi-attendant-wrap" data-onboarding-stage={guidance.stage}>
-      <aside className="gi-attendant" aria-label={t("接待员伊妲的新手指引")}>
-        <div className="gi-attendant-avatar" aria-hidden="true">
-          <img src="/art/intro/attendant.webp" alt="" />
-        </div>
-        <div className="gi-attendant-body">
-          <div className="gi-attendant-meta">
-            <span className="gi-attendant-name">{tx(guidance.speaker)}</span>
-            <span className="gi-attendant-badge">{tx(guidance.badge)}</span>
-          </div>
-          <p className="gi-attendant-line">{tx(guidance.line)}</p>
-        </div>
-        <div className="gi-attendant-actions">
-          {guidance.ctaLabel && onAction && (
-            <button
-              type="button"
-              className="gi-btn gi-btn--sm gi-attendant-cta"
-              disabled={busy}
-              onClick={() => {
-                playClick();
-                onAction(guidance);
-              }}
-            >
-              {tx(guidance.ctaLabel)}
-            </button>
-          )}
-          <button
-            type="button"
-            className="gi-attendant-util"
-            aria-label={t("收起指引")}
-            title={t("收起指引")}
-            onClick={() => {
-              playClick();
-              setCollapsed(true);
-            }}
+    <div
+      className="gi-attendant-dock"
+      data-onboarding-stage={guidance.stage}
+    >
+      <aside className="gi-attendant-dialog" aria-label={t("伊妲的新手对话")}>
+        <button
+          type="button"
+          className="gi-attendant-portrait"
+          aria-label={t("收起伊妲对话框")}
+          title={t("点击收起对话")}
+          onClick={() => {
+            playClick();
+            setCollapsed(true);
+          }}
+        >
+          <span className="gi-attendant-halo" aria-hidden="true" />
+          <img src="/art/intro/attendant.webp" alt="" draggable="false" />
+        </button>
+
+        <div
+          key={guidance.stage}
+          className="gi-attendant-bubble"
+          onClick={() => {
+            if (!doneTyping) setTypedLen(chars.length);
+          }}
+        >
+          <svg
+            className="gi-attendant-tail"
+            width="17"
+            height="24"
+            viewBox="0 0 17 24"
+            aria-hidden="true"
           >
-            <ChevronDown size={15} />
-          </button>
-          {onSkip && (
+            <path d="M 17 2 L 2 12 L 17 22 Z" className="gi-attendant-tail-fill" />
+            <path d="M 15 2 L 2 12 L 15 22" className="gi-attendant-tail-stroke" />
+          </svg>
+
+          <div className="gi-attendant-nametag">
+            <span className="gi-attendant-speaker">{tx(guidance.speaker)}</span>
+            <span className="gi-attendant-step">{tx(guidance.badge)}</span>
+          </div>
+
+          <div className="gi-attendant-rim-tools">
+            {onSkip && (
+              <button
+                type="button"
+                className="gi-attendant-rim-btn is-text"
+                disabled={busy}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  playClick();
+                  onSkip();
+                }}
+              >
+                {t("跳过")}
+              </button>
+            )}
             <button
               type="button"
-              className="gi-attendant-util"
-              disabled={busy}
-              onClick={() => {
+              className="gi-attendant-rim-btn is-icon"
+              aria-label={t("收起对话框")}
+              title={t("收起对话框")}
+              onClick={(event) => {
+                event.stopPropagation();
                 playClick();
-                onSkip();
+                setCollapsed(true);
               }}
             >
-              {t("跳过")}
+              <Minus size={13} strokeWidth={2.75} />
             </button>
-          )}
+          </div>
+
+          <div className="gi-attendant-content">
+            <p className="gi-attendant-speech">
+              <span className="gi-attendant-ghost" aria-hidden="true">
+                {fullLine}
+                <span className="gi-attendant-caret" />
+              </span>
+              <span className="gi-attendant-live">
+                {visibleLine}
+                {doneTyping && <span className="gi-attendant-caret" aria-hidden="true" />}
+              </span>
+            </p>
+
+            {guidance.ctaLabel && onAction && (
+              <button
+                type="button"
+                className="gi-btn gi-btn--sm gi-attendant-cta"
+                disabled={busy}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  playClick();
+                  onAction(guidance);
+                }}
+              >
+                <span>{tx(guidance.ctaLabel)}</span>
+                <ChevronRight size={15} strokeWidth={2.75} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </aside>
     </div>

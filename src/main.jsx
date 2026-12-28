@@ -2270,15 +2270,6 @@ function Game({ fromTitle }) {
                 </section>
               )}
 
-              {init === "ready" && session?.starterClaimed && tutorialGuidance && (
-                <GuideAttendant
-                  guidance={tutorialGuidance}
-                  busy={Boolean(busy)}
-                  onAction={handleAttendantAction}
-                  onSkip={skipOnboarding}
-                />
-              )}
-
               {init === "ready" && session?.starterClaimed && (
                 <section className="gi-journey-strip" aria-label={t("岛屿旅途")}>
                   <EventProgressBar
@@ -2334,13 +2325,13 @@ function Game({ fromTitle }) {
                     guidedBuy={["pack1_voucher", "pack2_dragon", "pack3_marimo"].includes(tutorialStage)}
                     coinHint={
                       tutorialStage === "harvest_022"
-                        ? { label: t("工作台 022 脱拉A梦已就绪 · 去领 +16 金币"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
+                        ? { label: t("工作台 022 脱拉A梦已就绪，去领 +16 金币"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
                         : tutorialStage === "play_bubble"
                           ? { label: t("去工作台吹 585 泡泡马气球撒金币"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
                           : tutorialStage === "combo_refresh"
                             ? { label: t("去工作台发动 051 掌上飞龙刷新并淬成红泡"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
                             : journeyReady
-                              ? { label: t("顶部热气球已满 · 出发奇遇赚金币"), onClick: () => scrollToShopAnchor("[data-event-target]") }
+                              ? { label: t("顶部热气球已满，出发奇遇赚金币"), onClick: () => scrollToShopAnchor("[data-event-target]") }
                               : session?.starterClaimed && (session?.book?.deck || []).length > 0
                                 ? { label: t("去下方秘宝工作台领取或互动赚金币"), onClick: () => scrollToShopAnchor("[data-workbench]") }
                                 : null
@@ -3136,6 +3127,21 @@ function Game({ fromTitle }) {
             }}
           />
         ) : null}
+
+        {init === "ready" &&
+          session?.starterClaimed &&
+          tutorialGuidance &&
+          page === "shop" &&
+          !stageOverlayOpen &&
+          !activeTrip &&
+          !adventureStage && (
+            <GuideAttendant
+              guidance={tutorialGuidance}
+              busy={Boolean(busy)}
+              onAction={handleAttendantAction}
+              onSkip={skipOnboarding}
+            />
+          )}
 
         {updateReady && !updateDismissed && !opening && !busy && !adventureStage && !diceStageOpen && (
           <UpdateToast

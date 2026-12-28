@@ -10,6 +10,7 @@ import {
   ONBOARDING_BUBBLE_RETRY_COST,
   ONBOARDING_EVENT1_MAX,
   ONBOARDING_EVENT2_MAX,
+  getAttendantGuidance,
   getCardRoleBadge,
   resolveOnboardingStage,
 } from "./onboarding-script.ts";
@@ -298,6 +299,36 @@ test("all Journey and Main Story event titles prohibit middle dots (·)", () => 
   }
   for (const st of MAIN_STORY_EVENTS) {
     assert.ok(!st.title.includes("·"), `Main story "${st.id}" title must not contain '·': ${st.title}`);
+  }
+});
+
+test("Attendant Eeta dialogue stays ultra-short RPG speech with zero middle dots", () => {
+  const stages = [
+    "open_starter",
+    "place_022",
+    "harvest_022",
+    "pack1_voucher",
+    "pack2_dragon",
+    "event1_bubble",
+    "place_bubble",
+    "play_bubble",
+    "place_dragon",
+    "combo_refresh",
+    "event2_affix",
+    "pack3_marimo",
+    "place_marimo",
+  ] as const;
+  for (const stage of stages) {
+    for (const coins of [0, 15]) {
+      const view = getAttendantGuidance(stage, { coins });
+      assert.ok(view, `missing guidance for ${stage}`);
+      assert.ok(!view.speaker.includes("·"), `speaker must not contain '·': ${view.speaker}`);
+      assert.ok(!view.badge.includes("·"), `badge must not contain '·': ${view.badge}`);
+      assert.ok(
+        Array.from(view.line).length <= 22,
+        `Eeta dialogue for ${stage} should be <= 22 chars (got ${Array.from(view.line).length}): ${view.line}`,
+      );
+    }
   }
 });
 
