@@ -93,7 +93,7 @@
   position: relative;
   flex: 1;
   min-width: 0;
-  padding: 18px 14px 14px 18px;
+  padding: 20px 16px 14px 18px;
   border: var(--line) solid var(--ink-900);
   border-radius: 18px;
   background: var(--paper);
@@ -128,11 +128,11 @@
   stroke-linecap: round;
 }
 
-/* Floating tilted nameplate sticker perched on the top-left rim */
+/* Floating tilted nameplate sticker perched on the top-left rim (aligned flush with speech padding-left) */
 .gi-attendant-nametag {
   position: absolute;
-  top: -15px;
-  left: 14px;
+  top: -14px;
+  left: 18px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -150,14 +150,15 @@
   box-shadow: var(--pop-1);
   font: 400 14px/1.15 var(--font-display);
   letter-spacing: 0.05em;
-  transform: rotate(-2deg);
+  transform: rotate(-1.5deg);
+  transform-origin: left bottom;
 }
 
 /* Whisper-quiet utility controls tucked cleanly on the top-right rim */
 .gi-attendant-rim-tools {
   position: absolute;
   top: -13px;
-  right: 12px;
+  right: 16px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -211,9 +212,11 @@
   flex: 1;
   min-width: 0;
   margin: 0;
+  padding: 0;
+  text-align: left;
+  text-indent: 0;
   font: 600 15px/1.42 var(--font-body);
   color: var(--ink-900);
-  text-wrap: balance;
 }
 
 .gi-attendant-ghost,
@@ -454,12 +457,12 @@
   }
 
   :root:has(.gi-attendant-dock:not(.is-collapsed)) main {
-    padding-bottom: calc(var(--tabbar-h, 64px) + 136px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--tabbar-h, 64px) + 150px + env(safe-area-inset-bottom, 0px));
   }
 
   :root:has(.gi-attendant-dock:not(.is-collapsed)) .gi-wtoast-layer,
   :root:has(.gi-attendant-dock:not(.is-collapsed)) .gi-wtoast-layer[popover] {
-    bottom: calc(var(--tabbar-h, 64px) + 126px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--tabbar-h, 64px) + 140px + env(safe-area-inset-bottom, 0px));
   }
 
   .gi-attendant-dialog {
@@ -467,32 +470,32 @@
   }
 
   .gi-attendant-portrait {
-    width: 70px;
-    height: 82px;
+    width: 72px;
+    height: 88px;
     margin: 0 -4px -2px 0;
   }
 
   .gi-attendant-halo {
-    width: 52px;
-    height: 52px;
+    width: 54px;
+    height: 54px;
     bottom: 2px;
   }
 
   .gi-attendant-bubble {
-    padding: 15px 10px 11px 13px;
+    padding: 18px 14px 10px 14px;
     border-radius: 15px;
   }
 
   .gi-attendant-tail {
     left: -13px;
-    bottom: 16px;
+    bottom: 18px;
     width: 15px;
     height: 20px;
   }
 
   .gi-attendant-nametag {
     top: -13px;
-    left: 10px;
+    left: 14px;
     gap: 5px;
   }
 
@@ -503,7 +506,7 @@
 
   .gi-attendant-rim-tools {
     top: -12px;
-    right: 8px;
+    right: 12px;
     gap: 4px;
   }
 
@@ -516,17 +519,20 @@
   }
 
   .gi-attendant-content {
+    flex-direction: column;
+    align-items: stretch;
     gap: 8px;
   }
 
   .gi-attendant-speech {
-    font-size: 13px;
-    line-height: 1.38;
+    font-size: 13.5px;
+    line-height: 1.4;
   }
 
   .gi-attendant-cta {
-    min-height: 32px;
-    padding: 0 8px 0 10px;
+    align-self: flex-end;
+    min-height: 30px;
+    padding: 0 9px 0 11px;
     font-size: 12.5px;
   }
 }

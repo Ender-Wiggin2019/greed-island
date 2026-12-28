@@ -329,7 +329,7 @@ export interface AttendantGuidanceView {
   ctaLabel: string;
 }
 
-/** Natural, ultra-short spoken RPG dialogue lines (<= 20 chars, zero counters) for Attendant Eeta (伊妲). */
+/** Playful, witty, single-line RPG dialogue lines (<= 20 chars, zero counters) for Attendant Eeta (伊妲). */
 export function getAttendantGuidance(
   stage: OnboardingStage,
   opts: { coins?: number } = {},
@@ -339,82 +339,82 @@ export function getAttendantGuidance(
     case "open_starter":
       return {
         stage, speaker: "伊妲",
-        line: "0 金币起手？先拆免费初遇包！",
-        actionHint: "点击撕开免费初遇卡包", targetPage: "shop", focusAnchor: "starter", targetCardId: "022", ctaLabel: "拆初遇包",
+        line: "穷得叮当响？先拆份免费见面礼吧！",
+        actionHint: "点击撕开免费初遇卡包", targetPage: "shop", focusAnchor: "starter", targetCardId: "022", ctaLabel: "拆见面礼",
       };
     case "place_022":
       return {
         stage, speaker: "伊妲",
-        line: "把脱拉A梦放进 Book!，才会攒金币！",
-        actionHint: "打开 Book! 放入 022 脱拉A梦", targetPage: "book", focusAnchor: "book_card", targetCardId: "022", ctaLabel: "去放卡",
+        line: "猫躺图鉴不生钱，快请进 Book! 吧！",
+        actionHint: "打开 Book! 放入 022 脱拉A梦", targetPage: "book", focusAnchor: "book_card", targetCardId: "022", ctaLabel: "请进 Book!",
       };
     case "harvest_022":
       return {
         stage, speaker: "伊妲",
-        line: "金币攒好了，快去工作台领吧！",
-        actionHint: "在商店工作台点击 022 领取", targetPage: "shop", focusAnchor: "workbench_card", targetCardId: "022", ctaLabel: "去领金币",
+        line: "叮咚！脱拉A梦吐出金币啦，快捞走！",
+        actionHint: "在商店工作台点击 022 领取", targetPage: "shop", focusAnchor: "workbench_card", targetCardId: "022", ctaLabel: "去捞金币",
       };
     case "pack1_voucher":
       return {
         stage, speaker: "伊妲",
         line: coins >= 10
-          ? "钱够啦！拆包推进热气球吧！"
-          : "先去工作台领金币，够 10 币就拆包！",
-        actionHint: "购买并撕开基础包", targetPage: "shop", focusAnchor: coins >= 10 ? "pack_counter" : "workbench_card", targetCardId: coins >= 10 ? null : "022", ctaLabel: coins >= 10 ? "去拆包" : "去领金币",
+          ? "腰包鼓啦！快拆包给热气球点把火！"
+          : "手头紧呀，去找脱拉A梦掏点零花！",
+        actionHint: "购买并撕开基础包", targetPage: "shop", focusAnchor: coins >= 10 ? "pack_counter" : "workbench_card", targetCardId: coins >= 10 ? null : "022", ctaLabel: coins >= 10 ? "手痒拆包" : "去掏零花",
       };
     case "pack2_dragon":
       return {
         stage, speaker: "伊妲",
-        line: "礼券回本啦！再拆一包满热气球！",
-        actionHint: "再买一包基础包冲满旅途", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "再拆一包",
+        line: "礼券倒赚五金！趁手热再来一包！",
+        actionHint: "再买一包基础包冲满旅途", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "趁热再来",
       };
     case "event1_bubble":
       return {
         stage, speaker: "伊妲",
-        line: "爆出 S 飞龙啦！热气球满格，出发！",
-        actionHint: "点击旅途条出发挑战泡泡马", targetPage: "shop", focusAnchor: "journey_bar", targetCardId: null, ctaLabel: "立刻出发",
+        line: "天呐，S 飞龙！热气球也满啦，冲！",
+        actionHint: "点击旅途条出发挑战泡泡马", targetPage: "shop", focusAnchor: "journey_bar", targetCardId: null, ctaLabel: "出发寻宝",
       };
     case "place_bubble":
       return {
         stage, speaker: "伊妲",
-        line: "收服泡泡马啦！快放进 Book! 吧！",
-        actionHint: "打开 Book! 放入 585 泡泡马", targetPage: "book", focusAnchor: "book_card", targetCardId: "585", ctaLabel: "去放卡",
+        line: "泡泡马都驯服啦？快请进 Book! 吧！",
+        actionHint: "打开 Book! 放入 585 泡泡马", targetPage: "book", focusAnchor: "book_card", targetCardId: "585", ctaLabel: "请进 Book!",
       };
     case "play_bubble":
       return {
         stage, speaker: "伊妲",
-        line: "点工作台的泡泡马，吹泡撒金币！",
-        actionHint: "点击工作台 585 吹念泡撒金币", targetPage: "shop", focusAnchor: "workbench_card", targetCardId: "585", ctaLabel: "去吹气球",
+        line: "快戳泡泡马，憋个大泡别吹炸咯！",
+        actionHint: "点击工作台 585 吹念泡撒金币", targetPage: "shop", focusAnchor: "workbench_card", targetCardId: "585", ctaLabel: "去吹大泡",
       };
     case "place_dragon":
       return {
         stage, speaker: "伊妲",
-        line: "把 S 卡飞龙放进 Book!，准备连招！",
-        actionHint: "打开 Book! 放入 051 掌上飞龙", targetPage: "book", focusAnchor: "book_card", targetCardId: "051", ctaLabel: "去放卡",
+        line: "别藏着 S 飞龙！请进 Book! 玩连招！",
+        actionHint: "打开 Book! 放入 051 掌上飞龙", targetPage: "book", focusAnchor: "book_card", targetCardId: "051", ctaLabel: "请龙上场",
       };
     case "combo_refresh":
       return {
         stage, speaker: "伊妲",
-        line: "点飞龙刷新，把泡泡马淬成红泡！",
-        actionHint: "点击 051 刷新冷却触发红泡连招", targetPage: "shop", focusAnchor: "workbench_card", targetCardId: "051", ctaLabel: "发动连招",
+        line: "戳飞龙喷龙息，把白泡烤成红金泡！",
+        actionHint: "点击 051 刷新冷却触发红泡连招", targetPage: "shop", focusAnchor: "workbench_card", targetCardId: "051", ctaLabel: "喷口龙息",
       };
     case "event2_affix":
       return {
         stage, speaker: "伊妲",
-        line: "红泡淬成了，旅途也满了！出发！",
-        actionHint: "点击旅途条出发前往星光刻铭台", targetPage: "shop", focusAnchor: "journey_bar", targetCardId: null, ctaLabel: "出发刻铭",
+        line: "红泡烤亮啦！前头发现星光台，冲！",
+        actionHint: "点击旅途条出发前往星光刻铭台", targetPage: "shop", focusAnchor: "journey_bar", targetCardId: null, ctaLabel: "冲星光台",
       };
     case "pack3_marimo":
       return {
         stage, speaker: "伊妲",
-        line: "Book! 满页了？再拆一包有惊喜！",
-        actionHint: "购买并撕开基础包", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "再拆一包",
+        line: "满页啦？再拆包，看个不占地的怪宝！",
+        actionHint: "购买并撕开基础包", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "拆看怪宝",
       };
     case "place_marimo":
       return {
         stage, speaker: "伊妲",
-        line: "绿球藻占 0 页，满页也能放进去！",
-        actionHint: "打开 Book! 免费放入 0 页绿球藻", targetPage: "book", focusAnchor: "book_card", targetCardId: "673", ctaLabel: "0 页放入",
+        line: "绿球藻占 0 页，满编照样塞进 Book!",
+        actionHint: "打开 Book! 免费放入 0 页绿球藻", targetPage: "book", focusAnchor: "book_card", targetCardId: "673", ctaLabel: "硬塞进去",
       };
     default:
       return null;
