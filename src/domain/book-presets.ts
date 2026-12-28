@@ -25,6 +25,7 @@ import type {
   WidgetStateEntry,
 } from "./types.ts";
 import { PAUSE_PRESERVE_CARD_IDS } from "./card-tags.ts";
+import { cardRegistry, preserveCooldownUntil } from "../cards/index.ts";
 
 /** Global 3-minute deck swap cooldown removed in v6 for fluid combo play. */
 export const DECK_SWAP_COOLDOWN_MS = 0;
@@ -80,13 +81,7 @@ export const TIMED_OUTPUT_CARD_IDS: ReadonlySet<string> = new Set([
  * `shortCycleByCardId` so auras, haste affixes, Kiton, and real capacity caps
  * are respected. */
 export const SHORT_ACCRUAL_INTERVAL_MS: Readonly<Record<string, number>> = Object.freeze({
-  "022": 5 * 60_000,
-  "046": 6 * 60_000,
-  "009": 5 * 60_000,
-  "069": 5 * 60_000,
-  "078": 5 * 60_000,
-  "093": 6 * 60_000,
-  "673": 5 * 60_000,
+  ...cardRegistry.deriveShortAccrualIntervals(),
   "006": 4 * 60_000,
   "008": 4 * 60_000,
   "003": 6 * 60_000,
@@ -428,9 +423,10 @@ export function commitBookPresetDraft(
   // 1. Short-cycle timed cards: bank any already-earned full charges up to `now` before re-anchoring.
   //    The caller supplies the old deck's effective interval/cap when available;
   //    the fallback keeps legacy callers deterministic but cannot know auras.
+  const derivedBaseCaps = cardRegistry.deriveBaseCaps();
   const defaultShortCycleMax = (cardId: string): number => {
-    if (cardId === "006" || cardId === "009") return 6;
-    if (cardId === "078") return 3;
+    if (derivedBaseCaps[cardId] != null) return derivedBaseCaps[cardId];
+    if (cardId === "006") return 6;
     return 3;
   };
   for (const item of diff.resetItems) {
@@ -471,7 +467,7 @@ export function commitBookPresetDraft(
       progress: 0,
       charges: preservedCharges,
       accrualAt: now,
-      cooldownUntil: Math.max(0, Number(prev?.cooldownUntil) || 0),
+      cooldownUntil: preserveCooldownUntil(prev?.cooldownUntil),
       lastTriggeredAt: prev?.lastTriggeredAt ?? 0,
       custom: nextCustom,
     };

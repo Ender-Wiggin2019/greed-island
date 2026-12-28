@@ -4019,6 +4019,54 @@ export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collecti
     if (v6Pipe.overCapacity && (!prevPipe.overCapacity || nextDeficit > prevDeficit + 1e-6)) {
       throw ruleError("BOOK_OVER_CAPACITY", "Book! 页数不够", 409, { used: v6Pipe.requiredPages, maxCapacity: v6Pipe.totalCapacity });
     }
+    // P1 Fix: checkpoint timers when haste/localSpeedMult changes on any active deck card
+    // (including 079 right-neighbor inherited haste!) so swapping sub-affixes never rewrites history.
+    if (bookState.widgets && typeof bookState.widgets === "object" && deck.length > 0) {
+      const prevBuffs = evaluateActiveBuffs(bookState, {
+        now, ownedCardIds: owned, altCardIds: altUnlocked, basePages: baseEval.baseSlots,
+      });
+      const nextBuffs = evaluateActiveBuffs({ ...bookState, v5Affixes: nextV5Map }, {
+        now, ownedCardIds: owned, altCardIds: altUnlocked, basePages: baseEval.baseSlots,
+      });
+      for (const activeSlot of prevPipe.slots) {
+        if (!activeSlot.active) continue;
+        const wid = activeSlot.cardId;
+        const nextSlot = v6Pipe.byCardId.get(wid);
+        const w = bookState.widgets[wid];
+        if (!w || !nextSlot?.active) continue;
+        const oldSpeed = Math.max(0.5, prevBuffs.widgetSpeedMult * (activeSlot.localSpeedMult ?? 1));
+        const newSpeed = Math.max(0.5, nextBuffs.widgetSpeedMult * (nextSlot.localSpeedMult ?? 1));
+        if (Math.abs(oldSpeed - newSpeed) < 1e-6) continue;
+        const anchor = Number(w.accrualAt);
+        if (!Number.isFinite(anchor) || anchor <= 0 || now <= anchor) continue;
+        const elapsed = Math.max(0, now - anchor);
+        if (PAUSE_PRESERVE_CARD_IDS.has(wid)) {
+          const eggBoost = hasCardTag(wid, "egg") ? prevBuffs.eggAutoSpeedMult : 1;
+          const prevPaused = Math.max(0, Number(w.custom?.pausedElapsedMs) || 0);
+          w.custom = { ...(w.custom || {}), pausedElapsedMs: prevPaused + Math.round(elapsed * oldSpeed * eggBoost) };
+          w.accrualAt = now;
+        } else {
+          const oldInt = effectiveShortAccrualIntervalMs(wid, bookState, prevBuffs, altUnlocked);
+          const nextInt = effectiveShortAccrualIntervalMs(wid, { ...bookState, v5Affixes: nextV5Map }, nextBuffs, altUnlocked);
+          if (oldInt > 0 && nextInt > 0 && oldInt !== nextInt) {
+            if (wid === "008") {
+              const fish = Math.max(0, Math.floor(Number(w.custom?.fishCount) || 0));
+              if (fish > 0) {
+                const grown = Math.min(24, fish + Math.floor(elapsed / oldInt) * 2);
+                w.custom = { ...(w.custom || {}), fishCount: grown };
+                w.accrualAt = grown >= 24 ? now : now - Math.floor(((elapsed % oldInt) / oldInt) * nextInt);
+              }
+            } else {
+              const maxCap = wid === "006" ? 6 : treasuryCapacity(wid, prevBuffs, w);
+              const baseCharges = Math.max(0, Math.floor(Number(w.charges) || 0));
+              const banked = Math.min(maxCap, baseCharges + Math.floor(elapsed / oldInt));
+              w.charges = banked;
+              w.accrualAt = banked >= maxCap ? now : now - Math.floor(((elapsed % oldInt) / oldInt) * nextInt);
+            }
+          }
+        }
+      }
+    }
     bookState.v5Affixes = nextV5Map;
     bookState.rev = int(bookState.rev) + 1;
     return { ok: true };

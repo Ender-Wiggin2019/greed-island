@@ -10,6 +10,7 @@
  * ============================================================================ */
 
 import type { CardFilterTagDescriptor, CardFilterTagId, CardTagDescriptor, CardTagId } from "./types.ts";
+import { cardRegistry } from "../cards/index.ts";
 
 export const CARD_TAG_META: Readonly<Record<CardTagId, CardTagDescriptor>> = Object.freeze({
   creature: Object.freeze({ id: "creature", label: "生物", accent: "leaf" }),
@@ -31,10 +32,7 @@ export const SHORT_YIELD_CARD_IDS: ReadonlySet<string> = new Set([
   "063", "069", "072", "078", "093", "096", "097", "099", "585", "673",
 ]);
 
-export const LONG_YIELD_CARD_IDS: ReadonlySet<string> = new Set([
-  "005", "007", "012", "017", "029", "031", "036",
-  "037", "038", "039", "040", "041", "042", "043", "044", "045",
-]);
+export const LONG_YIELD_CARD_IDS: ReadonlySet<string> = new Set(cardRegistry.derivePausePreserveIds());
 
 export const TIMED_YIELD_CARD_IDS: ReadonlySet<string> = new Set([
   ...SHORT_YIELD_CARD_IDS,
@@ -102,19 +100,8 @@ export const GEM_TAG_IDS: ReadonlySet<string> = new Set([
   "081", // 蓝色行星
 ]);
 
-/** 10 Egg / Stone Incubation cards (037–045 + 007) */
-export const EGG_TAG_IDS: ReadonlySet<string> = new Set([
-  "007", // 怀孕之石
-  "037",
-  "038",
-  "039",
-  "040",
-  "041",
-  "042",
-  "043",
-  "044",
-  "045",
-]);
+/** 10 Egg / Stone Incubation cards (037–045 + 007) — derived from `cardRegistry` */
+export const EGG_TAG_IDS: ReadonlySet<string> = new Set(cardRegistry.deriveEggIds());
 
 /** 14 Armory / Duel combat equipment cards */
 export const ARMORY_TAG_IDS: ReadonlySet<string> = new Set([
@@ -136,24 +123,7 @@ export const ARMORY_TAG_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Long-cycle sanctuary/egg cards whose progress PAUSES instead of resetting when removed from Book! */
-export const PAUSE_PRESERVE_CARD_IDS: ReadonlySet<string> = new Set([
-  "005", // 神隐之洞
-  "007", // 怀孕之石
-  "012", // 黄金辞典
-  "017", // 大天使的气息
-  "029", // 强制预约券
-  "031", // 给死者的往返明信片
-  "036", // 回收屋
-  "037",
-  "038",
-  "039",
-  "040",
-  "041",
-  "042",
-  "043",
-  "044",
-  "045",
-]);
+export const PAUSE_PRESERVE_CARD_IDS: ReadonlySet<string> = new Set(cardRegistry.derivePausePreserveIds());
 
 /** Protected starter anchor card that can never be destroyed/consumed/mailed away */
 export const INDESTRUCTIBLE_CARD_IDS: ReadonlySet<string> = new Set(["022"]);
