@@ -332,11 +332,16 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     }
     const behaviorId = mimicCardId ?? cardId;
 
-    // Page cost & bonus pages (035 keeps 0 page + fixed +1 bonus, plus copied capacity passives like 002/057)
+    // Page cost & bonus pages (035 keeps 0 page + fixed +1 bonus, plus copied capacity passives like 002/057/hatched 039)
     let bonusPages = subMods.bonusPages;
     if (behaviorId === "002") bonusPages += 4;
     if (behaviorId === "057") bonusPages += 2;
-    if (cardId === "039" && (input.widgets?.["039"]?.hatched || baseExp >= 12)) bonusPages += 2;
+    if (
+      behaviorId === "039" &&
+      (input.widgets?.["039"]?.hatched || Math.max(0, Math.floor(Number(input.cardExp?.["039"]) || 0)) >= 12)
+    ) {
+      bonusPages += 2;
+    }
     if (cardId === "035") {
       bonusPages += 1; // 变色龙猫: fixed +1 expansion & 0 page
     }

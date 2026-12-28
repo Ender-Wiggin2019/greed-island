@@ -44,7 +44,7 @@ import {
   normalizeCardAffixStateV5,
   toggleEquippedSubAffixV5,
 } from "../domain/sub-affixes.ts";
-import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
+import { getPrimaryAffixView, resolveCardLevelDisplay } from "../domain/widgets-engine.ts";
 import { cardAttributes } from "../domain/card-attributes.ts";
 import { CardAttribute, CardKeywords } from "./CardKeywords";
 import { isConsumableCard } from "../domain/consumables.ts";
@@ -207,15 +207,6 @@ export function CardDetail({
   const v5SubAffixes = v5AffixState.unlocked
     .map((a) => describeSubAffix(a))
     .filter(Boolean);
-  const primarySummary = getPrimaryAffixView(card, {
-    exp: book?.cardExp?.[card.id] || 0,
-    hasAltArt: hasAltAppearance,
-    altBoost: book?.altPrimaryBoost,
-  });
-  const displayDesc = resolveCardDisplayDescription(card);
-  const isSpell = card.type === "spell";
-  const spellLeft = isSpell && ownsCard ? spellsLeftOf(card.id, spells, totalCopies, book) : null;
-  const eventOnly = !ownsCard && isEventOnly(card);
   const livePipeline = useMemo(() => {
     const deck = Array.isArray(book?.deck) ? book.deck.map(String) : [];
     if (deck.length === 0) return null;
@@ -235,6 +226,17 @@ export function CardDetail({
       cushionTargetId: book?.cushionTargetId || null,
     });
   }, [altCardIds, book, ownedCardIds]);
+  const levelInfo = resolveCardLevelDisplay(card.id, book, livePipeline);
+  const primarySummary = getPrimaryAffixView(card, {
+    exp: levelInfo.isMasterEgg ? (levelInfo.hatched ? 12 : levelInfo.eggProgress) : (book?.cardExp?.[card.id] || 0),
+    hasAltArt: hasAltAppearance,
+    hatched: levelInfo.hatched,
+    altBoost: book?.altPrimaryBoost,
+  });
+  const displayDesc = resolveCardDisplayDescription(card);
+  const isSpell = card.type === "spell";
+  const spellLeft = isSpell && ownsCard ? spellsLeftOf(card.id, spells, totalCopies, book) : null;
+  const eventOnly = !ownsCard && isEventOnly(card);
 
   async function handleToggleAffix(affixId) {
     if (!onUpdateCardAffix || affixBusy || !ownsCard) return;
@@ -275,7 +277,11 @@ export function CardDetail({
         : t("未收藏");
   let growthLine = "";
   if (ownsCard && primarySummary) {
-    if (primarySummary.maxed) growthLine = t("已满级 Lv.{level}", { level: primarySummary.level });
+    if (levelInfo.isMasterEgg) {
+      growthLine = levelInfo.hatched
+        ? t("已破壳觉醒")
+        : t("孵化进度 {cur}/12", { cur: levelInfo.eggProgress });
+    } else if (primarySummary.maxed) growthLine = t("已满级 Lv.{level}", { level: primarySummary.level });
     else if (primarySummary.stepNeed != null) {
       const left = Math.max(1, primarySummary.stepNeed - primarySummary.stepCopies);
       growthLine = t("再得 {left} 张同名卡 → Lv.{next}", { left, next: primarySummary.level + 1 });
@@ -462,7 +468,20 @@ export function CardDetail({
             <div className="dap-primary">
               <div className="dap-title">
                 <strong>{tx(primarySummary.name)}</strong>
-                {ownsCard && <b className="dap-level">Lv.{primarySummary.level}</b>}
+                {ownsCard && (
+                  <b className="dap-level">
+                    {levelInfo.isMasterEgg
+                      ? levelInfo.hatched
+                        ? t("觉醒")
+                        : t("孵化 {cur}/12", { cur: levelInfo.eggProgress })
+                      : `Lv.${primarySummary.level}`}
+                    {!levelInfo.isMasterEgg && levelInfo.levelBonus > 0 && (
+                      <em className="dap-lv-boost" title={t("受出战效果临时提升 +{n} 级", { n: levelInfo.levelBonus })}>
+                        +{levelInfo.levelBonus}
+                      </em>
+                    )}
+                  </b>
+                )}
               </div>
               <p className="dap-effect">
                 <CoinText keywords text={tx(primarySummary.effectLine)} flavorCardId={card.id} pipeline={livePipeline} showBuffDetails={false} />

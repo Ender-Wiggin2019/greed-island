@@ -1260,7 +1260,7 @@ export function computePocketState({
     ? Number(maxCharges)
     : TORAEMON_POCKET.maxCharges;
 
-  if (!unlocked || !Number.isFinite(Number(pocketAccrualAt))) {
+  if (!unlocked || pocketAccrualAt == null || !Number.isFinite(Number(pocketAccrualAt))) {
     return {
       unlocked: false,
       cardId: STARTER_CARD_ID,

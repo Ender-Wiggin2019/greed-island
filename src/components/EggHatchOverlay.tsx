@@ -81,6 +81,11 @@ export default function EggHatchOverlay({ event, onClose }: EggHatchOverlayProps
               ? tx(event.awakeDetail)
               : t("祝福永久生效，只要它留在 Book! 里。")}
         </p>
+        {event.hatchedKind === "master_egg" && event.awakeDetail && (
+          <small style={{ color: "var(--on-night-3)", fontSize: 12, marginTop: -6 }}>
+            {t("放在 Book! 出战页中持续生效")}
+          </small>
+        )}
         <button type="button" className="gi-btn" onClick={onClose}>
           {t("收入囊中")}
         </button>

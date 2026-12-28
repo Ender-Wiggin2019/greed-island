@@ -485,7 +485,10 @@ export function useConsumableCard(
         if (!bookState.widgets) bookState.widgets = {};
         const eggWidget = bookState.widgets[targetId] || { cardId: targetId, progress: 0, accrualAt: now, cooldownUntil: 0 };
         eggWidget.progress = Math.min(12, Math.max(Number(eggWidget.progress) || 0, Math.min(12, (Number(eggWidget.progress) || 0) + gain)));
-        if (eggWidget.progress >= 12) eggWidget.cooldownUntil = 0;
+        if (eggWidget.progress >= 12) {
+          eggWidget.cooldownUntil = 0;
+          if (next >= 12) eggWidget.hatched = true;
+        }
         bookState.widgets[targetId] = eggWidget;
       }
       expAwards.push({ cardId: targetId, amount: gain, leveledUp: afterLv > beforeLv, newLevel: afterLv });

@@ -921,6 +921,16 @@
   transform: skewX(-12deg);
 }
 .gi-dev-pips i.is-lit { background: var(--acc); }
+.gi-dev-lv-boost {
+  margin-left: 2px;
+  padding: 1px 4px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 700 10px/1 var(--font-num);
+  font-style: normal;
+}
 
 /* Body */
 .gi-dev-body {
