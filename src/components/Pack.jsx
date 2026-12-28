@@ -6,7 +6,13 @@ import { Eye, Layers3, Sparkles, X } from "lucide-react";
 import { useI18n } from "../i18n/react.jsx";
 import { fullArtTypeName, series } from "../game";
 import { packArtId } from "../game-rules";
-import { FULL_ART_TYPES, PACK_LADDER, PACK_LADDER_IDS } from "../pack-ladder";
+import {
+  ALL_LADDER_PACKS,
+  ENDGAME_TEN_PACKS,
+  FULL_ART_TYPES,
+  PACK_LADDER,
+  isEndgameTenPack,
+} from "../pack-ladder";
 import { effectivePackCost } from "../book-engine";
 import useOffscreenPause from "../utils/useOffscreenPause";
 import {
@@ -66,10 +72,13 @@ const PACK_PHASE = {
   adventure: 4.0,
   dorias: 1.7,
   rare: 1.2,
+  rare_ten: 1.5,
   pure_slot: 2.6,
   slot_trio: 3.6,
   full_art: 0.9,
+  full_art_ten: 1.0,
   stereo_art: 5.2,
+  stereo_ten: 5.5,
 };
 
 // Keep the visible wrapper stable while the preferred 640 px print is loading.
@@ -319,12 +328,15 @@ const railLabels = {
   spell: "咒语",
   pure_slot: "指定",
   rare: "稀有",
+  rare_ten: "稀十",
   slot_trio: "三连",
   full_art: "全幅",
+  full_art_ten: "全十",
   stereo_art: "立体",
+  stereo_ten: "立十",
 };
 
-const LADDER_ORDER = new Map(PACK_LADDER_IDS.map((id, idx) => [id, idx]));
+const LADDER_ORDER = new Map(ALL_LADDER_PACKS.map((pack, idx) => [pack.id, idx]));
 const STARTER_PACK_IDS = PACK_LADDER.filter((pack) => pack.starterUnlocked).map((pack) => pack.id);
 const MAX_LOCK_SLOTS = 2;
 /* Rail tiles switch to compact vertical stickers above this count (desktop). */
@@ -339,13 +351,13 @@ export function packTitle(id, fallback = "") {
 export function isFullArtPack(pack) {
   if (!pack) return false;
   if (isStereoPack(pack)) return false;
-  if (pack.forceAlt || pack.id === "full_art") return true;
+  if (pack.forceAlt || pack.id === "full_art" || pack.id === "full_art_ten") return true;
   return Number(pack.altChance) >= 1;
 }
 
 /** The dedicated highest-rarity pool is separate from ordinary full-art. */
 export function isStereoPack(pack) {
-  return pack?.id === "stereo_art";
+  return pack?.id === "stereo_art" || pack?.id === "stereo_ten";
 }
 
 function toIdList(value) {
@@ -437,6 +449,7 @@ function ConditionRow({ condition }) {
   const done = Boolean(condition.done) || (hasValue && target > 0 && value >= target);
   const ratio = done ? 1 : target > 0 ? value / target : 0;
   const coinKind = COIN_CONDITION_KINDS.has(condition.kind) || /金币/.test(condition.label || "");
+  const multKind = condition.kind === "maxCardMult";
   const binary = condition.kind === "ownsAny";
 
   return (
@@ -448,6 +461,12 @@ function ConditionRow({ condition }) {
         <b className="plp-count">
           {binary ? (
             done ? t("已拥有") : t("未拥有")
+          ) : multKind ? (
+            <span className="gi-coins">
+              ×{Number(value.toFixed(1))}
+              <i>/</i>
+              ×{target}
+            </span>
           ) : (
             <span className="gi-coins">
               {coinKind && <Coin size="xs" />}
@@ -671,14 +690,19 @@ export default function PackCounter({
     return orderShopPacks(list);
   }, [safePacks, openIds]);
 
-  // Next 1–2 locked packs in ladder order (only packs this catalogue sells).
+  // Next 1–2 locked standard packs + up to 1 next locked endgame 10-pull pack
+  // once the player has reached Rare packs or made progress toward an endgame milestone.
   const { lockSlots } = useMemo(() => {
     const offered = new Set(safePacks.map((entry) => entry.id));
     const liveById = new Map((ladderList || []).filter(Boolean).map((entry) => [String(entry.id), entry]));
-    const locked = PACK_LADDER.filter((def) => offered.has(def.id) && !openIds.has(def.id));
-    return {
-      lockSlots: locked.slice(0, MAX_LOCK_SLOTS).map((def) => lockEntryFor(def, liveById.get(def.id))),
-    };
+    const lockedStandard = PACK_LADDER.filter((def) => offered.has(def.id) && !openIds.has(def.id));
+    const slots = lockedStandard.slice(0, MAX_LOCK_SLOTS).map((def) => lockEntryFor(def, liveById.get(def.id)));
+    const lockedEndgame = ENDGAME_TEN_PACKS.filter((def) => offered.has(def.id) && !openIds.has(def.id));
+    const hasEndgameProgress = lockedEndgame.some((def) => Number(liveById.get(def.id)?.best) >= 0.15);
+    if (lockedEndgame.length > 0 && (openIds.has("rare") || lockedStandard.length === 0 || hasEndgameProgress)) {
+      slots.push(lockEntryFor(lockedEndgame[0], liveById.get(lockedEndgame[0].id)));
+    }
+    return { lockSlots: slots };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safePacks, openIds, ladderKey]);
 
@@ -696,7 +720,7 @@ export default function PackCounter({
   const defaultId = useMemo(() => {
     const canOpen = (entry) => {
       const rate = effectiveRateForPack(entry.id, discountRate, streakDiscount, activeTempBuffs);
-      return coins >= effectivePackCost(entry.cost, rate, { maxRate: 0.8 });
+      return coins >= effectivePackCost(entry.cost, rate);
     };
     const candidates = visiblePacks.filter(({ id }) => (
       id !== "full_art" || !fullArtComplete
@@ -776,15 +800,16 @@ export default function PackCounter({
   const metaDesc = tx(meta.desc);
   const freeCount = Number(safeFreePacks?.[pack.id] || 0);
   const packDiscountRate = effectiveRateForPack(pack.id, discountRate, streakDiscount, activeTempBuffs);
-  const discountedCost = effectivePackCost(pack.cost, packDiscountRate, { maxRate: 0.8 });
+  const discountedCost = effectivePackCost(pack.cost, packDiscountRate);
   const chargeCost = freeCount > 0 ? 0 : discountedCost;
   const isFresh = freshIds.has(pack.id);
   const fullArt = isFullArtPack(pack);
   const stereo = isStereoPack(pack);
+  const endgameTen = isEndgameTenPack(pack.id);
   const chooseType = pack.id === "full_art" && fullArtCounts && Boolean(onFullArtTypeChange);
   const selectedPack = chooseType ? { ...pack, cardType: fullArtType } : pack;
-  const fullArtSoldOut = fullArt && fullArtComplete;
-  const stereoArtSoldOut = stereo && stereoArtComplete;
+  const fullArtSoldOut = pack.id === "full_art" && fullArtComplete;
+  const stereoArtSoldOut = pack.id === "stereo_art" && stereoArtComplete;
   const soldOut = fullArtSoldOut || stereoArtSoldOut;
   const affordable = !soldOut && (freeCount > 0 || coins >= chargeCost);
   const stereoShortfall = stereo && !soldOut && freeCount === 0 && coins < chargeCost
@@ -958,19 +983,26 @@ export default function PackCounter({
           <h3>{metaTitle}</h3>
           <p className="pack-description">{metaDesc}</p>
           {chooseType && (
-            <select
-              className="full-art-type"
-              aria-label={t("选择全幅卡类别")}
-              disabled={busy || soldOut}
-              value={fullArtType}
-              onChange={(event) => { playClick(); onFullArtTypeChange(event.target.value); }}
-            >
-              {FULL_ART_TYPES.map((type) => (
-                <option key={type} value={type} disabled={!fullArtCounts[type]}>
-                  {tx(fullArtTypeName[type])} · {fullArtCounts[type] ? t("剩余 {count} 种", { count: fullArtCounts[type] }) : t("已收齐")}
-                </option>
-              ))}
-            </select>
+            <div className="full-art-type-group" role="radiogroup" aria-label={t("选择全幅卡类别")}>
+              {FULL_ART_TYPES.map((type) => {
+                const rem = Number(fullArtCounts[type] || 0);
+                const active = fullArtType === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={"full-art-type-btn" + (active ? " is-active" : "")}
+                    disabled={busy || soldOut || !rem}
+                    onClick={() => { playClick(); onFullArtTypeChange(type); }}
+                  >
+                    <span>{tx(fullArtTypeName[type])}</span>
+                    <small>{rem > 0 ? t("余 {count}", { count: rem }) : t("已齐")}</small>
+                  </button>
+                );
+              })}
+            </div>
           )}
           <div className="pack-facts">
             <span><Layers3 size={14} strokeWidth={2.2} /> {t(pack.id === "relic" ? "基础 {count} 张" : "每包 {count} 张", { count: pack.cardsPerPack })}</span>
@@ -979,7 +1011,22 @@ export default function PackCounter({
                 <Eye size={14} strokeWidth={2.2} /> {t("骷髅眼镜透视中")}
               </span>
             )}
-            {stereo ? (
+            {pack.id === "stereo_ten" ? (
+              <>
+                <span className="is-prism"><RainbowPrismGlyph size={14} /> {t("10 张全立体全幅")}</span>
+                <span><AffixPrismGlyph size={14} /> {t("保底 S / SS 副词条")}</span>
+              </>
+            ) : pack.id === "full_art_ten" ? (
+              <>
+                <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> {t("10 张全幅异画")}</span>
+                <span><AffixPrismGlyph size={14} /> {t("保底 S / SS 副词条")}</span>
+              </>
+            ) : pack.id === "rare_ten" ? (
+              <>
+                <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> {t("10 张 A 级以上指定卡")}</span>
+                <span><AffixPrismGlyph size={14} /> {t("保底至少 1 张 S / SS")}</span>
+              </>
+            ) : stereo ? (
               <>
                 <span className="is-prism"><RainbowPrismGlyph size={14} /> {t("必出立体全幅")}</span>
                 <span><AffixPrismGlyph size={14} /> {stereoRemaining === null ? t("立体全幅不重复") : stereoRemaining === 0 ? t("当前卡池已集齐") : t("不重复 · 还剩 {count} 种", { count: stereoRemaining })}</span>
@@ -994,6 +1041,7 @@ export default function PackCounter({
                 <span><Sparkles size={14} strokeWidth={2.2} /> {t("单张基础异画 {pct}%", { pct: Number((altPct * 100).toFixed(1)) })}</span>
               )
             )}
+            {endgameTen && <span className="is-prism">{t("突破解锁 · 十连礼遇")}</span>}
           </div>
 
           <button

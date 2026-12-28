@@ -100,6 +100,7 @@ import {
   RISK_DICE_CARD_ID,
   STARTER_CARD_ID,
   eligibleCards,
+  endgamePackConfigs,
 } from "./game-rules";
 import { evaluateBookDeck } from "./book-engine";
 import { getStorageScope, subscribeConfig } from "./storage/config";
@@ -257,8 +258,15 @@ function Game({ fromTitle }) {
     session?.bookState?.islandMap?.unlockedSites?.includes("antokiba_trade"),
   );
   const tenDrawUnlocked = Boolean(tradeShopUnlocked && tradeShop?.stock?.S02);
-  const packs = useMemo(() => tenDrawUnlocked && basePacks.length
-    ? [...basePacks, TEN_DRAW_PACK] : basePacks, [basePacks, tenDrawUnlocked]);
+  const packs = useMemo(() => {
+    if (!basePacks.length) return basePacks;
+    const seen = new Set(basePacks.map((p) => p.id));
+    const extras = [
+      ...(tenDrawUnlocked ? [TEN_DRAW_PACK] : []),
+      ...endgamePackConfigs,
+    ].filter((p) => !seen.has(p.id));
+    return extras.length ? [...basePacks, ...extras] : basePacks;
+  }, [basePacks, tenDrawUnlocked]);
   const [counterFocus, setCounterFocus] = useState(null);
   const [collection, setCollection] = useState([]);
   const [history, setHistory] = useState([]);
@@ -1887,12 +1895,16 @@ function Game({ fromTitle }) {
     () => (adventure?.pendingUnlocks || []).map(String),
     [adventure?.pendingUnlocks],
   );
+  const combinedPackLadder = useMemo(
+    () => [...(adventure?.packLadder || []), ...(adventure?.endgamePacks || [])],
+    [adventure?.endgamePacks, adventure?.packLadder],
+  );
   const unlockEntries = useMemo(
     () =>
       pendingUnlockIds
-        .map((id) => adventure?.packLadder?.find((entry) => String(entry?.id) === id) || null)
+        .map((id) => combinedPackLadder.find((entry) => String(entry?.id) === id) || null)
         .filter(Boolean),
-    [adventure?.packLadder, pendingUnlockIds],
+    [combinedPackLadder, pendingUnlockIds],
   );
   const ackAllUnlocks = async () => {
     for (const id of pendingUnlockIds) await ackUnlock(id);
@@ -2282,7 +2294,7 @@ function Game({ fromTitle }) {
                     pendingId={busy}
                     buy={buy}
                     preview={(pack) => setModal({ type: "pool", pack })}
-                    ladder={adventure?.packLadder}
+                    ladder={combinedPackLadder}
                     unlockedPacks={tenDrawUnlocked ? [...(session?.book?.unlockedPacks || []), TEN_DRAW_PACK.id] : session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
                     fullArtRemaining={fullArtRemaining}

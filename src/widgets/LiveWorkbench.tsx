@@ -17,8 +17,8 @@ import {
 } from "../domain/widgets-engine.ts";
 import { isChameleonMimicableCard } from "../domain/card-tags.ts";
 import { getCatalogCard } from "../domain/cards-catalog.ts";
-import { CONSUMABLE_SPECS, computeRepairDurationMs, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
-import { MAX_SLIMMING_USES, permanentSlimmingTargets, SLIMMING_POTION_ID, slimmingTargets } from "../domain/book-limits.ts";
+import { CONSUMABLE_SPECS, collectSlimmingAppliedIds, computeRepairDurationMs, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
+import { SLIMMING_POTION_ID } from "../domain/book-limits.ts";
 import { normalizeBookPresets } from "../domain/book-presets.ts";
 import type {
   ActiveBuffBadge,
@@ -221,13 +221,15 @@ export default function LiveWorkbench({
         number: card.number,
         copies: Math.max(1, copies),
         hasAltArt: altCardIds.has(cid),
+        inDeck: deck.includes(cid),
         subAffixes: safeBook.v5Affixes?.[cid]?.unlocked || [],
+        equippedAffixIds: safeBook.v5Affixes?.[cid]?.equipped || [],
         lockedByRepair: isLockedByRepairShop(safeBook, cid),
         isDeckCard: isGameDeckCard(card),
       });
     }
     return list;
-  }, [altCardIds, cardsById, collectionMap, ownedCardIds, safeBook]);
+  }, [altCardIds, cardsById, collectionMap, deck, ownedCardIds, safeBook]);
 
   const damagedConsumables = useMemo(() => {
     const list: Array<{
@@ -243,10 +245,8 @@ export default function LiveWorkbench({
     }> = [];
     const shopSlot = buffEval.pipeline.byCardId.get("036");
     const shopSpeed = buffEval.widgetSpeedMult * (shopSlot?.localSpeedMult ?? 1);
-    const slimmingFull = permanentSlimmingTargets(safeBook.activeOverlays).length >= MAX_SLIMMING_USES;
     for (const cid of ownedCardIds) {
       if (!isConsumableCard(cid)) continue;
-      if (cid === SLIMMING_POTION_ID && slimmingFull) continue;
       const copies = (collectionMap[`${cid}|normal`] || 0) + (collectionMap[`${cid}|alt`] || 0);
       if (owned && copies <= 0) continue;
       const stock = safeBook.consumables?.[cid];
@@ -268,7 +268,7 @@ export default function LiveWorkbench({
       }
     }
     return list;
-  }, [altCardIds, buffEval.pipeline.byCardId, buffEval.widgetSpeedMult, cardsById, collectionMap, owned, ownedCardIds, safeBook.activeOverlays, safeBook.consumables]);
+  }, [altCardIds, buffEval.pipeline.byCardId, buffEval.widgetSpeedMult, cardsById, collectionMap, owned, ownedCardIds, safeBook.consumables]);
 
   const severableCards = useMemo(() => {
     const severedSet = new Set(Array.isArray(safeBook.severed) ? safeBook.severed : []);
@@ -445,7 +445,7 @@ export default function LiveWorkbench({
           currentMimicTargetId={activeDrawerView.cardId === "035" ? currentMimicTargetId : undefined}
           ownedDuplicates={ownedDuplicates}
           ownedCards={ownedCardsList}
-          slimmedCardIds={activeDrawerView.cardId === SLIMMING_POTION_ID ? slimmingTargets(safeBook.activeOverlays, now) : undefined}
+          slimmedCardIds={activeDrawerView.cardId === SLIMMING_POTION_ID ? collectSlimmingAppliedIds(safeBook) : undefined}
           damagedConsumables={damagedConsumables}
           severableCards={severableCards}
           genieWishPlan={activeDrawerView.cardId === "015" ? genieWishPlan : undefined}

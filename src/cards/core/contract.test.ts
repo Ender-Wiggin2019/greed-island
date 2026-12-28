@@ -45,6 +45,26 @@ import {
 import { instrumentFor } from "../../widgets/widget-presentation.ts";
 import { createEmptyBookState } from "../../book-engine.js";
 import { applyAffixEquip } from "../../adventure-actions.js";
+import {
+  CARD_GROWTH_SPECS,
+  CURVE_SS_3,
+  EGG_HATCH_EXP,
+  MASTER_EGG_IDS,
+  SS_THREE_TIER_IDS,
+  buildCardGrowthLadder,
+  computeCardLevelById,
+  formatCardEffectLine,
+  formatCardLevelValue,
+} from "./growth-curves.ts";
+import {
+  ENDGAME_TEN_PACKS,
+  RESERVED_EVENT_CARD_IDS,
+  canRollAltForCard,
+  cardInPackPool,
+  findLadderPack,
+  refreshPackUnlocks,
+} from "../../pack-ladder.js";
+import { drawPack } from "../../game-rules.js";
 
 const MIN = 60_000;
 const BANNED_COPY = /晶脆|开库底金|开库倍率|开库|戒尼|3\s*分钟换组|当日猎人关键词|在岗|产宝|零递归|掉包券|吃倍率|重播|锁足|首拍/;
@@ -241,4 +261,154 @@ test("[Card Contract 4 / P1] applyAffixEquip checkpoints haste speed changes and
   assert.ok((offState.widgets?.["023"]?.accrualAt ?? t0) < t0, "026 offline must accelerate 023");
   assert.ok((offState.widgets?.["059"]?.accrualAt ?? t0) < t0, "026 offline must accelerate 059");
   assert.ok((offState.widgets?.["673"]?.charges ?? 0) >= 2, "026 offline must accelerate 673");
+});
+
+test("[Card Contract 5 / Phase B] Zero-Dead-Level CI Gate: all 114 cards have strictly advancing levels, valid curves, and clean copy", () => {
+  const specs = Object.values(CARD_GROWTH_SPECS);
+  assert.equal(specs.length, 114, `expected 114 deckable SS-D growth specs, got ${specs.length}`);
+
+  const ssSet = new Set(SS_THREE_TIER_IDS);
+  const eggSet = new Set(MASTER_EGG_IDS);
+  assert.equal(ssSet.size, 7);
+  assert.equal(eggSet.size, 9);
+
+  for (const spec of specs) {
+    const cat = CARD_CATALOG_BY_ID.get(spec.id);
+    assert.ok(cat, `growth spec ${spec.id} missing from data/cards.json`);
+    assert.equal(spec.values.length, spec.maxLevel, `${spec.id} values length must equal maxLevel`);
+    assert.equal(spec.thresholds.length, spec.maxLevel, `${spec.id} thresholds length must equal maxLevel`);
+
+    if (ssSet.has(spec.id)) {
+      assert.equal(spec.maxLevel, 3, `SS card ${spec.id} must be Lv.1..Lv.3`);
+      assert.deepEqual([...spec.thresholds], [...CURVE_SS_3], `SS card ${spec.id} must use [0,4,12]`);
+      assert.equal(spec.maxExp, 12);
+    } else {
+      assert.equal(spec.maxLevel, 7, `non-SS card ${spec.id} must be Lv.1..Lv.7`);
+    }
+
+    if (eggSet.has(spec.id)) {
+      assert.equal(spec.hatchExp, EGG_HATCH_EXP, `Master Egg ${spec.id} must have hatchExp=12`);
+      assert.equal(spec.maxExp, 39, `Master Egg ${spec.id} maxExp must be 12+27=39`);
+      // Unhatched -> Awake Lv.1 -> Lv.7 transitions cleanly
+      assert.equal(computeCardLevelById(spec.id, 11, { hatched: false }).isEggUnhatched, true);
+      assert.equal(computeCardLevelById(spec.id, 12, { hatched: true }).level, 1);
+      assert.equal(computeCardLevelById(spec.id, 13, { hatched: true }).level, 2);
+      assert.equal(computeCardLevelById(spec.id, 39, { hatched: true }).level, 7);
+    }
+
+    const ladder = buildCardGrowthLadder(spec.id);
+    assert.equal(ladder.length, spec.maxLevel, `${spec.id} ladder length mismatch`);
+
+    // Zero-Dead-Level check: EVERY adjacent Lv.k -> Lv.(k+1) MUST strictly change value, formatted text, or effect!
+    for (let lv = 1; lv < spec.maxLevel; lv += 1) {
+      const vPrev = spec.values[lv - 1];
+      const vNext = spec.values[lv];
+      const fmtPrev = formatCardLevelValue(spec.id, lv);
+      const fmtNext = formatCardLevelValue(spec.id, lv + 1);
+      const linePrev = formatCardEffectLine(spec.id, lv) ?? "";
+      const lineNext = formatCardEffectLine(spec.id, lv + 1) ?? "";
+      const capPrev = spec.consumableCaps?.[lv - 1];
+      const capNext = spec.consumableCaps?.[lv];
+      const isMaxStepUnlock: boolean = lv + 1 === spec.maxLevel && Boolean(spec.maxLevelUnlock);
+
+      const changed: boolean =
+        vPrev !== vNext ||
+        fmtPrev !== fmtNext ||
+        linePrev !== lineNext ||
+        capPrev !== capNext ||
+        isMaxStepUnlock;
+      assert.equal(
+        changed,
+        true,
+        `Dead level detected on card ${spec.id} (${cat.name}) at Lv.${lv} -> Lv.${lv + 1}: value=${vPrev}->${vNext}`,
+      );
+      assert.equal(BANNED_COPY.test(lineNext), false, `card ${spec.id} Lv.${lv + 1} effectLine has banned copy: ${lineNext}`);
+    }
+  }
+});
+
+test("[Card Contract 6 / Phase B] Golden Burst, Endgame 10-Pull Packs, and Reserved Event Card Per-Variant Unlock", () => {
+  const t0 = 1_760_000_000_000;
+
+  // 1) High-Harvest Golden Burst (>= 1000 coins) + Record-Break (>= +25% over prev best >= 500 -> free rare voucher)
+  // Build a super-boosted 022 Lv.7 + 001 Lv.3 + 035 Lv.7(mimic 001) + 081 Lv.3 + 048 Lv.7 + 049 Lv.7 + 099 deck yielding >= 1000 coins
+  const burstState: WidgetEngineBookState = {
+    deck: ["001", "035", "081", "048", "022", "049", "099"],
+    cardExp: { "001": 12, "035": 32, "081": 12, "048": 27, "022": 27, "049": 27, "099": 32 },
+    stats: { maxSingleHarvestCoins: 700 },
+    widgets: {
+      "035": { cardId: "035", targetCardId: "001" },
+      "022": { cardId: "022", charges: 5, accrualAt: t0 },
+    },
+  };
+  const burstRes = interactWithWidget(
+    burstState,
+    { cardId: "022", action: "primary" },
+    {
+      now: t0,
+      basePages: 10,
+      ownedCardIds: ["001", "035", "081", "048", "022", "049", "099"],
+      altCardIds: ["022"],
+      random: () => 0.99,
+    },
+  );
+  assert.ok(burstRes.coinsDelta >= 1000, `expected >= 1000 coins for Golden Burst, got ${burstRes.coinsDelta}`);
+  assert.equal(burstRes.burstReward?.triggered, true);
+  assert.equal(burstRes.burstReward?.bonusRareVoucher, true);
+  assert.equal(burstRes.luckDelta, 15);
+  assert.equal(burstRes.burstReward?.eventProgressDelta, 20);
+  assert.ok(burstRes.eventProgressDelta >= 20);
+  assert.equal(burstRes.freePacks.rare, 1);
+  assert.equal(burstState.stats?.maxSingleHarvestCoins, burstRes.coinsDelta);
+
+  // 2) Endgame 10-Pull Packs unlock via EITHER single-harvest coins OR maxCardMult, gifting 1 free pack once
+  const egBook: Record<string, unknown> = { unlockedPacks: ["relic"], freePacks: {}, pendingUnlocks: [], stats: {} };
+  assert.equal(ENDGAME_TEN_PACKS.length, 3);
+  const newly1 = refreshPackUnlocks(egBook, { bestHarvest: 500 });
+  assert.ok(newly1.includes("rare_ten"));
+  assert.equal((egBook.freePacks as Record<string, number>).rare_ten, 1);
+  const newly2 = refreshPackUnlocks(egBook, { maxCardMult: 30 });
+  assert.ok(newly2.includes("full_art_ten"));
+  assert.equal((egBook.freePacks as Record<string, number>).full_art_ten, 1);
+  const newly3 = refreshPackUnlocks(egBook, { bestHarvest: 8000 });
+  assert.ok(newly3.includes("stereo_ten"));
+  assert.equal((egBook.freePacks as Record<string, number>).stereo_ten, 1);
+  // Idempotent: never double-gifts on re-check
+  assert.deepEqual(refreshPackUnlocks(egBook, { bestHarvest: 99999, maxCardMult: 120 }), []);
+  assert.equal((egBook.freePacks as Record<string, number>).rare_ten, 1);
+
+  // Draw verification for rare_ten (10 cards, guaranteed >= 1 S/SS)
+  const rareTen = findLadderPack("rare_ten");
+  assert.ok(rareTen);
+  const rareDraws = drawPack([...CARD_CATALOG], rareTen, () => 0.01, 0.22, { luck: 0 });
+  assert.ok(Array.isArray(rareDraws));
+  assert.equal(rareDraws.length, 10);
+  assert.ok(
+    rareDraws.some((d) => ["S", "SS"].includes(String(CARD_CATALOG_BY_ID.get(d.id)?.rank || ""))),
+    "rare_ten must guarantee at least 1 S or SS card",
+  );
+
+  // 3) Reserved Event Cards unlock into regular pools once recorded, while Full-Art & Stereo stay variant-gated!
+  assert.equal(RESERVED_EVENT_CARD_IDS.has("002"), true);
+  const card002 = CARD_CATALOG_BY_ID.get("002")!;
+  const rarePack = findLadderPack("rare")!;
+  const fullArtPack = findLadderPack("full_art")!;
+  const stereoPack = findLadderPack("stereo_art")!;
+  const only002 = new Set(["002"]) as never;
+  const emptySet = new Set<string>() as never;
+
+  // Before unlocking 002: blocked from all pools
+  assert.equal(cardInPackPool(card002, rarePack, { recordedCardIds: emptySet }), false);
+  assert.equal(cardInPackPool(card002, fullArtPack, { recordedCardIds: emptySet, unlockedAltIds: emptySet }), false);
+  assert.equal(canRollAltForCard("002", emptySet), false);
+
+  // After unlocking normal 002 only: enters rare pool (normal copies), but Full-Art & Stereo STILL gated!
+  assert.equal(cardInPackPool(card002, rarePack, { recordedCardIds: only002 }), true);
+  assert.equal(cardInPackPool(card002, fullArtPack, { recordedCardIds: only002, unlockedAltIds: emptySet }), false);
+  assert.equal(cardInPackPool(card002, stereoPack, { recordedCardIds: only002, unlockedAltIds: only002, unlockedStereoIds: emptySet }), false);
+  assert.equal(canRollAltForCard("002", emptySet), false);
+
+  // After unlocking 002 Full-Art: enters full_art pool & can roll alt variant
+  assert.equal(cardInPackPool(card002, fullArtPack, { recordedCardIds: only002, unlockedAltIds: only002 }), true);
+  assert.equal(canRollAltForCard("002", only002), true);
 });

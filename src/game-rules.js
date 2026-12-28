@@ -1,8 +1,10 @@
 /* Shared card-pack rules used by the Node/Worker API and local browser mode. */
 import {
+  ENDGAME_TEN_PACKS,
   PACK_LADDER,
   RARE_PACK_RANKS,
   TEN_DRAW_PACK_META,
+  canRollAltForCard,
   cardInPackPool,
   isRegularCard,
   packPool,
@@ -62,17 +64,16 @@ export const RISK_DICE_CHARGE = Object.freeze({
   ownedMaxCharges: 5,              // Max cap at Lv.5 (grows 1 -> 2 -> 3 -> 4 -> 5 by card level!)
 });
 
-/** 013 幸运存折 reset floor by card level (Lv.1 -> 10, Lv.2 -> 20, ..., Lv.5 -> 50) */
+/** 013 幸运存折 reset floor by card level (Lv.1 -> 15, Lv.2 -> 21, ..., Lv.7 -> 51, boosted scales cleanly) */
 export function passbookFloorForLevel(level = 1) {
-  const lv = Math.max(1, Math.min(6, Math.floor(Number(level) || 1)));
-  return Math.min(60, lv * 10);
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  return Math.min(MAX_LUCK, 15 + (lv - 1) * 6);
 }
 
-/** 025 风险骰子 max stored rolls by card level (Lv.1 = 1 -> Lv.5 = 5, plus capacity sub-affix bonus) */
-export function riskDiceMaxChargesForLevel(level = 1, capacityBonus = 0) {
-  const lv = Math.max(1, Math.min(5, Math.floor(Number(level) || 1)));
+/** 025 风险骰子 max stored rolls (fixed 5 base charges + capacity sub-affix bonus; upgrades scale reward multiplier) */
+export function riskDiceMaxChargesForLevel(_level = 1, capacityBonus = 0) {
   const cap = Math.max(0, Math.floor(Number(capacityBonus) || 0));
-  return Math.min(8, lv + cap);
+  return RISK_DICE_CHARGE.ownedMaxCharges + cap;
 }
 
 export const RARE_RANKS = RARE_PACK_RANKS;
@@ -129,8 +130,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     shortChip: "020 心度计",
     floorBonus: 5,
     title: "澄心定运光环",
-    summary: "可令心绪归回十二点平静的奇异怀表。放入 Book! 出战生效：夜间 00:00–07:00 安眠未打扰它，次日早间可领一笔安眠金，并在存折重置后稳住底运。",
-    unlockNotice: "放进 Book! 激活：夜间安眠后次早可领安眠金，并稳住奇运底线。",
+    summary: "可令心绪归回十二点平静的奇异怀表。放入 Book! 出战生效：任意时段连续离线满 6 小时后，回归即可领取安眠金币，并在存折重置后稳住底运。",
+    unlockNotice: "放进 Book! 激活：连续离线满 6 小时回归即可领取安眠金币，并稳住奇运底线。",
     tone: "gold",
   }),
   [RAINBOW_DIAMOND_CARD_ID]: Object.freeze({
@@ -178,8 +179,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     shortChip: "017 大天使的气息",
     floorBonus: 10,
     title: "大天使的圣息光环",
-    summary: "如圣息般抚平厄运的至高庇佑。放入 Book! 出战生效：蓄满后可将任意 1 张卡点化成全幅异画，并常驻提升奇运底线与异画祝福。",
-    unlockNotice: "放进 Book! 激活：蓄满可点化全幅异画，并常驻赐予异画与底运祝福。",
+    summary: "如圣息般抚平厄运的至高庇佑。放入 Book! 出战生效：蓄力 24 小时后可将任意 1 张普通卡牌点化为全幅异画并赋予 1 条 S/SS 级副词条，同时常驻提升奇运底线与异画祝福。",
+    unlockNotice: "放进 Book! 激活：蓄力 24 小时点化全幅异画并赋予 S/SS 级副词条，常驻赐予异画与底运祝福。",
     tone: "angel",
   }),
   [STARTER_CARD_ID]: Object.freeze({
@@ -269,7 +270,7 @@ export function computeEffectiveAltChance(
   const burst = Number.isFinite(Number(altBurstMult)) && Number(altBurstMult) > 0 ? Number(altBurstMult) : 1;
   if (angelBonus <= 0 && mult === 1 && burst === 1) return Math.max(0, Math.min(1, base));
   const boosted = (base + angelBonus) * mult * burst;
-  return Math.min(1, Math.max(base, Math.min(0.65, boosted)));
+  return Math.min(1, Math.max(base, boosted));
 }
 
 export function computeLuckSummary(
@@ -553,8 +554,15 @@ export const PACK_ART_IDS = Object.freeze([
   MILESTONE_DICE_PACK.id,
 ]);
 
+const PACK_ART_ALIASES = Object.freeze({
+  rare_ten: "rare",
+  full_art_ten: "full_art",
+  stereo_ten: "stereo_art",
+});
+
 export function packArtId(packId) {
   const id = String(packId);
+  if (PACK_ART_ALIASES[id]) return PACK_ART_ALIASES[id];
   return PACK_ART_IDS.includes(id) ? id : "relic";
 }
 
@@ -578,6 +586,10 @@ function packConfigFromLadder(entry) {
   if (Array.isArray(entry.ranks)) config.ranks = entry.ranks;
   config.forceAlt = Boolean(entry.forceAlt);
   if (entry.affixTable) config.affixTable = entry.affixTable;
+  if (entry.affixFloor) config.affixFloor = entry.affixFloor;
+  if (entry.guaranteedMinRank) config.guaranteedMinRank = entry.guaranteedMinRank;
+  if (entry.guaranteedHighAffix) config.guaranteedHighAffix = true;
+  if (entry.endgame) config.endgame = true;
   return Object.freeze(config);
 }
 
@@ -594,6 +606,7 @@ export function resolvePackAltChance(pack, altArtProbability = DEFAULT_ALT_ART_P
 }
 
 export const PACK_CONFIG = Object.freeze(PACK_LADDER.map(packConfigFromLadder));
+export const ENDGAME_PACK_CONFIG = Object.freeze(ENDGAME_TEN_PACKS.map(packConfigFromLadder));
 
 export function packConfigs(costOverrides = undefined) {
   return PACK_CONFIG.map((pack) => ({
@@ -603,6 +616,24 @@ export function packConfigs(costOverrides = undefined) {
       ? costOverrides[pack.id]
       : pack.cost,
   }));
+}
+
+export function endgamePackConfigs(costOverrides = undefined) {
+  return ENDGAME_PACK_CONFIG.map((pack) => ({
+    ...pack,
+    ranks: pack.ranks ? [...pack.ranks] : undefined,
+    cost: Number.isSafeInteger(costOverrides?.[pack.id]) && costOverrides[pack.id] >= 0
+      ? costOverrides[pack.id]
+      : pack.cost,
+  }));
+}
+
+export function findPackConfig(id, costOverrides = undefined) {
+  const key = String(id || "");
+  if (key === TEN_DRAW_PACK.id) return TEN_DRAW_PACK;
+  const fromStandard = packConfigs(costOverrides).find((p) => p.id === key);
+  if (fromStandard) return fromStandard;
+  return endgamePackConfigs(costOverrides).find((p) => p.id === key) ?? null;
 }
 
 export function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY, overrides = undefined) {
@@ -635,12 +666,16 @@ export function cardMatchesPack(card, pack, options = {}) {
   return cardInPackPool(card, pack, options);
 }
 
-export function eligibleCards(cards, pack, { severed = [], recordedCardIds = [] } = {}) {
+export function eligibleCards(
+  cards,
+  pack,
+  { severed = [], recordedCardIds = [], unlockedAltIds = [], unlockedStereoIds = [] } = {},
+) {
   const list = Array.isArray(cards) ? cards : [];
-  const matched = packPool(list, pack, { severed, recordedCardIds });
+  const matched = packPool(list, pack, { severed, recordedCardIds, unlockedAltIds, unlockedStereoIds });
   if (matched.length === 0 && pack?.filter === "themed") {
     // Incomplete/legacy catalogues: fall back to every regular non-spell card.
-    return list.filter((card) => isRegularCard(card, { severed }) && card.type !== "spell");
+    return list.filter((card) => isRegularCard(card, { severed, recordedCardIds }) && card.type !== "spell");
   }
   return matched;
 }
@@ -714,7 +749,7 @@ export function cardDropWeights(pool, pack, luck = 0) {
     const r = canonicalRankKey(card);
     counts[r] = (counts[r] || 0) + 1;
   }
-  const isRare = pack?.filter === "rare" || pack?.id === "rare";
+  const isRare = pack?.filter === "rare" || pack?.id === "rare" || pack?.id === "rare_ten";
   const isSpell = pack?.filter === "spell" || pack?.id === "spell";
   const isBasicRelic = pack?.id === "relic" || pack?.filter === "slot_item";
   return pool.map((card) => {
@@ -742,7 +777,7 @@ export function cardDropWeights(pool, pack, luck = 0) {
     }
     // 102 Voucher carries the hidden Angel's Breath easter egg; gently raise its
     // drop share in non-stereo packs so attentive players encounter multiple vouchers.
-    if (String(card?.id ?? "") === "102" && pack?.id !== "stereo_art") {
+    if (String(card?.id ?? "") === "102" && pack?.id !== "stereo_art" && pack?.id !== "stereo_ten") {
       base *= 2.2;
     }
     return base * luckWeightMultiplier(r, luck);
@@ -847,6 +882,9 @@ export function drawPack(
     allowedCardIds = null,
     uniqueWithinPack = false,
     recordedCardIds = ownedCardIds,
+    unlockedAltIds = [],
+    unlockedStereoIds = [],
+    ownedStereoIds = unlockedStereoIds,
   } = {},
 ) {
   if (!pack) return null;
@@ -855,16 +893,37 @@ export function drawPack(
   const allowedSet = allowedCardIds == null
     ? null
     : new Set((allowedCardIds instanceof Set ? Array.from(allowedCardIds) : Array.isArray(allowedCardIds) ? allowedCardIds : []).map(String));
-  const pool = eligibleCards(catalog, pack, { severed: severedSet, recordedCardIds })
-    .filter((card) => !allowedSet || allowedSet.has(String(card.id)));
+  const pool = eligibleCards(catalog, pack, {
+    severed: severedSet,
+    recordedCardIds,
+    unlockedAltIds,
+    unlockedStereoIds,
+  }).filter((card) => !allowedSet || allowedSet.has(String(card.id)));
   if (pool.length === 0) return null;
   const safeLuck = clampLuck(luck);
-  // A premium opening defaults to one layered card (or +extraCards distinct
-  // uncollected layered cards when 071 pheromone is active). It shares alt
-  // growth rules, yet only this dedicated pack can mint the stereo finish.
-  if (pack.id === "stereo_art") {
-    const totalCount = 1 + Math.max(0, Math.min(MAX_EXTRA_CARDS, Math.floor(Number(extraCards) || 0)));
+  // A premium stereo opening defaults to one layered card (stereo_art) or ten
+  // layered cards preferring unowned stereo finishes first (stereo_ten).
+  if (pack.id === "stereo_art" || pack.id === "stereo_ten") {
+    const baseStereoCount = pack.id === "stereo_ten" ? Math.max(1, Math.floor(Number(pack.cardsPerPack) || 10)) : 1;
+    const totalCount = baseStereoCount + Math.max(0, Math.min(MAX_EXTRA_CARDS, Math.floor(Number(extraCards) || 0)));
     const draws = [];
+    if (pack.id === "stereo_ten") {
+      const ownedStereoSet = new Set(
+        (ownedStereoIds instanceof Set ? Array.from(ownedStereoIds) : Array.isArray(ownedStereoIds) ? ownedStereoIds : []).map(String),
+      );
+      let unownedRemaining = pool.filter((c) => !ownedStereoSet.has(String(c.id)));
+      for (let i = 0; i < totalCount; i += 1) {
+        const source = unownedRemaining.length > 0 ? unownedRemaining : pool;
+        const picked = pickWeighted(source, cardDropWeights(source, pack, safeLuck), random);
+        const draw = { id: String(picked.id), variant: "alt", stereo: true };
+        if (i >= baseStereoCount) draw.extra = true;
+        draws.push(draw);
+        if (unownedRemaining.length > 0) {
+          unownedRemaining = unownedRemaining.filter((c) => String(c.id) !== String(picked.id));
+        }
+      }
+      return draws;
+    }
     let remaining = pool;
     for (let i = 0; i < totalCount && remaining.length > 0; i += 1) {
       const picked = pickWeighted(remaining, cardDropWeights(remaining, pack, safeLuck), random);
@@ -908,7 +967,11 @@ export function drawPack(
     hasAngelBreath: effectiveAngelBreath,
     altMult,
   });
-  const rollVariant = (chance) => (forceAlt || normalizedRandom(random) < chance ? "alt" : "normal");
+  const rollVariant = (chance, cardId) => {
+    if (forceAlt) return "alt";
+    if (cardId !== undefined && !canRollAltForCard(cardId, unlockedAltIds)) return "normal";
+    return normalizedRandom(random) < chance ? "alt" : "normal";
+  };
 
   // Internal hidden progression rules (NEVER exposed in summarizePackOdds):
   //  1. 013 Luck Passbook ALWAYS drops before 025 Risky Dice (when both exist in catalog).
@@ -981,12 +1044,46 @@ export function drawPack(
     if (ownedOrDrawn) {
       ownedOrDrawn.add(String(picked.id));
     }
-    const draw = { id: picked.id, variant: rollVariant(effectiveAlt) };
+    const draw = { id: picked.id, variant: rollVariant(effectiveAlt, picked.id) };
     if (index >= baseCount) draw.extra = true;
     draws.push(draw);
     if (uniqueWithinPack) {
       const pickedId = String(picked.id);
       remainingPool = remainingPool.filter((card) => String(card.id) !== pickedId);
+    }
+  }
+
+  // Endgame Rare Ten-Pull guarantee: at least 1 card of rank S or SS.
+  if (pack.guaranteedMinRank === "S" && draws.length > 0) {
+    const poolById = new Map(pool.map((c) => [c.id, c]));
+    const hasHighRank = draws.some((d) => {
+      const r = canonicalRankKey(poolById.get(d.id));
+      return r === "S" || r === "SS";
+    });
+    if (!hasHighRank) {
+      const highPool = pool.filter((c) => {
+        const r = canonicalRankKey(c);
+        return r === "S" || r === "SS";
+      });
+      if (highPool.length > 0) {
+        let replaceIdx = draws.length - 1;
+        for (let i = draws.length - 1; i >= 0; i -= 1) {
+          if (!pitySlotIndexes.has(i)) {
+            replaceIdx = i;
+            break;
+          }
+        }
+        const pickedHigh = pickWeighted(
+          highPool,
+          boostWeights(highPool, cardDropWeights(highPool, pack, safeLuck)),
+          random,
+        );
+        draws[replaceIdx] = {
+          ...draws[replaceIdx],
+          id: pickedHigh.id,
+          variant: rollVariant(effectiveAlt, pickedHigh.id),
+        };
+      }
     }
   }
 
@@ -1024,12 +1121,12 @@ export function drawPack(
           draws[replaceIdx] = {
             ...draws[replaceIdx],
             id: boosted.id,
-            variant: rollVariant(maxLuckAltChance),
+            variant: rollVariant(maxLuckAltChance, boosted.id),
           };
-        } else {
+        } else if (canRollAltForCard(draws[replaceIdx].id, unlockedAltIds)) {
           draws[replaceIdx] = { ...draws[replaceIdx], variant: "alt" };
         }
-      } else {
+      } else if (canRollAltForCard(draws[draws.length - 1].id, unlockedAltIds)) {
         draws[draws.length - 1] = { ...draws[draws.length - 1], variant: "alt" };
       }
     }
@@ -1169,15 +1266,19 @@ export function applyRiskDiceRoll({
   ownsDice = false,
   ownsPaladin = false,
   hasDarkJade = false,
+  rewardMult = 1,
+  darkJadeCoins = 18,
+  paladinLuckBonus = 10,
   random = Math.random,
 } = {}) {
   const before = clampLuck(currentLuck);
   const face = Math.floor(normalizedRandom(random) * 20) + 1; // 1..19 Lucky, 20 Unlucky
   const isLucky = face !== 20;
+  const mult = Number.isFinite(Number(rewardMult)) && Number(rewardMult) > 0 ? Number(rewardMult) : 1;
 
   if (isLucky) {
-    const luckGain = ownsDice ? 18 : 12;
-    const coinBonus = ownsDice ? 3 : 2;
+    const luckGain = Math.max(1, Math.round((ownsDice ? 18 : 12) * mult));
+    const coinBonus = Math.max(1, Math.round((ownsDice ? 3 : 2) * mult));
     const nextLuck = clampLuck(before + luckGain);
     return {
       face,
@@ -1193,7 +1294,8 @@ export function applyRiskDiceRoll({
 
   // 1/20 大凶! Paladin's Necklace (084) canonically deflects curses!
   if (ownsPaladin) {
-    const nextLuck = clampLuck(before + 10);
+    const safeBonus = Math.max(1, Math.round(Number(paladinLuckBonus) || 10));
+    const nextLuck = clampLuck(before + safeBonus);
     return {
       face,
       isLucky: false,
@@ -1216,7 +1318,7 @@ export function applyRiskDiceRoll({
       luckBefore: before,
       nextLuck: before,
       luckDelta: 0,
-      coinBonus: 18,
+      coinBonus: Math.max(1, Math.round(Number(darkJadeCoins) || 18)),
     };
   }
 

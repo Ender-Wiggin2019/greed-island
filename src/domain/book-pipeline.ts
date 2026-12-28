@@ -1,17 +1,20 @@
 /* ============================================================================
  * GREED ISLAND v2 — Strict Left-to-Right (One-Pass DAG) Book! Pipeline Engine
  *
- * Guarantees:
+ * Phase B "Add First, Then Multiply" Rules (Zero Aura Nesting, Zero Hidden Caps):
  *  1. Strictly evaluates cards in Book! index order: 0 -> 1 -> ... -> n-1.
- *  2. Each card i resolves its own effective numeric multiplier from:
- *       Base(1.0) × AltArt(1.2 or 1.35 with 038) × SubAffix(amplify) × Upstream(0..i-1)
- *  3. Any aura emitted by card i uses card i's ALREADY-RESOLVED effectiveMult and
- *     ONLY propagates forward to indices j > i (or downstream targets), NEVER
- *     back-propagating to 0..i. Thus recursion / infinite loops are mathematically
- *     impossible even when 035 变色龙猫 copies an aura card!
- *  4. Also computes exact pageCost, bonusPages, per-card speed multipliers,
- *     retrigger chance, shared sub-affixes (079 彩虹钻石), and visual `auraLinks`
- *     so the Book! editor draws live golden synergy lines when players drag cards!
+ *  2. Aura cards NEVER amplify other aura cards (zero exponential nesting):
+ *     each aura card emits its own level value scaled only by its own Full-Art
+ *     and Amplify sub-affix.
+ *  3. On every card i, all "+X%" bonuses (Full-Art, Amplify sub-affix, 000,
+ *     048, 040, 030, 074, 080 floated bonus) are SUMMED first, then MULTIPLIED
+ *     by all "×N" multipliers (001 Forest, 081 Blue Planet, and 035 copying them):
+ *       effectiveMult = (1 + sumAddBonuses) * prodMultipliers
+ *  4. Time-haste bonuses (Haste sub-affix, 062 King's Club, 412 Antique Clock)
+ *     are also SUMMED cleanly with zero hidden ×3/×4 cap.
+ *  5. Probabilities (058 retrigger, 7018 double) cap naturally at 100% (1.0).
+ *  6. 080 Floating Stone works identically all day & night (no clock dependency):
+ *     Lv.1..6 floats right 2 cards (0 page), Lv.7 floats right 3 cards (0 page).
  * ============================================================================ */
 
 import type {
@@ -22,7 +25,7 @@ import type {
   WidgetStateEntry,
 } from "./types.ts";
 import { hasCardTag, isChameleonMimicableCard } from "./card-tags.ts";
-import { computeCardLevelFromExp, FULL_ART_PRIMARY_BOOST } from "./cards-catalog.ts";
+import { FULL_ART_PRIMARY_BOOST } from "./cards-catalog.ts";
 import { evaluateCardSubAffixMods, normalizeCardAffixStateV5 } from "./sub-affixes.ts";
 import {
   BOOK_MAX_CARDS,
@@ -30,21 +33,27 @@ import {
   legacySlimmingTargets,
   permanentSlimmingTargets,
 } from "./book-limits.ts";
+import {
+  EGG_HATCH_EXP,
+  MASTER_EGG_SET,
+  computeCardLevelById,
+  resolveCardLevelValue,
+} from "../cards/core/growth-curves.ts";
 
 export interface BookPipelineSlotResult {
   index: number;
   cardId: string;
-  /** Effective resolved card level (includes 067 增高药 +1 temporary boost) */
+  /** Effective resolved card level (includes 067 增高药 +1 and 000 祝福 +1 temporary boost) */
   effectiveLevel: number;
-  /** True if 000 支配者的祝福 or 033 荷尔蒙饼干 elevated affixes */
+  /** True if 033 荷尔蒙饼干 elevated affixes to SS */
   affixForcedMax: boolean;
-  /** Final resolved numeric strength multiplier for this card's own effects & emitted auras */
+  /** Final resolved numeric strength multiplier: (1 + sumAdd) * prodMult (zero hidden cap) */
   effectiveMult: number;
-  /** Local time/speed multiplier for this card (e.g. 062 ×3, 412 +20%, 1217 +25%, 14170 ×2) */
+  /** Local additive speed multiplier: 1 + sumHasteBonuses (zero hidden cap) */
   localSpeedMult: number;
-  /** Local retrigger probability from left neighbor 058 秘密录像带 */
+  /** Local retrigger probability from left neighbor 058 秘密录像带 (0..1) */
   retriggerChance: number;
-  /** Local double-proc bonus from left 7018 奇顿 */
+  /** Local double-proc bonus from left 7018 奇顿 (0..1) */
   extraDoubleChance: number;
   /** Book! pages consumed by this slot (0 / 0.5 / 1 / 1.5 / 2) */
   pageCost: number;
@@ -70,6 +79,8 @@ export interface BookPipelineResult {
   emptyPages: number;
   hasNegativeImmunity: boolean;
   auraLinks: BookAuraLink[];
+  /** Highest effectiveMult among active slots (used for ×10 / ×30 / ×80 milestone unlocks). */
+  maxActiveEffectiveMult: number;
 }
 
 export interface BookPipelineInput {
@@ -82,7 +93,7 @@ export interface BookPipelineInput {
   altCardIds?: Set<string> | readonly string[] | null;
   cushionTargetId?: string | null;
   now?: number;
-  /** Local hour 0..23 for 080 浮游石 daylight boost (07:00–18:59 -> floats 2 right cards) */
+  /** Kept optional for call-site backward compatibility (080 no longer uses day/night). */
   localHour?: number;
 }
 
@@ -91,35 +102,8 @@ function toSet(v?: Set<string> | readonly string[] | null): Set<string> {
   return new Set(Array.isArray(v) ? v.map(String) : []);
 }
 
-function safePositive(n: number, fallback = 1): number {
-  return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-const THREE_TIER_PIPELINE_CARD_IDS: ReadonlySet<string> = new Set([
-  "005", "012", "035", "055", "060", "061", "063", "072", "091", "099", "585",
-  "032", "033", "064", "065", "066", "067", "068", "070", "071", "086", "092",
-]);
-const ONE_TIER_PIPELINE_CARD_IDS: ReadonlySet<string> = new Set(["007", "015", "017", "102"]);
-
-function pipelineCardMaxLevel(cardId: string, isEgg: boolean): number {
-  if (ONE_TIER_PIPELINE_CARD_IDS.has(cardId)) return 1;
-  if (isEgg) return 2;
-  if (THREE_TIER_PIPELINE_CARD_IDS.has(cardId)) return 3;
-  return 5;
-}
-
-function clampMult(n: number): number {
-  if (!Number.isFinite(n) || n <= 0) return 1;
-  return Number(Math.min(8, Math.max(0.25, n)).toFixed(3));
-}
-
-function levelRatio(level: number, maxLevel: number): number {
-  if (maxLevel <= 1) return 1;
-  return Math.max(0, Math.min(1.25, (level - 1) / (maxLevel - 1)));
-}
-
-function lerp(min: number, max: number, level: number, maxLevel: number): number {
-  return Number((min + (max - min) * levelRatio(level, maxLevel)).toFixed(3));
+function safeNonNeg(n: number): number {
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 function computeSlotPageCost(
@@ -141,15 +125,15 @@ function computeSlotPageCost(
     pageCost = Math.min(pageCost, pageCostOverride);
   }
   if (zeroByFloat) pageCost = 0;
-  // Deployed 066 grants were timed and made the whole card free. Preserve
-  // that exact behavior/expiry; only new, permanent grants are -1 page.
+  // Preserve read-only compatibility for legacy 066 overlays that could not be migrated due to full affix slots.
   if (legacySlimmed.has(cardId)) pageCost = 0;
   else if (permanentSlimmed.has(cardId)) pageCost = Math.max(0, pageCost - 1);
   return Number(Math.max(0, pageCost).toFixed(2));
 }
 
-const ISLAND_TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // Asia/Shanghai (UTC+8) — consistent across browser & Cloudflare Worker
+const ISLAND_TZ_OFFSET_MS = 8 * 60 * 60 * 1000;
 
+/** Kept exported for legacy callers/tests; 080 Floating Stone is now all-day/all-night. */
 export function isDaylightHour(now: number, explicitHour?: number): boolean {
   const hour =
     typeof explicitHour === "number" && Number.isFinite(explicitHour)
@@ -180,10 +164,14 @@ export function resolveChameleonMimicTarget(
     return String(requested);
   }
   if (idx035 > 0 && isAvailable(deck[idx035 - 1])) {
-    // Default intuitive fallback when unset: mimics immediate left passive neighbor
     return deck[idx035 - 1];
   }
   return null;
+}
+
+function isMasterEggHatched(cardId: string, widgets: BookPipelineInput["widgets"], cardExp: BookPipelineInput["cardExp"]): boolean {
+  if (!MASTER_EGG_SET.has(cardId)) return false;
+  return Boolean(widgets?.[cardId]?.hatched || (Number(cardExp?.[cardId]) || 0) >= EGG_HATCH_EXP);
 }
 
 /**
@@ -192,8 +180,6 @@ export function resolveChameleonMimicTarget(
 export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResult {
   const deck = Array.isArray(input.deck) ? Array.from(new Set(input.deck.map(String))) : [];
   const inactive = new Set(deck.slice(BOOK_MAX_CARDS));
-  // Expiring page effects can put an existing deck over capacity. Resolve it
-  // again without the overflow cards' auras, since losing one can expose more.
   while (true) {
     const result = evaluateOrderedBook(input, deck, inactive);
     const overflowing = result.slots.filter((slot) => !slot.active && !inactive.has(slot.cardId));
@@ -210,7 +196,6 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   );
   const legacySlimmed = new Set(legacySlimmingTargets(overlays, now));
   const permanentSlimmed = new Set(permanentSlimmingTargets(overlays));
-  const daylight = isDaylightHour(now, input.localHour);
 
   // Non-recursive global structural checks (evaluated once before the single left->right pass)
   const enabled = new Set(deck.filter((id) => !inactive.has(id)));
@@ -218,11 +203,47 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   const rulerBlessingOwn = enabled.has("000") ? 1 : 0;
   const index000 = rulerBlessingOwn ? deck.indexOf("000") : -1;
   const rulerBlessingMimic = resolved035Mimic === "000" ? 1 : 0;
-  const hasArtistEggAwake =
-    enabled.has("038") && Boolean(input.widgets?.["038"]?.hatched || (Number(input.cardExp?.["038"]) || 0) >= 12);
-  const altBoostAmount = hasArtistEggAwake ? 0.25 : FULL_ART_PRIMARY_BOOST;
 
-  // Cushion 030 attachment: if 030 is in deck and bound to a creature in deck, it sits under that creature (0 page)
+  // 038 Artist Egg boosts full-art primary bonus (+25%..+50% by level)
+  const hasArtistEggAwake = enabled.has("038") && isMasterEggHatched("038", input.widgets, input.cardExp);
+  const lv038Base = hasArtistEggAwake
+    ? computeCardLevelById("038", Number(input.cardExp?.["038"]) || EGG_HATCH_EXP, { hatched: true }).level
+    : 1;
+  const tall038 = overlays.some((o) => o.kind === "tall_plus_level" && o.targetCardId === "038") ? 1 : 0;
+  const altBoostAmount = hasArtistEggAwake
+    ? resolveCardLevelValue("038", lv038Base + tall038 + rulerBlessingOwn + rulerBlessingMimic, 25) / 100
+    : FULL_ART_PRIMARY_BOOST;
+
+  // 000 Ruler's Blessing flat additive bonus (+10%/+20%/+30% scaled by 000's own alt + amplify)
+  let rulerAddOwn = 0;
+  if (rulerBlessingOwn) {
+    const lv000 = computeCardLevelById("000", Number(input.cardExp?.["000"]) || 0).level;
+    const tall000 = overlays.some((o) => o.kind === "tall_plus_level" && o.targetCardId === "000") ? 1 : 0;
+    const cookie000 = overlays.some((o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === "000"));
+    const sub000 = evaluateCardSubAffixMods(input.v5Affixes?.["000"], altSet.has("000"), {
+      forceMaxRank: cookie000,
+      rankStepBonus: rulerBlessingMimic,
+    });
+    const self000 = 1 + (altSet.has("000") ? altBoostAmount : 0) + safeNonNeg(sub000.amplifyMult - 1);
+    rulerAddOwn = (resolveCardLevelValue("000", lv000 + tall000 + rulerBlessingMimic, 10) / 100) * self000;
+  }
+  let rulerAddMimic = 0;
+  if (rulerBlessingMimic) {
+    const lv035 = computeCardLevelById("035", Number(input.cardExp?.["035"]) || 0).level;
+    const tall035 = overlays.some((o) => o.kind === "tall_plus_level" && o.targetCardId === "035") ? 1 : 0;
+    const eff035 = lv035 + tall035 + rulerBlessingOwn;
+    const mimicScale = resolveCardLevelValue("035", eff035, 100) / 100;
+    const cookie035 = overlays.some((o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === "035"));
+    const sub035 = evaluateCardSubAffixMods(input.v5Affixes?.["035"], altSet.has("035"), {
+      forceMaxRank: cookie035,
+      rankStepBonus: rulerBlessingOwn,
+    });
+    const self035 = 1 + (altSet.has("035") ? altBoostAmount : 0) + safeNonNeg(sub035.amplifyMult - 1);
+    const lv000Mimic = Math.min(3, Math.max(1, Math.round(((eff035 - 1) / 6) * 2) + 1));
+    rulerAddMimic = (resolveCardLevelValue("000", lv000Mimic, 10) / 100) * mimicScale * self035;
+  }
+
+  // Cushion 030 attachment
   const hasCushion = enabled.has("030");
   const cushionTarget =
     hasCushion && input.cushionTargetId && enabled.has(input.cushionTargetId) && hasCardTag(input.cushionTargetId, "creature")
@@ -234,17 +255,18 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
 
   // Upstream accumulators indexed by target slot j (ONLY ever written for j > i!)
   const n = deck.length;
-  const incomingMult = Array<number>(n).fill(1);
-  const incomingSpeed = Array<number>(n).fill(1);
+  const incomingAdd = Array<number>(n).fill(0);
+  const incomingProd = Array<number>(n).fill(1);
+  const incomingSpeedAdd = Array<number>(n).fill(0);
   const incomingRetrigger = Array<number>(n).fill(0);
   const incomingDouble = Array<number>(n).fill(0);
   const incomingZeroPage = Array<boolean>(n).fill(false);
   const inheritedAffixes: SubAffix[][] = Array.from({ length: n }, () => []);
+  const inheritedShareScale = Array<number>(n).fill(1);
   const indirectCapacityGain = Array<number>(n).fill(0);
   const rainbowExpandSource = Array<number>(n).fill(-1);
   const auraLinks: BookAuraLink[] = [];
 
-  // Resolved slots array (populated strictly 0 -> n-1)
   const slots: BookPipelineSlotResult[] = [];
   let activeCardsToLeft = 0;
 
@@ -252,12 +274,11 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     const cardId = deck[i];
     const canApply = enabled.has(cardId);
     const hasAlt = altSet.has(cardId);
-    const isEgg = hasCardTag(cardId, "egg");
+    const isEgg = MASTER_EGG_SET.has(cardId);
     const baseExp = Math.max(0, Math.floor(Number(input.cardExp?.[cardId]) || 0));
-    const cardMaxLv = pipelineCardMaxLevel(cardId, isEgg);
-    const lvInfo = computeCardLevelFromExp(baseExp, cardMaxLv, isEgg);
+    const hatched = isMasterEggHatched(cardId, input.widgets, input.cardExp);
+    const lvInfo = computeCardLevelById(cardId, baseExp, { hatched });
 
-    // Check active overlays targeting this card
     const cookieActive = overlays.some(
       (o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === cardId),
     );
@@ -270,28 +291,60 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     const rulerBonusForSlot =
       (cardId !== "000" ? rulerBlessingOwn : 0) +
       (cardId !== "035" ? rulerBlessingMimic : 0);
-    // 035 变色龙猫 is a 3-tier card (Lv.1..3 -> exp 0/1/4); map its 3-tier progress
-    // onto the 5-tier passive scale (1 -> 1, 2 -> 3, 3 -> 5) so maxed 035 reaches full Lv.5 mimic strength.
-    const resolvedBaseLevel = cardId === "035" ? 1 + (lvInfo.level - 1) * 2 : lvInfo.level;
-    const effectiveLevel = resolvedBaseLevel + tallBonus + rulerBonusForSlot;
-    const subMods = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
+    const effectiveLevel = lvInfo.level + tallBonus + rulerBonusForSlot;
+
+    const baseSubMods = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
+      forceMaxRank: cookieActive,
+      rankStepBonus: rulerBonusForSlot,
+    });
+    const combinedSubMods = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
       forceMaxRank: cookieActive,
       rankStepBonus: rulerBonusForSlot,
       extraAffixes: inheritedAffixes[i],
     });
+    // Apply 079 Rainbow Diamond share strength boost on the inherited delta only
+    const shareScale = inheritedShareScale[i];
+    const subMods =
+      shareScale > 1 && inheritedAffixes[i].length > 0
+        ? {
+            ...combinedSubMods,
+            amplifyMult: Number(
+              (baseSubMods.amplifyMult + (combinedSubMods.amplifyMult - baseSubMods.amplifyMult) * shareScale).toFixed(3),
+            ),
+            hasteMult: Number(
+              (baseSubMods.hasteMult + (combinedSubMods.hasteMult - baseSubMods.hasteMult) * shareScale).toFixed(3),
+            ),
+            fortuneChance: Number(
+              Math.min(1, baseSubMods.fortuneChance + (combinedSubMods.fortuneChance - baseSubMods.fortuneChance) * shareScale).toFixed(3),
+            ),
+            wanderProgress: Math.round(
+              baseSubMods.wanderProgress + (combinedSubMods.wanderProgress - baseSubMods.wanderProgress) * shareScale,
+            ),
+          }
+        : combinedSubMods;
 
-    // Base strength × AltArt × Amplify sub-affix × All upstream (0..i-1) multipliers
-    let effectiveMult =
-      (hasAlt ? 1 + altBoostAmount : 1) *
-      safePositive(subMods.amplifyMult, 1) *
-      safePositive(incomingMult[i], 1);
+    // Own self-scale for aura emission (NEVER includes upstream auras -> zero nesting!)
+    const ownAltBonus = hasAlt ? altBoostAmount : 0;
+    const ownAmplifyBonus = safeNonNeg(subMods.amplifyMult - 1);
+    const ownSelfScale = 1 + ownAltBonus + ownAmplifyBonus;
 
-    // Non-recursive attachment bonus from 030 愿望软垫 (and 035 mimic) if attached to this creature
+    // Additive bonuses targeting this card
+    let totalAdd = ownAltBonus + ownAmplifyBonus + incomingAdd[i];
+    if (cardId !== "000" && rulerAddOwn > 0) totalAdd += rulerAddOwn;
+    if (cardId !== "035" && rulerAddMimic > 0) totalAdd += rulerAddMimic;
+
+    // Non-recursive attachment bonus from 030 愿望软垫 (and 035 mimic)
     if (cushionTarget === cardId) {
-      const cExp = Math.max(0, Math.floor(Number(input.cardExp?.["030"]) || 0));
-      const cLv = computeCardLevelFromExp(cExp, 5, false).level;
-      const cBonus = lerp(0.2, 0.3, cLv, 5);
-      effectiveMult *= 1 + cBonus;
+      const cLv = computeCardLevelById("030", Number(input.cardExp?.["030"]) || 0).level +
+        (overlays.some((o) => o.kind === "tall_plus_level" && o.targetCardId === "030") ? 1 : 0) +
+        rulerBlessingOwn + rulerBlessingMimic;
+      const cSub = evaluateCardSubAffixMods(input.v5Affixes?.["030"], altSet.has("030"), {
+        forceMaxRank: overlays.some((o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === "030")),
+        rankStepBonus: rulerBlessingOwn + rulerBlessingMimic,
+      });
+      const cSelf = 1 + (altSet.has("030") ? altBoostAmount : 0) + safeNonNeg(cSub.amplifyMult - 1);
+      const cBonus = (resolveCardLevelValue("030", cLv, 20) / 100) * cSelf;
+      totalAdd += cBonus;
       auraLinks.push({
         fromCardId: "030",
         toCardId: cardId,
@@ -299,48 +352,57 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         accent: "sun",
       });
       if (chameleonMimicsCushion) {
-        const mExp = Math.max(0, Math.floor(Number(input.cardExp?.["035"]) || 0));
-        const mLv = computeCardLevelFromExp(mExp, 3, false).level;
-        const mBonus = lerp(0.2, 0.3, mLv, 3);
-        effectiveMult *= 1 + mBonus;
+        const mLv = computeCardLevelById("035", Number(input.cardExp?.["035"]) || 0).level +
+          (overlays.some((o) => o.kind === "tall_plus_level" && o.targetCardId === "035") ? 1 : 0) +
+          rulerBlessingOwn;
+        const mSub = evaluateCardSubAffixMods(input.v5Affixes?.["035"], altSet.has("035"), {
+          forceMaxRank: overlays.some((o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === "035")),
+          rankStepBonus: rulerBlessingOwn,
+        });
+        const mSelf = 1 + (altSet.has("035") ? altBoostAmount : 0) + safeNonNeg(mSub.amplifyMult - 1);
+        const mimicScale = resolveCardLevelValue("035", mLv, 100) / 100;
+        const mBonus = (resolveCardLevelValue("030", mLv, 20) / 100) * mimicScale * mSelf;
+        totalAdd += mBonus;
         auraLinks.push({
           fromCardId: "035",
           toCardId: cardId,
-          label: `变色龙拟态 · 软垫 +${Math.round(mBonus * 100)}%`,
+          label: `模仿软垫 +${Math.round(mBonus * 100)}%`,
           accent: "violet",
         });
       }
     }
 
-    effectiveMult = clampMult(effectiveMult);
+    // Core rule: ADD FIRST, THEN MULTIPLY (zero hidden multiplier cap!)
+    const effectiveMult = Number(((1 + totalAdd) * incomingProd[i]).toFixed(3));
 
-    // Local speed multiplier
-    let localSpeedMult =
-      safePositive(subMods.hasteMult, 1) *
-      safePositive(incomingSpeed[i], 1);
-    localSpeedMult = Number(Math.min(4, Math.max(0.25, localSpeedMult)).toFixed(3));
+    // Local speed multiplier: ADDITIVE (zero hidden ×3 / ×4 cap!)
+    const ownHasteAdd = safeNonNeg(subMods.hasteMult - 1);
+    const localSpeedMult = Number(Math.max(0.25, 1 + ownHasteAdd + incomingSpeedAdd[i]).toFixed(3));
 
     // Determine effective card behavior (035 变色龙猫 copies an enabled passive card's primary effect)
     const mimicCardId: string | null = canApply && cardId === "035" ? resolved035Mimic : null;
+    const mimicScale = mimicCardId ? resolveCardLevelValue("035", effectiveLevel, 100) / 100 : 1;
     if (mimicCardId) {
       auraLinks.push({
         fromCardId: mimicCardId,
         toCardId: "035",
-        label: "变色龙拟态",
+        label: "模仿主效果",
         accent: "violet",
       });
     }
     const behaviorId = mimicCardId ?? cardId;
+    // When 035 mimics a 3-tier SS card (002/001/081/000), map 035's 7-tier level cleanly onto 1..3
+    const behaviorLevel =
+      mimicCardId && (behaviorId === "002" || behaviorId === "001" || behaviorId === "081" || behaviorId === "000")
+        ? Math.min(3, Math.max(1, Math.round(((Math.min(7, effectiveLevel) - 1) / 6) * 2) + 1))
+        : effectiveLevel;
 
-    // Page cost & bonus pages (035 keeps 0 page + fixed +1 bonus, plus copied capacity passives like 002/057/hatched 039)
+    // Page cost & bonus pages (dynamic by level!)
     let bonusPages = subMods.bonusPages;
-    if (behaviorId === "002") bonusPages += 4;
-    if (behaviorId === "057") bonusPages += 2;
-    if (
-      behaviorId === "039" &&
-      (input.widgets?.["039"]?.hatched || Math.max(0, Math.floor(Number(input.cardExp?.["039"]) || 0)) >= 12)
-    ) {
-      bonusPages += 2;
+    if (behaviorId === "002") bonusPages += resolveCardLevelValue("002", behaviorLevel, 4);
+    if (behaviorId === "057") bonusPages += resolveCardLevelValue("057", behaviorLevel, 2);
+    if (behaviorId === "039" && (mimicCardId ? isMasterEggHatched("039", input.widgets, input.cardExp) : hatched)) {
+      bonusPages += resolveCardLevelValue("039", behaviorLevel, 2);
     }
     if (cardId === "035") {
       bonusPages += 1; // 变色龙猫: fixed +1 expansion & 0 page
@@ -397,16 +459,14 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     }
 
     // ------------------------------------------------------------------
-    // STRICT LEFT -> RIGHT FORWARD PROPAGATION (j > i ONLY, ZERO RECURSION)
+    // STRICT LEFT -> RIGHT FORWARD PROPAGATION (j > i ONLY, ZERO NESTING)
     // ------------------------------------------------------------------
-    const emitRightMult = (targets: number[], bonusFactor: number, label: string, accent: BookAuraLink["accent"]) => {
-      // Scale emitted aura bonus by THIS card's already-resolved effectiveMult!
-      // e.g. 048 (+30%) -> 001 (base +100% => scaled +130% => ×2.3) -> 049!
-      const scaledBonus = Math.min(2, Math.max(0, bonusFactor * effectiveMult));
+    const emitRightAdd = (targets: number[], baseBonus: number, label: string, accent: BookAuraLink["accent"]) => {
+      const scaledBonus = safeNonNeg(baseBonus * mimicScale * ownSelfScale);
       if (scaledBonus <= 0) return;
       for (const j of targets) {
         if (j <= i || j >= n || !enabled.has(deck[j])) continue;
-        incomingMult[j] *= 1 + scaledBonus;
+        incomingAdd[j] += scaledBonus;
         auraLinks.push({
           fromCardId: cardId,
           toCardId: deck[j],
@@ -416,49 +476,66 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
       }
     };
 
+    const emitRightMultiply = (targets: number[], baseFactor: number, label: string, accent: BookAuraLink["accent"]) => {
+      const extra = safeNonNeg((baseFactor - 1) * mimicScale * ownSelfScale);
+      const factor = Number((1 + extra).toFixed(3));
+      if (factor <= 1) return;
+      for (const j of targets) {
+        if (j <= i || j >= n || !enabled.has(deck[j])) continue;
+        incomingProd[j] *= factor;
+        auraLinks.push({
+          fromCardId: cardId,
+          toCardId: deck[j],
+          label: `${label} ×${Number(factor.toFixed(2))}`,
+          accent,
+        });
+      }
+    };
+
     switch (canApply ? behaviorId : null) {
       case "048": {
-        // 香气少女: next 2 cards on the right get +30%..+40% numeric boost
-        const baseBonus = lerp(0.3, 0.4, effectiveLevel, 5);
-        emitRightMult([i + 1, i + 2], baseBonus, "香气增幅", "pink");
+        // 香气少女: next 2 cards on the right get +30%..+54%
+        const baseBonus = resolveCardLevelValue("048", behaviorLevel, 30) / 100;
+        emitRightAdd([i + 1, i + 2], baseBonus, "香气增幅", "pink");
         break;
       }
       case "001": {
-        // 一坪的密林: all 【生物】 cards to the right get ×2 (bonus +100%, amplified if 001 itself was boosted!)
+        // 一坪的密林: all 【生物】 cards to the right ×2.0 / ×2.2 / ×2.5
         const rightCreatures: number[] = [];
         for (let j = i + 1; j < n; j += 1) {
           if (hasCardTag(deck[j], "creature")) rightCreatures.push(j);
         }
-        emitRightMult(rightCreatures, 1.0, "密林生物", "leaf");
+        emitRightMultiply(rightCreatures, resolveCardLevelValue("001", behaviorLevel, 2.0), "密林生物", "leaf");
         break;
       }
       case "081": {
-        // 蓝色行星: all 【宝石】 cards to the right get ×2 (+100%)
+        // 蓝色行星: all 【宝石】 cards to the right ×2.0 / ×2.2 / ×2.5
         const rightGems: number[] = [];
         for (let j = i + 1; j < n; j += 1) {
           if (hasCardTag(deck[j], "gem")) rightGems.push(j);
         }
-        emitRightMult(rightGems, 1.0, "行星宝石", "sky");
+        emitRightMultiply(rightGems, resolveCardLevelValue("081", behaviorLevel, 2.0), "行星宝石", "sky");
         break;
       }
       case "040": {
-        // 超一流音乐家的蛋 (hatched): immediate right card +25%
-        const hatched = Boolean(input.widgets?.["040"]?.hatched || (Number(input.cardExp?.["040"]) || 0) >= 12);
-        if (hatched) {
-          emitRightMult([i + 1], 0.25, "共鸣乐章", "violet");
+        // 超一流音乐家的蛋 (hatched): immediate right card +25%..+55%
+        const eggAwake = mimicCardId ? isMasterEggHatched("040", input.widgets, input.cardExp) : hatched;
+        if (eggAwake) {
+          const baseBonus = resolveCardLevelValue("040", behaviorLevel, 25) / 100;
+          emitRightAdd([i + 1], baseBonus, "共鸣乐章", "violet");
         }
         break;
       }
       case "074": {
-        // 贤者的海蓝宝石: each distinct card to the LEFT gives +10%..+14% to immediate RIGHT card
+        // 贤者的海蓝宝石: EVERY active card to the LEFT gives +8%..+17% to immediate RIGHT card (ZERO 8-card cap!)
         if (activeCardsToLeft > 0 && i + 1 < n) {
-          const perLeft = lerp(0.1, 0.14, effectiveLevel, 5);
-          emitRightMult([i + 1], perLeft * Math.min(activeCardsToLeft, 8), "挚友共鸣", "sky");
+          const perLeft = resolveCardLevelValue("074", behaviorLevel, 8) / 100;
+          emitRightAdd([i + 1], perLeft * activeCardsToLeft, "挚友共鸣", "sky");
         }
         break;
       }
       case "079": {
-        // 彩虹钻石: immediate right card inherits immediate left card's equipped sub-affixes (zero recursion)
+        // 彩虹钻石: immediate right card inherits immediate left card's equipped sub-affixes (100%..136% strength)
         if (i > 0 && i + 1 < n && enabled.has(deck[i - 1]) && enabled.has(deck[i + 1])) {
           const leftId = deck[i - 1];
           const leftNorm = normalizeCardAffixStateV5(input.v5Affixes?.[leftId], altSet.has(leftId));
@@ -467,13 +544,15 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
             .filter((x): x is SubAffix => Boolean(x));
           if (leftEquipped.length > 0) {
             inheritedAffixes[i + 1].push(...leftEquipped);
+            const strength = (resolveCardLevelValue("079", behaviorLevel, 100) / 100) * mimicScale;
+            inheritedShareScale[i + 1] = Math.max(inheritedShareScale[i + 1], strength);
             if (behaviorId === "079" && leftEquipped.some((affix) => affix.id === "expand")) {
               rainbowExpandSource[i + 1] = i;
             }
             auraLinks.push({
               fromCardId: cardId,
               toCardId: deck[i + 1],
-              label: "彩虹共享副词条",
+              label: `彩虹共享副词条 ${Math.round(strength * 100)}%`,
               accent: "pink",
             });
           }
@@ -481,72 +560,75 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         break;
       }
       case "080": {
-        // 浮游石: floats immediate right 1 card (2 cards during daytime 07:00-18:59!)
-        const floatCount = daylight ? 2 : 1;
+        // 浮游石: ALL-DAY / ALL-NIGHT (zero daylight clock dependency!)
+        // Lv.1..6 floats right 2 cards (0 page), Lv.7 floats right 3 cards (0 page), +5%..+35% additive bonus.
+        const floatCount = behaviorLevel >= 7 ? 3 : 2;
+        const floatBonus = (resolveCardLevelValue("080", behaviorLevel, 5) / 100) * mimicScale * ownSelfScale;
         for (let step = 1; step <= floatCount && i + step < n; step += 1) {
           if (!enabled.has(deck[i + step])) continue;
           incomingZeroPage[i + step] = true;
+          incomingAdd[i + step] += floatBonus;
           auraLinks.push({
             fromCardId: cardId,
             toCardId: deck[i + step],
-            label: daylight ? "日光浮游 0页" : "浮游 0页",
+            label: `浮游不占页 +${Math.round(floatBonus * 100)}%`,
             accent: "sky",
           });
         }
         break;
       }
       case "058": {
-        // 秘密录像带出租店: immediate right card gets 25%..45% retrigger chance
+        // 秘密录像带出租店: immediate right card gets 25%..49% retrigger chance (caps naturally at 100%)
         if (i + 1 < n && enabled.has(deck[i + 1])) {
-          const chance = Math.min(0.65, lerp(0.25, 0.45, effectiveLevel, 5) * effectiveMult);
-          incomingRetrigger[i + 1] = Math.min(0.75, incomingRetrigger[i + 1] + chance);
+          const chance = Math.min(1, (resolveCardLevelValue("058", behaviorLevel, 25) / 100) * mimicScale * ownSelfScale);
+          incomingRetrigger[i + 1] = Math.min(1, incomingRetrigger[i + 1] + chance);
           auraLinks.push({
             fromCardId: cardId,
             toCardId: deck[i + 1],
-            label: `再触发 ${Math.round(chance * 100)}%`,
+            label: `再次触发 ${Math.round(chance * 100)}%`,
             accent: "violet",
           });
         }
         break;
       }
       case "062": {
-        // 国王俱乐部: immediate right card time flows ×2 (up to ×3 when amplified)
+        // 国王俱乐部: immediate right card time speed +100%..+220% (additive, zero cap!)
         if (i + 1 < n && enabled.has(deck[i + 1])) {
-          const factor = Number(Math.min(3, 1 + 1 * effectiveMult).toFixed(2));
-          incomingSpeed[i + 1] *= factor;
+          const spd = Number(((resolveCardLevelValue("062", behaviorLevel, 100) / 100) * mimicScale * ownSelfScale).toFixed(3));
+          incomingSpeedAdd[i + 1] += spd;
           auraLinks.push({
             fromCardId: cardId,
             toCardId: deck[i + 1],
-            label: `时间折叠 ×${factor}`,
+            label: `时间加速 +${Math.round(spd * 100)}%`,
             accent: "sun",
           });
         }
         break;
       }
       case "unnumbered-antique-clock": {
-        // 412 古董钟: immediate right card speed +20%..+40%
+        // 古董钟: immediate right card time speed +20%..+50% (additive)
         if (i + 1 < n && enabled.has(deck[i + 1])) {
-          const spd = lerp(0.2, 0.4, effectiveLevel, 5) * effectiveMult;
-          incomingSpeed[i + 1] *= 1 + spd;
+          const spd = Number(((resolveCardLevelValue("unnumbered-antique-clock", behaviorLevel, 20) / 100) * mimicScale * ownSelfScale).toFixed(3));
+          incomingSpeedAdd[i + 1] += spd;
           auraLinks.push({
             fromCardId: cardId,
             toCardId: deck[i + 1],
-            label: `钟摆加速 +${Math.round(spd * 100)}%`,
+            label: `时间加速 +${Math.round(spd * 100)}%`,
             accent: "sun",
           });
         }
         break;
       }
       case "7018": {
-        // 奇顿: all 【生物】 cards to the right get +10%..+20% double-proc chance
-        const dbl = Math.min(0.45, lerp(0.1, 0.2, effectiveLevel, 5) * effectiveMult);
+        // 奇顿: all 【生物】 cards to the right get +10%..+28% double-proc chance (caps naturally at 100%)
+        const dbl = Math.min(1, (resolveCardLevelValue("7018", behaviorLevel, 10) / 100) * mimicScale * ownSelfScale);
         for (let j = i + 1; j < n; j += 1) {
           if (enabled.has(deck[j]) && hasCardTag(deck[j], "creature")) {
-            incomingDouble[j] = Math.min(0.85, incomingDouble[j] + dbl);
+            incomingDouble[j] = Math.min(1, incomingDouble[j] + dbl);
             auraLinks.push({
               fromCardId: cardId,
               toCardId: deck[j],
-              label: `奇鱼双倍 +${Math.round(dbl * 100)}%`,
+              label: `生物双倍 +${Math.round(dbl * 100)}%`,
               accent: "sea",
             });
           }
@@ -567,7 +649,7 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
       retriggerChance: Number(incomingRetrigger[i].toFixed(3)),
       extraDoubleChance: Number(incomingDouble[i].toFixed(3)),
       pageCost: Number(Math.max(0, pageCost).toFixed(2)),
-      bonusPages: canApply ? bonusPages : 0,
+      bonusPages: canApply ? Number(bonusPages.toFixed(2)) : 0,
       subMods,
       active: canApply,
       mimicCardId,
@@ -576,15 +658,10 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   }
 
   const basePages = Math.max(3, Math.floor(Number(input.basePages) || 3));
-  const totalBonusPages = slots.reduce((s, slot) => s + slot.bonusPages, 0);
-  const totalCapacity = Math.min(BOOK_MAX_PAGES, basePages + totalBonusPages);
+  const totalBonusPages = Number(slots.reduce((s, slot) => s + slot.bonusPages, 0).toFixed(2));
+  const totalCapacity = Math.min(BOOK_MAX_PAGES, Number((basePages + totalBonusPages).toFixed(2)));
 
-  // Two-phase page activation:
-  // Phase 1 reserves net capacity-expanding cards (e.g. 002 +4, 057 +2, hatched 039 +2,
-  // 035 +1/+3/+5, SS expand +1, or 000/079 supplying >= own page cost via expand)
-  // regardless of deck position, so overflowing by 1 page never evicts back-row
-  // capacity cards into a cascading collapse.
-  // Phase 2 allocates remaining pages strictly left-to-right to all other cards.
+  // Two-phase page activation
   const reservedIndices = new Set<number>();
   let usedPages = 0;
   for (let i = 0; i < slots.length; i += 1) {
@@ -612,6 +689,10 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   const emptyPages = Math.max(0, Number((totalCapacity - usedPages).toFixed(2)));
   const byCardId = new Map(slots.map((s) => [s.cardId, s]));
   const requiredPages = Number(slots.reduce((sum, slot) => sum + slot.pageCost, 0).toFixed(2));
+  const maxActiveEffectiveMult = slots.reduce(
+    (best, slot) => (slot.active && slot.effectiveMult > best ? slot.effectiveMult : best),
+    1,
+  );
 
   return {
     slots,
@@ -623,7 +704,8 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     usedPages,
     overCapacity: slots.some((slot) => !slot.active),
     emptyPages,
-    hasNegativeImmunity: false,
+    hasNegativeImmunity: slots.some((s) => s.active && (s.cardId === "073" || s.mimicCardId === "073")),
     auraLinks,
+    maxActiveEffectiveMult,
   };
 }

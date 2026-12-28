@@ -595,8 +595,12 @@ export interface JourneyEventMods {
   eventRewardMult?: number;
   eventGaugeThresholdMult?: number;
   hasIfTvPreview?: boolean;
+  ifTvRerolls?: number;
+  ifTvFinalPositive?: boolean;
   hasDarkJade?: boolean;
+  darkJadeCoins?: number;
   hasAlexandrite?: boolean;
+  alexandriteMult?: number;
   hasRulerInvite?: boolean;
   hasTrueSword?: boolean;
   immuneEventNegative?: boolean;
@@ -817,17 +821,27 @@ export function triggerJourneyEvent(
     if (!prev) {
       throw Object.assign(new Error("当前没有待切换的如果电视频道。"), { code: "NO_TV_PREVIEW", status: 409 });
     }
-    if (prev.rerolled) {
-      throw Object.assign(new Error("本次事件已经使用过换台机会。"), { code: "TV_ALREADY_REROLLED", status: 409 });
+    const maxRerolls = Math.max(1, Math.floor(Number(mods.ifTvRerolls) || 1));
+    const usedRerolls = prev.rerollCount !== undefined ? Math.floor(Number(prev.rerollCount) || 0) : (prev.rerolled ? 1 : 0);
+    if (usedRerolls >= maxRerolls) {
+      throw Object.assign(new Error("本次事件已经用完换台机会。"), { code: "TV_ALREADY_REROLLED", status: 409 });
     }
-    const nextKind = rollDynamicNature(random, gate, mods, prev.kind);
-    const nextPreview = makePreview(nextKind, true, random);
+    const nextUsed = usedRerolls + 1;
+    const remainRerolls = Math.max(0, maxRerolls - nextUsed);
+    const isFinalReroll = remainRerolls === 0;
+    const nextKind = isFinalReroll && mods.ifTvFinalPositive
+      ? "fortune"
+      : rollDynamicNature(random, gate, mods, prev.kind);
+    const nextPreview: PendingEventPreview = {
+      ...makePreview(nextKind, remainRerolls === 0, random),
+      rerollCount: nextUsed,
+    };
     bookState.pendingEventPreview = nextPreview;
     return {
       kind: "tv_preview",
       nature: nextKind,
       title: nextPreview.title,
-      subtitle: "如果电视 · 已换台（0 次剩余）",
+      subtitle: `如果电视 · 已换台（${remainRerolls} 次剩余）`,
       narration: nextPreview.hint,
       rewardText: "点击「进入本频道」立即触发该事件",
       coinsDelta: 0,
@@ -1071,9 +1085,10 @@ export function triggerJourneyEvent(
     gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
 
-    // 073 黑暗翡翠: turn misfortune into windfall!
+    // 073 黑暗翡翠: turn misfortune into level-scaled windfall!
     if (mods.hasDarkJade) {
-      const windfall = Math.round(tw.coinPenalty * 2.5 * rewardMult);
+      const baseWindfall = Math.max(Math.round(Number(mods.darkJadeCoins) || 25), Math.round(tw.coinPenalty * 2.5));
+      const windfall = Math.round(baseWindfall * rewardMult);
       const res: TriggerJourneyResult = {
         kind: "twist",
         nature: "negative",
@@ -1136,7 +1151,8 @@ export function triggerJourneyEvent(
   // never spawning a premature castle quiz encounter on the Journey bar.
   if (mods.hasAlexandrite && random() < 0.5) {
     const jackpot = random() < 0.72;
-    const coins = jackpot ? Math.round(52 * rewardMult) : -8;
+    const alexMult = Math.max(1, Number(mods.alexandriteMult) || 1);
+    const coins = jackpot ? Math.round(52 * alexMult * rewardMult) : -8;
     const freePacks: Record<string, number> = jackpot ? { dorias: 1 } : {};
     gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;

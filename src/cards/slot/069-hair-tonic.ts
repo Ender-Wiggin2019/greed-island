@@ -1,13 +1,13 @@
-import { interpolateLevelStat } from "../core/level-math.ts";
+import { resolveCardLevelValue } from "../core/growth-curves.ts";
 import type { CardDefinition } from "../core/types.ts";
 
 const MIN_MS = 60 * 1000;
 const MAX_HAIR_STACKS = 8;
 
 const LEVEL_STAT = Object.freeze({
-  label: "基础产金",
+  label: "单份产金",
   min: 15,
-  max: 23,
+  max: 27,
   unit: "coin" as const,
 });
 
@@ -23,7 +23,7 @@ export const card069HairTonic: CardDefinition = {
     shortTitle: "长老生发",
     category: "treasury",
     mode: "half_tile",
-    maxLevel: 5,
+    maxLevel: 7,
     accent: "leaf",
     icon: "jar",
     isTimedOutput: true,
@@ -43,7 +43,7 @@ export const card069HairTonic: CardDefinition = {
         entry.custom = { ...(entry.custom || {}), hairStacks: nextStacks };
       }
       return {
-        unitCoins: interpolateLevelStat(LEVEL_STAT, effectiveLevel) * (1 + nextStacks * 0.1),
+        unitCoins: resolveCardLevelValue("069", effectiveLevel, 15) * (1 + nextStacks * 0.1),
       };
     },
   },

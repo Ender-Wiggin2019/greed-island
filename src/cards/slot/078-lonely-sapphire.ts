@@ -1,13 +1,13 @@
 import { ECONOMY } from "../../domain/economy-config.ts";
-import { interpolateLevelStat } from "../core/level-math.ts";
+import { resolveCardLevelValue } from "../core/growth-curves.ts";
 import type { CardDefinition } from "../core/types.ts";
 
 const MIN_MS = 60 * 1000;
 
 const LEVEL_STAT = Object.freeze({
-  label: "基础产金",
+  label: "单份产金",
   min: 22,
-  max: 34,
+  max: 40,
   unit: "coin" as const,
 });
 
@@ -23,7 +23,7 @@ export const card078LonelySapphire: CardDefinition = {
     shortTitle: "孤独蓝宝石",
     category: "treasury",
     mode: "half_tile",
-    maxLevel: 5,
+    maxLevel: 7,
     accent: "sky",
     icon: "pouch",
     isTimedOutput: true,
@@ -41,7 +41,7 @@ export const card078LonelySapphire: CardDefinition = {
     computeUnitCoins: ({ effectiveLevel, buffs }) => {
       const emptyBonus = 1 + Math.min(ECONOMY.sapphireMaxEmpty, Math.max(0, buffs.emptyPages)) * ECONOMY.sapphireEmpty;
       return {
-        unitCoins: interpolateLevelStat(LEVEL_STAT, effectiveLevel) * emptyBonus,
+        unitCoins: resolveCardLevelValue("078", effectiveLevel, 22) * emptyBonus,
       };
     },
     formatStatusLine: ({ charges, maxCharges, ready, coinNote, buffs }) => {

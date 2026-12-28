@@ -15,6 +15,15 @@
 
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import type { CardCatalogEntry } from "./types.ts";
+import {
+  CURVE_BCD_7,
+  CURVE_SS_3,
+  EGG_HATCH_EXP,
+  MASTER_EGG_SET,
+  computeCardLevelById,
+  getCardGrowthSpec,
+  migrateCardExpV2ToV3,
+} from "../cards/core/growth-curves.ts";
 
 /** Normal duplicate = +1 copy; Full-Art pack pull = +3 copies */
 export const DUPLICATE_NORMAL_COPIES = 1;
@@ -26,15 +35,15 @@ export const DUPLICATE_ALT_EXP = DUPLICATE_ALT_COPIES;
 
 export const FULL_ART_PRIMARY_BOOST = 0.15; // +15% primary effect (+25% with hatched 038)
 
-/** Cumulative 5-tier copy thresholds: [0, 1, 3, 8, 18]. */
-export const DEFAULT_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, 1, 3, 8, 18]);
-/** Incremental 1 / 3 -> cumulative [0, 1, 4] */
-export const THREE_TIER_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, 1, 4]);
+/** Cumulative default 7-tier copy thresholds: [0, 1, 3, 6, 10, 16, 24]. */
+export const DEFAULT_EXP_THRESHOLDS: readonly number[] = CURVE_BCD_7;
+/** SS 3-tier copy thresholds: [0, 4, 12] (increments 4 / 8). */
+export const THREE_TIER_EXP_THRESHOLDS: readonly number[] = CURVE_SS_3;
 /** Unified egg hatch threshold (12 warm/time units, or 100% hatch bar) */
-export const EGG_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, 12]);
+export const EGG_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, EGG_HATCH_EXP]);
 
-/** Persisted marker for the current copy-growth tuning. */
-export const CARD_GROWTH_VERSION = 2;
+/** Persisted marker for the current copy-growth tuning (v3: SS 3-tier, all other 107 cards 7-tier). */
+export const CARD_GROWTH_VERSION = 3;
 
 /** Legacy v5 thresholds used for lossless pre-v6 save migration. */
 const LEGACY_V5_THRESHOLDS = [0, 6, 16, 32, 56];
@@ -71,7 +80,14 @@ export function duplicateExpForVariant(variant: "normal" | "alt" | string): numb
   return variant === "alt" ? DUPLICATE_ALT_COPIES : DUPLICATE_NORMAL_COPIES;
 }
 
-export function expThresholdsForCard(maxLevel = 5, isEgg = false): readonly number[] {
+export function expThresholdsForCard(maxLevel = 7, isEgg = false, cardId?: string): readonly number[] {
+  if (cardId) {
+    const spec = getCardGrowthSpec(cardId);
+    if (spec) {
+      if (spec.hatchExp > 0) return [0, spec.hatchExp];
+      return spec.thresholds;
+    }
+  }
   if (isEgg) return EGG_EXP_THRESHOLDS;
   if (maxLevel <= 1) return [0];
   if (maxLevel === 2) return [0, 12];
@@ -106,29 +122,62 @@ function mapExpBetweenThresholds(
   return newFloor + Math.max(0, Math.min(newSpan - 1, step));
 }
 
+const OLD_V2_THREE_TIER_SET: ReadonlySet<string> = new Set([
+  "005", "012", "035", "055", "060", "061", "063", "072", "091", "099", "585",
+  "032", "033", "064", "065", "066", "067", "068", "070", "071", "086", "092",
+]);
+
 /**
  * Lossless migration helper from pre-v6 abstract XP (0/6/16/32/56) into the
- * current copy scale. This intentionally targets the current thresholds in a
- * single pass; it must not route through the old schema-6 scale.
+ * current copy scale. Routes through v2 level preservation directly into v3.
  */
-export function migrateLegacyExpToCopies(legacyExp: number, maxLevel = 5, isEgg = false): number {
+export function migrateLegacyExpToCopies(
+  legacyExp: number,
+  maxLevel?: number,
+  isEgg = false,
+  cardId?: string,
+  hatched = false,
+): number {
   const safe = Math.max(0, Math.floor(Number(legacyExp) || 0));
-  if (safe === 0) return 0;
-  if (isEgg) return Math.min(12, safe);
-  const newThresholds = expThresholdsForCard(maxLevel, false);
-  const oldThresholds = maxLevel === 3 ? [0, 8, 22] : LEGACY_V5_THRESHOLDS;
-  return mapExpBetweenThresholds(safe, oldThresholds, newThresholds);
+  const resolvedEgg = isEgg || Boolean(cardId && MASTER_EGG_SET.has(cardId));
+  if (safe === 0) return hatched && resolvedEgg ? EGG_HATCH_EXP : 0;
+  if (resolvedEgg) return hatched ? Math.max(EGG_HATCH_EXP, safe) : Math.min(EGG_HATCH_EXP, safe);
+  const oldMax = maxLevel ?? (cardId && OLD_V2_THREE_TIER_SET.has(cardId) ? 3 : 5);
+  const oldV2Thresholds = oldMax === 3 ? [0, 1, 4] : [0, 1, 3, 8, 18];
+  const oldV5Thresholds = oldMax === 3 ? [0, 8, 22] : LEGACY_V5_THRESHOLDS;
+  const v2Exp = mapExpBetweenThresholds(safe, oldV5Thresholds, oldV2Thresholds);
+  return cardId ? migrateCardExpV2ToV3(cardId, v2Exp, { hatched }) : mapExpBetweenThresholds(safe, oldV5Thresholds, expThresholdsForCard(oldMax, false));
 }
 
 /**
- * One-time migration for schema-6 copy progress after the threshold rebalance.
- * It preserves the existing level and rounds partial progress upward so the
- * new integer meter never shows less progress than the old meter did.
+ * One-time migration for schema-6 copy progress after threshold rebalances
+ * (v1 [0,1,3,7,15] -> v2 [0,1,3,8,18] -> v3 per-card SS 3-tier / 7-tier).
  */
-export function migrateV6CopiesToCurrent(exp: number, maxLevel = 5, isEgg = false): number {
+export function migrateV6CopiesToCurrent(
+  exp: number,
+  maxLevel?: number,
+  isEgg = false,
+  cardId?: string,
+  prevGrowthVersion = 1,
+  hatched = false,
+): number {
   const safe = Math.max(0, Math.floor(Number(exp) || 0));
-  if (safe === 0 || isEgg || maxLevel === 3) return safe;
-  return mapExpBetweenThresholds(safe, LEGACY_V6_THRESHOLDS, expThresholdsForCard(maxLevel, false), {
+  const resolvedEgg = isEgg || Boolean(cardId && MASTER_EGG_SET.has(cardId));
+  if (resolvedEgg) {
+    if (hatched) return Math.max(EGG_HATCH_EXP, safe);
+    return safe;
+  }
+  if (safe === 0) return 0;
+  const oldMax = maxLevel ?? (cardId && OLD_V2_THREE_TIER_SET.has(cardId) ? 3 : 5);
+  // First normalize growthVersion < 2 (old 0/1/3/7/15) into v2 (0/1/3/8/18)
+  const v2Exp =
+    prevGrowthVersion < 2 && oldMax !== 3
+      ? mapExpBetweenThresholds(safe, LEGACY_V6_THRESHOLDS, [0, 1, 3, 8, 18], { preservePartialRatio: true })
+      : safe;
+  if (cardId && getCardGrowthSpec(cardId)) {
+    return migrateCardExpV2ToV3(cardId, v2Exp, { hatched });
+  }
+  return mapExpBetweenThresholds(v2Exp, oldMax === 3 ? [0, 1, 4] : [0, 1, 3, 8, 18], expThresholdsForCard(oldMax, false), {
     preservePartialRatio: true,
   });
 }
@@ -143,19 +192,34 @@ export function overflowCoinRefundByRank(rank: string | null | undefined, varian
 
 export function computeCardLevelFromExp(
   exp: number,
-  maxLevel = 5,
+  maxLevel = 7,
   isEgg = false,
+  cardId?: string,
+  hatched = false,
 ): {
   level: number;
   maxLevel: number;
   exp: number;
   nextExp: number | null;
-  /** Copies needed within the current level step (e.g., 1, 2, 4, or 8) */
+  /** Copies needed within the current level step */
   stepCopies: number;
   stepNeed: number | null;
   progress: number;
   maxed: boolean;
 } {
+  if (cardId && getCardGrowthSpec(cardId)) {
+    const res = computeCardLevelById(cardId, exp, { hatched });
+    return {
+      level: res.level,
+      maxLevel: res.maxLevel,
+      exp: res.exp,
+      nextExp: res.nextExp,
+      stepCopies: res.stepCopies,
+      stepNeed: res.stepNeed,
+      progress: res.progress,
+      maxed: res.maxed,
+    };
+  }
   const thresholds = expThresholdsForCard(maxLevel, isEgg);
   const safeExp = Math.max(0, Math.floor(Number(exp) || 0));
   let level = 1;

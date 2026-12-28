@@ -1,5 +1,5 @@
 import { ECONOMY } from "../../domain/economy-config.ts";
-import { interpolateLevelStat } from "../core/level-math.ts";
+import { resolveCardLevelValue } from "../core/growth-curves.ts";
 import type { CardDefinition } from "../core/types.ts";
 
 const MIN_MS = 60 * 1000;
@@ -7,7 +7,7 @@ const MIN_MS = 60 * 1000;
 const LEVEL_STAT = Object.freeze({
   label: "稿酬倍率",
   min: 1,
-  max: 1.32,
+  max: 1.6,
   unit: "mult" as const,
 });
 
@@ -23,7 +23,7 @@ export const card093LifeEncyclopedia: CardDefinition = {
     shortTitle: "人生图鉴",
     category: "treasury",
     mode: "half_tile",
-    maxLevel: 5,
+    maxLevel: 7,
     accent: "sun",
     icon: "dictionary",
     isTimedOutput: true,
@@ -43,7 +43,7 @@ export const card093LifeEncyclopedia: CardDefinition = {
         ECONOMY.catalogFirst * Math.min(catalogCount, ECONOMY.catalogBreak) +
         ECONOMY.catalogLater * Math.max(0, catalogCount - ECONOMY.catalogBreak);
       return {
-        unitCoins: 12 + Math.floor(catalogValue) * interpolateLevelStat(LEVEL_STAT, effectiveLevel),
+        unitCoins: 12 + Math.floor(catalogValue) * resolveCardLevelValue("093", effectiveLevel, 1),
       };
     },
   },

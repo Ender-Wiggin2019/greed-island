@@ -60,6 +60,7 @@ import {
   drawPack,
   drawStarterPack,
   eligibleCards,
+  endgamePackConfigs,
   findMilestonePack,
   findPack,
   isPaidOpeningPackId,
@@ -1490,7 +1491,9 @@ export function createRuntime(options) {
       // trade_ten is a canonical paid special opening, intentionally absent
       // from the ordinary pack list. Never trust a caller-supplied pack
       // object/config for this id.
-      const pack = packId === TEN_DRAW_PACK.id ? TEN_DRAW_PACK : findPack(packs, packId);
+      const pack = packId === TEN_DRAW_PACK.id
+        ? TEN_DRAW_PACK
+        : (findPack(packs, packId) ?? findPack(endgamePackConfigs(config.packCosts), packId));
       if (!pack) throw new HttpError(404, 'PACK_NOT_FOUND', 'Unknown pack');
       const body = await readJson(request, config.maxBodyBytes);
       if (body.expectedUserId !== undefined && body.expectedUserId !== auth.user.id) throw new HttpError(409, 'SESSION_CHANGED', 'Account changed before purchase');
@@ -1694,6 +1697,9 @@ export function createRuntime(options) {
             ownsDice,
             ownsPaladin,
             hasDarkJade,
+            rewardMult: bookView.book?.riskDiceRewardMult ?? 1,
+            darkJadeCoins: bookView.book?.darkJadeCoins ?? 25,
+            paladinLuckBonus: bookView.book?.paladinLuckBonus ?? 10,
             random,
           }),
         });
@@ -1796,7 +1802,7 @@ export function createRuntime(options) {
           ? STARTER_PACK
           : (row.pack_id === TEN_DRAW_PACK.id
             ? TEN_DRAW_PACK
-            : (findMilestonePack(row.pack_id) ?? findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' }));
+            : (findMilestonePack(row.pack_id) ?? findPack(packs, row.pack_id) ?? findPack(endgamePackConfigs(config.packCosts), row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' }));
         return {
           openingId: row.id,
           idempotencyKey: row.idempotency_key,

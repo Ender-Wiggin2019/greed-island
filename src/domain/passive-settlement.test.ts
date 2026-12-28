@@ -108,8 +108,8 @@ test("263 villager payout uses effective slot units and remains compatible with 
   );
 
   assert.equal(buffs.villagerCount, 2, "035 still counts as a second villager source");
-  assert.equal(buffs.villagerCoinUnits, 2.1, "074 amplifies only its immediate right 035 source");
-  assert.equal(scaled.coinsDelta, Math.round(VILLAGER_JOURNEY_COINS * 2.1));
+  assert.equal(buffs.villagerCoinUnits, 2.08, "074 amplifies only its immediate right 035 source (+8% at Lv.1)");
+  assert.equal(scaled.coinsDelta, Math.round(VILLAGER_JOURNEY_COINS * 2.08));
 
   const legacy = { ...scaled, coinsDelta: 0 };
   applyPostEventPassives(state, legacy, { activeDeck, villagerCount: 2 });

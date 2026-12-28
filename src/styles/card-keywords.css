@@ -7,6 +7,14 @@
 :is(.gi-keyword, .gi-card-attribute, .gi-dev-tag)[data-kind="consumable"] { --kw: #ffacbb; }
 :is(.gi-keyword, .gi-card-attribute, .gi-dev-tag)[data-kind="spell"] { --kw: #efbafa; }
 
+mark.gi-keyword[data-kind="glossary"] {
+  background: color-mix(in srgb, var(--sun, #ffd23f) 24%, transparent);
+  color: inherit;
+  border-bottom: 1.5px dotted currentColor;
+  border-radius: .18em;
+  cursor: help;
+}
+
 mark.gi-keyword {
   background: var(--kw);
   color: var(--ink-900, #211436);

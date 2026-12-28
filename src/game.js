@@ -84,6 +84,24 @@ export const series = {
     tag: "三层景深",
     desc: "最高稀有度的全幅卡。转动卡面，前景与远景会随之移动。",
   },
+  rare_ten: {
+    title: "稀有十连包",
+    en: "RARE TEN-PULL",
+    tag: "十连必出 S+",
+    desc: "连开 10 张 A/S/SS 指定卡，至少 1 张 S 或 SS 级，重复经验 ×3。",
+  },
+  full_art_ten: {
+    title: "全幅十连包",
+    en: "FULL ART TEN-PULL",
+    tag: "十张全幅",
+    desc: "连开 10 张全幅异画卡，必定附带副词条且至少 1 条 S/SS 级副词条。",
+  },
+  stereo_ten: {
+    title: "星耀立体十连包",
+    en: "STEREO TEN-PULL",
+    tag: "十张立体",
+    desc: "连开 10 张立体全幅卡（优先未收录），至少 1 条 S/SS 级副词条。",
+  },
 };
 
 export const fullArtTypeName = { slot: "指定卡", item: "道具卡", spell: "咒语卡" };

@@ -42,6 +42,7 @@ import {
   computePendingMilestones,
   drawMilestonePack,
   drawStarterPack,
+  endgamePackConfigs,
   findMilestonePack,
   packConfigs,
 } from "../src/game-rules.js";
@@ -57,7 +58,11 @@ import { basePagesFor, effectivePackCost, evaluateBookDeck, MAX_BOOK_CARDS, isGa
 const CATALOG = rawCatalog.map((c) => ({ ...c, id: String(c.id) }));
 const CATALOG_BY_ID = new Map(CATALOG.map((c) => [c.id, c]));
 const MIN_MS = 60_000;
-const RAIL_ORDER = ["stereo_art", "full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "relic"];
+const RAIL_ORDER = [
+  "stereo_art", "full_art",
+  "stereo_ten", "full_art_ten", "rare_ten",
+  "rare", "slot_trio", "pure_slot", "spell", "dorias", "relic",
+];
 const STARTER_PACK_COUNT = PACK_LADDER.filter((p) => p.starterUnlocked).length;
 const TOTAL_PACK_COUNT = PACK_LADDER.length;
 const UNLOCKABLE_PACK_IDS = PACK_LADDER.filter((p) => !p.starterUnlocked).map((p) => p.id);
@@ -294,7 +299,7 @@ function paidPackPrices({ bookState, packById, owned, alts, coins, luck, now }) 
   return (id) => {
     if (bookState.freePacks?.[id] > 0 && id !== "stereo_art") return 0;
     const rate = effectiveRateForPack(id, pricing.discountRate, pricing.streakDiscount, bookState.activeTempBuffs, now);
-    return effectivePackCost(packById.get(id).cost, rate, { maxRate: 0.8 });
+    return effectivePackCost(packById.get(id).cost, rate);
   };
 }
 
@@ -413,7 +418,7 @@ export function simulatePlayer({
   const startNow = 1_760_000_000_000;
   let now = startNow;
 
-  const packs = packConfigs(overrides.packCosts);
+  const packs = [...packConfigs(overrides.packCosts), ...endgamePackConfigs(overrides.packCosts)];
   const packById = new Map(packs.map((p) => [p.id, p]));
   const starterCoins = Number.isFinite(Number(overrides.starterCoins))
     ? Math.max(0, Math.floor(Number(overrides.starterCoins)))
@@ -628,7 +633,10 @@ export function simulatePlayer({
           ownedCardIds: owned,
           altCardIds: alts,
         });
-        for (const v of views) {
+        const orderedViews = [...views].sort((a, b) =>
+          a.cardId === "099" ? -1 : b.cardId === "099" ? 1 : 0,
+        );
+        for (const v of orderedViews) {
           if (!AUTO_WIDGET_IDS.has(v.cardId)) continue;
           if (v.status !== "ready") continue;
           // 006 wine: let it age slightly for better yield unless full
@@ -727,8 +735,16 @@ export function simulatePlayer({
       }
 
       // 3. Main shop / journey / free-voucher loop
+      // Phase B removes hard multiplier/deck-size/discount caps, so maxed 50+ card Lv.7
+      // decks can legitimately earn 1,800+ coins per check-in and spend them at ~70%
+      // multiplicative discounts (~650 steps including triggered journeys & free packs).
+      // Allow up to 1,500 steps while tripping guardHits immediately if 120+ paid packs
+      // ever fail to reduce the wallet (catches any infinite-money loop instantly).
+      const MAX_CHECKIN_LOOP = 1500;
+      const startLoopCoins = coins;
+      let paidInLoop = 0;
       let guard = 0;
-      while (guard++ < 80) {
+      while (guard++ < MAX_CHECKIN_LOOP) {
         // Ack any queued unlock banners
         if (Array.isArray(bookState.pendingUnlocks) && bookState.pendingUnlocks.length > 0) {
           for (const pid of [...bookState.pendingUnlocks]) {
@@ -881,7 +897,12 @@ export function simulatePlayer({
           freeOpenedThisMinute += 1;
         } else {
           paidPacksCount += 1;
+          paidInLoop += 1;
           firstPaid[buyId] ??= m;
+          if (paidInLoop >= 120 && coins >= startLoopCoins) {
+            guard = MAX_CHECKIN_LOOP + 1;
+            break;
+          }
         }
         totalCardsPulled += res.draws.length + (res.bonusDraws?.length || 0);
         log(m, `购买「${pack.name}」(-${res.chargeCost} 金币, ${res.draws.length}张) · 余额 ${coins}`);
@@ -892,7 +913,7 @@ export function simulatePlayer({
         }
         syncDeck(m);
       }
-      if (guard > 80) guardHits += 1;
+      if (guard > MAX_CHECKIN_LOOP) guardHits += 1;
     }
 
     if (unlocksThisMinute > maxSimultaneousUnlocks) maxSimultaneousUnlocks = unlocksThisMinute;

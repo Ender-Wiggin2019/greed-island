@@ -1,12 +1,12 @@
-import { interpolateLevelStat } from "../../core/level-math.ts";
+import { resolveCardLevelValue } from "../../core/growth-curves.ts";
 import type { CardDefinition } from "../../core/types.ts";
 
 const MIN_MS = 60 * 1000;
 
 const LEVEL_STAT = Object.freeze({
-  label: "每颗金果",
+  label: "单颗果实产金",
   min: 14,
-  max: 22,
+  max: 26,
   unit: "coin" as const,
 });
 
@@ -22,7 +22,7 @@ export const card009TreeOfPlenty: CardDefinition = {
     shortTitle: "丰收之树",
     category: "treasury",
     mode: "half_tile",
-    maxLevel: 5,
+    maxLevel: 7,
     accent: "leaf",
     icon: "tree",
     isTimedOutput: true,
@@ -37,7 +37,7 @@ export const card009TreeOfPlenty: CardDefinition = {
     shortYield: true,
     soundCue: "coin",
     computeUnitCoins: ({ effectiveLevel }) => ({
-      unitCoins: interpolateLevelStat(LEVEL_STAT, effectiveLevel),
+      unitCoins: resolveCardLevelValue("009", effectiveLevel, 14),
     }),
     onClaim: ({ title, accrued, coins, doubleProc }) => {
       if (accrued < 6) return;

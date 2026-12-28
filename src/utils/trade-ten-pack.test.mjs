@@ -203,7 +203,7 @@ test("trade_ten progression coefficients scale with 10x basic journey gain and s
   const opened = resolvePackOpen({
     bookState,
     pack: TEN_DRAW_PACK,
-    expectedCost: 190, // Lv1 027 gives 5% passive shop discount (200 -> 190)
+    expectedCost: 180, // Lv1 027 gives 10% passive shop discount (200 -> 180)
     catalog: CATALOG,
     catalogById: CATALOG_BY_ID,
     collection: owned,
@@ -213,7 +213,7 @@ test("trade_ten progression coefficients scale with 10x basic journey gain and s
     now: NOW,
   });
 
-  assert.equal(opened.chargeCost, 190);
+  assert.equal(opened.chargeCost, 180);
   assert.equal(bookState.eventGauge.max, 170);
   assert.equal(bookState.eventGauge.current, 150);
   assert.equal(bookState.eventGauge.overflowStored, 0);

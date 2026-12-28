@@ -232,7 +232,7 @@ export function rollSubAffixV5(options: RollSubAffixOptions = {}): SubAffix | nu
 
   const isAlt = variant === "alt";
   if (!isAlt && !guaranteed) {
-    const chance = Math.min(0.95, NORMAL_SUB_AFFIX_CHANCE * Math.max(1, awakenRateMult));
+    const chance = Math.min(1, NORMAL_SUB_AFFIX_CHANCE * Math.max(1, awakenRateMult));
     if (random() >= chance) return null;
   }
 

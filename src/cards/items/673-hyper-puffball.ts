@@ -1,12 +1,12 @@
-import { interpolateLevelStat } from "../core/level-math.ts";
+import { resolveCardLevelValue } from "../core/growth-curves.ts";
 import type { CardDefinition } from "../core/types.ts";
 
 const MIN_MS = 60 * 1000;
 
 const LEVEL_STAT = Object.freeze({
-  label: "每份产金",
+  label: "单份产金",
   min: 6,
-  max: 10,
+  max: 12,
   unit: "coin" as const,
 });
 
@@ -23,13 +23,13 @@ export const card673HyperPuffball: CardDefinition = {
     shortTitle: "绿球藻",
     category: "treasury",
     mode: "half_tile",
-    maxLevel: 5,
+    maxLevel: 7,
     accent: "leaf",
     icon: "pouch",
     isTimedOutput: true,
     cooldownMs: 5 * MIN_MS,
     actionLabel: "领取",
-    effectLine: "不占页（0 页）的免费【生物】伙伴，每 5 分钟微产金币",
+    effectLine: "不占书页的生物伙伴，每 5 分钟产出金币",
   }),
   chargeAccrual: {
     intervalMs: 5 * MIN_MS,
@@ -38,7 +38,7 @@ export const card673HyperPuffball: CardDefinition = {
     shortYield: true,
     soundCue: "coin",
     computeUnitCoins: ({ effectiveLevel }) => ({
-      unitCoins: interpolateLevelStat(LEVEL_STAT, effectiveLevel),
+      unitCoins: resolveCardLevelValue("673", effectiveLevel, 6),
     }),
   },
   presentation: {
