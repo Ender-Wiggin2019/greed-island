@@ -42,7 +42,7 @@ export interface AccrualSnapshot {
   readonly progressRatio: number;
 }
 
-export function computeAccrualInterval(baseMs: number, effectiveSpeed: number, minMs = 30_000): number {
+export function computeAccrualInterval(baseMs: number, effectiveSpeed: number, minMs = 1_000): number {
   return Math.max(minMs, Math.round(baseMs / Math.max(0.5, effectiveSpeed)));
 }
 

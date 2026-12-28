@@ -155,10 +155,11 @@ test("copy-growth hotfix migrates schema-6 progress once and pre-v6 progress dir
   const first = prepBook(schema6, { collection, catalog, catalogById, now }).bookState;
 
   assert.equal(first.growthVersion, CARD_GROWTH_VERSION);
-  assert.deepEqual(first.cardExp, { "022": 8, "013": 12, "048": 18 });
-  assert.equal(computeCardLevelFromExp(first.cardExp["022"]).level, 4);
-  assert.equal(computeCardLevelFromExp(first.cardExp["013"]).level, 4);
-  assert.equal(computeCardLevelFromExp(first.cardExp["048"]).level, 5);
+  // A-rank V3 thresholds: [0, 1, 3, 6, 11, 18, 27] — preserves Lv.4 / Lv.4 mid / Lv.5!
+  assert.deepEqual(first.cardExp, { "022": 6, "013": 8, "048": 11 });
+  assert.equal(computeCardLevelFromExp(first.cardExp["022"], 7, false, "022").level, 4);
+  assert.equal(computeCardLevelFromExp(first.cardExp["013"], 7, false, "013").level, 4);
+  assert.equal(computeCardLevelFromExp(first.cardExp["048"], 7, false, "048").level, 5);
 
   const reloaded = prepBook(JSON.parse(JSON.stringify(first)), { collection, catalog, catalogById, now }).bookState;
   assert.deepEqual(reloaded, first, "the persisted growth marker makes the migration idempotent");
@@ -167,7 +168,7 @@ test("copy-growth hotfix migrates schema-6 progress once and pre-v6 progress dir
     collection: { "022|normal": 1 }, catalog, catalogById, now,
   }).bookState;
   assert.equal(legacy.growthVersion, CARD_GROWTH_VERSION);
-  assert.equal(legacy.cardExp["022"], 8, "pre-v6 XP maps directly to current Lv.4 progress");
+  assert.equal(legacy.cardExp["022"], 6, "pre-v6 XP maps directly to current Lv.4 progress");
 
   const future = prepBook({ schemaVersion: 6, growthVersion: 9, cardExp: { "022": 7 } }, {
     collection: { "022|normal": 1 }, catalog, catalogById, now,

@@ -589,7 +589,7 @@ export default function Opening({
   const fmtNum = (n) => Number(n || 0).toLocaleString(locale);
   const id = opening.pack.id;
   const stageKey = opening.stageKey ?? opening.openingId;
-  const isTenDraw = id === TEN_DRAW_PACK.id;
+  const isTenDraw = id === TEN_DRAW_PACK.id || id === "rare_ten" || id === "full_art_ten" || id === "stereo_ten";
   const artSize = getOpeningArtSize(opening);
   const [lightDevice] = useState(() => prefersLightRendering());
   const isStarter = id === "starter";
@@ -2758,7 +2758,7 @@ export default function Opening({
   const buyAgainCost = packConfig
     ? buyAgainFreeCount > 0
       ? 0
-      : effectivePackCost(packConfig.cost, buyAgainRate, { maxRate: 0.8 })
+      : effectivePackCost(packConfig.cost, buyAgainRate)
     : Infinity;
   const fullArtComplete = packConfig?.id === "full_art" && fullArtRemaining === 0;
   const stereoArtComplete = packConfig?.id === "stereo_art" && stereoArtRemaining === 0;

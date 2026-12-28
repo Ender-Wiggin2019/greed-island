@@ -559,8 +559,9 @@ function writeBookStateBinary(enc, schema, book, countsMap, ownedAnyIdx, anchorM
   const bVer = Number(book.bookVersion) >= 2 ? Math.floor(Number(book.bookVersion)) : 2;
   const rVer = isSafeNonNegInt(book.rulesVersion) ? book.rulesVersion : 4;
   const sVer = isSafeNonNegInt(book.schemaVersion) ? book.schemaVersion : 6;
-  const gVer = isSafeNonNegInt(book.growthVersion) ? book.growthVersion : 2;
-  const stdVersions = bVer === 2 && rVer === 4 && sVer === 6 && gVer === 2;
+  const defaultGrowthVersion = schema.subVersion >= 6 ? 3 : 2;
+  const gVer = isSafeNonNegInt(book.growthVersion) ? book.growthVersion : defaultGrowthVersion;
+  const stdVersions = bVer === 2 && rVer === 4 && sVer === 6 && gVer === defaultGrowthVersion;
   enc.putBit(stdVersions, 3600);
   if (!stdVersions) {
     enc.putVarUInt(bVer);
@@ -1270,6 +1271,15 @@ function writeBookStateBinary(enc, schema, book, countsMap, ownedAnyIdx, anchorM
   if (schema.subVersion >= 3) {
     writeNenArenaSection(enc, schema, book.nenArena);
   }
+  // --- N. 066 Slimming Applied Targets (subVersion >= 6 only) ---
+  if (schema.subVersion >= 6) {
+    const slimIdx = [...new Set((Array.isArray(book.slimmingAppliedIds) ? book.slimmingAppliedIds : []).map(String))]
+      .map((id) => schema.COLLECTIBLE_INDEX.get(id))
+      .filter((i) => i !== undefined)
+      .sort((a, b) => a - b);
+    enc.putBit(slimIdx.length > 0, 1000);
+    if (slimIdx.length > 0) enc.putIndexSet(slimIdx, schema.COLLECTIBLE_IDS.length);
+  }
 }
 
 function isDefaultNenArena(raw) {
@@ -1504,7 +1514,7 @@ function readBookStateBinary(dec, schema, countsMap, ownedAnyIdx, anchorMs) {
   let bookVersion = 2;
   let rulesVersion = 4;
   let schemaVersion = 6;
-  let growthVersion = 2;
+  let growthVersion = schema.subVersion >= 6 ? 3 : 2;
   if (!dec.getBit(3600)) {
     bookVersion = dec.getVarUInt(999);
     rulesVersion = dec.getVarUInt(999);
@@ -2081,6 +2091,12 @@ function readBookStateBinary(dec, schema, countsMap, ownedAnyIdx, anchorMs) {
   }
 
   const nenArena = schema.subVersion >= 3 ? readNenArenaSection(dec, schema) : undefined;
+  let slimmingAppliedIds;
+  if (schema.subVersion >= 6) {
+    slimmingAppliedIds = dec.getBit(1000)
+      ? dec.getIndexSet(schema.COLLECTIBLE_IDS.length).map((i) => schema.COLLECTIBLE_IDS[i])
+      : [];
+  }
 
   return {
     bookVersion,
@@ -2107,6 +2123,7 @@ function readBookStateBinary(dec, schema, countsMap, ownedAnyIdx, anchorMs) {
     effects,
     adventure,
     ...(nenArena !== undefined ? { nenArena } : {}),
+    ...(slimmingAppliedIds !== undefined && slimmingAppliedIds.length > 0 ? { slimmingAppliedIds } : {}),
     stats,
     tutorial: { step: tutorialStep },
     shatteredLog: [],
@@ -2191,7 +2208,8 @@ export function encodeProgressV2Payload(
   enc.putUniform(Math.max(0, Math.min(TORAEMON_POCKET.maxCharges, Math.floor(pocketCharges))), TORAEMON_POCKET.maxCharges + 1);
   enc.putUniform(Math.max(0, Math.min(RISK_DICE_CHARGE.ownedMaxCharges, Math.floor(diceCharges))), RISK_DICE_CHARGE.ownedMaxCharges + 1);
   enc.putUniform(Math.max(0, Math.min(schema.PORTRAIT_IDS.length, Math.floor(portraitIndex))), schema.PORTRAIT_IDS.length + 1);
-  enc.putVarUInt(Math.max(0, Math.min(MAX_COINS, Math.floor(coins))));
+  const coinLimit = schema.maxCoins ?? MAX_COINS;
+  enc.putVarUInt(Math.max(0, Math.min(coinLimit, Math.floor(coins))));
   enc.putVarUInt(Math.max(0, Math.min(MAX_PAID_PACKS, Math.floor(paidPacksCount))));
   enc.putAnchorMs(anchorMs);
   enc.putRelativeTimestamp(coinAccrualAt > 0 ? coinAccrualAt : null, anchorMs, { nullable: true, preferPast: true });
@@ -2252,7 +2270,7 @@ export function encodeProgressV2Payload(
   // --- 3. Legacy Join (native compact encoding for `{ grantCoins, joinedAt }`) ---
   if (hasLegacyJoin) {
     const stdLegacy =
-      isSafeNonNegInt(legacyJoin.grantCoins, MAX_COINS) &&
+      isSafeNonNegInt(legacyJoin.grantCoins, schema.maxCoins ?? MAX_COINS) &&
       (legacyJoin.joinedAt === undefined || isSafeNonNegInt(legacyJoin.joinedAt));
     enc.putBit(stdLegacy, 3600);
     if (stdLegacy) {
@@ -2359,7 +2377,8 @@ export function decodeProgressV2Binary(ransBytes, schema = CODEC_SCHEMA_V2) {
   const pocketCharges = dec.getUniform(TORAEMON_POCKET.maxCharges + 1);
   const diceCharges = dec.getUniform(RISK_DICE_CHARGE.ownedMaxCharges + 1);
   const portraitIndex = dec.getUniform(schema.PORTRAIT_IDS.length + 1);
-  const coins = dec.getVarUInt(MAX_COINS);
+  const coinLimit = schema.maxCoins ?? MAX_COINS;
+  const coins = dec.getVarUInt(coinLimit);
   const paidPacksCount = dec.getVarUInt(MAX_PAID_PACKS);
   const anchorMs = dec.getAnchorMs();
   const coinAccrualAt = dec.getRelativeTimestamp(anchorMs, { nullable: true, preferPast: true });
@@ -2412,7 +2431,7 @@ export function decodeProgressV2Binary(ransBytes, schema = CODEC_SCHEMA_V2) {
   let legacyJoin = null;
   if (hasLegacyJoin) {
     if (dec.getBit(3600)) {
-      const grantCoins = dec.getVarUInt(MAX_COINS);
+      const grantCoins = dec.getVarUInt(schema.maxCoins ?? MAX_COINS);
       legacyJoin = { grantCoins };
       if (dec.getBit(3200)) {
         legacyJoin.joinedAt = dec.getRelativeTimestamp(anchorMs, { nullable: false, preferPast: true });

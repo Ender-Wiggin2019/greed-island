@@ -608,8 +608,86 @@ export const CODEC_SCHEMA_V5 = Object.freeze({
   WIDGET_INDEX: indexMap(WIDGET_IDS_V5),
 });
 
-export const LATEST_CODEC_SCHEMA = CODEC_SCHEMA_V5;
+export const FROZEN_SCHEMA_V5_SHA256 =
+  "0c201955567dfb30913fe8979df682b31581e7729d9a50b30d39b9444a64afe9";
 export const CODEC_SCHEMA_V5_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V5);
+
+/* ---------- CODEC_SCHEMA_V6 (subVersion = 6: Phase B unified Lv.7/SS Lv.3 growth, 066 native expand, endgame 10-pulls) ---------- */
+
+const PACK_IDS_V6 = Object.freeze([
+  ...PACK_IDS,
+  "rare_ten",
+  "full_art_ten",
+  "stereo_ten",
+]);
+
+const STAT_KEYS_V6 = Object.freeze([
+  ...STAT_KEYS,
+  "maxSingleHarvestCoins",
+  "maxCardMultX100",
+]);
+
+const BOOK_STATE_NATIVE_KEYS_V6 = Object.freeze([
+  ...BOOK_STATE_NATIVE_KEYS_V3,
+  "slimmingAppliedIds",
+]);
+
+const V6_MAX_EXP_BY_ID = Object.freeze({
+  // SS (7): Lv.1..Lv.3 -> 12
+  "000": 12, "001": 12, "002": 12, "017": 12, "081": 12, "102": 12, "110": 12,
+  // S regular (18): Lv.1..Lv.7 -> 32
+  "005": 32, "007": 32, "008": 32, "009": 32, "012": 32, "015": 32,
+  "016": 32, "031": 32, "035": 32, "036": 32, "051": 32, "077": 32,
+  "080": 32, "085": 32, "087": 32, "094": 32, "098": 32, "099": 32,
+  // S consumables (3): Lv.1..Lv.7 -> 31
+  "033": 31, "065": 31, "092": 31,
+  // A regular (36): Lv.1..Lv.7 -> 27
+  "003": 27, "004": 27, "006": 27, "010": 27, "013": 27, "018": 27,
+  "019": 27, "022": 27, "024": 27, "026": 27, "029": 27, "046": 27,
+  "047": 27, "048": 27, "049": 27, "050": 27, "053": 27, "054": 27,
+  "055": 27, "057": 27, "058": 27, "059": 27, "061": 27, "072": 27,
+  "073": 27, "074": 27, "075": 27, "079": 27, "082": 27, "088": 27,
+  "089": 27, "090": 27, "091": 27, "095": 27, "096": 27, "097": 27,
+  // Master eggs (9): hatch 12 + awake Lv.1..Lv.7 (27) -> 39
+  "037": 39, "038": 39, "039": 39, "040": 39, "041": 39,
+  "042": 39, "043": 39, "044": 39, "045": 39,
+  // B/C/D regular (33) & B/A consumables (8): Lv.1..Lv.7 -> 24
+  "011": 24, "014": 24, "020": 24, "021": 24, "023": 24, "025": 24,
+  "027": 24, "028": 24, "030": 24, "032": 24, "034": 24, "052": 24,
+  "056": 24, "060": 24, "062": 24, "063": 24, "064": 24, "066": 24,
+  "067": 24, "068": 24, "069": 24, "070": 24, "071": 24, "076": 24,
+  "078": 24, "083": 24, "084": 24, "086": 24, "093": 24, "101": 24,
+  "263": 24, "266": 24, "585": 24, "598": 24, "673": 24, "7018": 24,
+  "unnumbered-antique-clock": 24,
+  "unnumbered-cursed-statue-of-lady-luck": 24,
+  "unnumbered-holy-golden-flag": 24,
+  "unnumbered-non-beckoning-cat": 24,
+  "unnumbered-white-spear-of-glory": 24,
+});
+
+const GROWABLE_SPECS_V6 = Object.freeze([
+  ...GROWABLE_SPECS.map((g) => Object.freeze({ id: g.id, maxExp: V6_MAX_EXP_BY_ID[g.id] ?? g.maxExp })),
+  Object.freeze({ id: "007", maxExp: 32 }),
+  Object.freeze({ id: "015", maxExp: 32 }),
+  Object.freeze({ id: "017", maxExp: 12 }),
+  Object.freeze({ id: "102", maxExp: 12 }),
+]);
+
+export const CODEC_SCHEMA_V6 = Object.freeze({
+  ...CODEC_SCHEMA_V5,
+  subVersion: 6,
+  maxCoins: 1_000_000_000,
+  PACK_IDS: PACK_IDS_V6,
+  PACK_INDEX: indexMap(PACK_IDS_V6),
+  STAT_KEYS: STAT_KEYS_V6,
+  STAT_INDEX: indexMap(STAT_KEYS_V6),
+  BOOK_STATE_NATIVE_KEYS: BOOK_STATE_NATIVE_KEYS_V6,
+  GROWABLE_SPECS: GROWABLE_SPECS_V6,
+  GROWABLE_BY_ID: new Map(GROWABLE_SPECS_V6.map((g, i) => [g.id, Object.freeze({ ...g, index: i })])),
+});
+
+export const LATEST_CODEC_SCHEMA = CODEC_SCHEMA_V6;
+export const CODEC_SCHEMA_V6_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V6);
 
 /**
  * Audits live game domain registries and runtime `bookState` keys against the

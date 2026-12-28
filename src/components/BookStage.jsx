@@ -301,8 +301,8 @@ function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted
   const showDock = !slot.overflow && (growth || vault);
   // Boosts (own affixes + cards to the left) read as a plain "+N%" instead of the engine multiplier.
   const boostPct = pipeSlot?.active && supportsPrimaryBoost(pipeSlot.mimicCardId ?? pipeSlot.cardId) && pipeSlot.effectiveMult > 1 ? Math.round((pipeSlot.effectiveMult - 1) * 100) : 0;
-  const resolvedBaseLv = growth && !growth.egg ? (slot.cardId === "035" ? 1 + (growth.level - 1) * 2 : growth.level) : 0;
-  const levelBonus = growth && !growth.egg && pipeSlot?.active ? Math.max(0, Math.floor(pipeSlot.effectiveLevel) - resolvedBaseLv) : 0;
+  const resolvedBaseLv = growth && (!growth.egg || growth.awakened) ? growth.level : 0;
+  const levelBonus = growth && (!growth.egg || growth.awakened) && pipeSlot?.active ? Math.max(0, Math.floor(pipeSlot.effectiveLevel) - resolvedBaseLv) : 0;
   return (
     <div
       className={[
@@ -431,7 +431,7 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
         )}
         {showLv && (
           <span className={"gb-sleeve-lv" + (g.awakened ? " is-awake" : "")} aria-hidden="true">
-            {g.egg ? t("觉醒") : `Lv.${g.level}`}
+            {g.egg && !g.awakened ? t("孵化") : `Lv.${g.level}`}
           </span>
         )}
         {isSpell && spellLeft != null ? (

@@ -107,12 +107,22 @@ function BuffDisclosure({ cardId, pipeline }) {
 }
 
 export function CardKeywords({ text, flavorCardId = undefined, pipeline = null, showBuffDetails = true }) {
+  const { tx } = useI18n();
   const parts = splitCardKeywords(text, flavorCardId);
   return (
     <>
       {parts.map((part, i) => typeof part === "string"
         ? part
-        : <mark key={i} className="gi-keyword" data-kind={part.kind}>{part.text}</mark>)}
+        : (
+          <mark
+            key={i}
+            className="gi-keyword"
+            data-kind={part.kind}
+            title={part.tip ? tx(part.tip) : undefined}
+          >
+            {part.text}
+          </mark>
+        ))}
       {showBuffDetails && flavorCardId && <BuffDisclosure cardId={flavorCardId} pipeline={pipeline} />}
     </>
   );

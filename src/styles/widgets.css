@@ -906,11 +906,17 @@
 .gi-dev-name:hover { background: var(--cream); }
 .gi-dev-lv {
   flex: none;
-  gap: 5px;
+  gap: 4px;
   padding: 0 9px;
   background: var(--paper-2) !important;
+  font-variant-numeric: tabular-nums;
 }
-.gi-dev-lv small { font: 400 12px/1 var(--font-shout); letter-spacing: 0.06em; }
+.gi-dev-lv.is-max {
+  background: var(--sun) !important;
+  color: var(--ink-900);
+}
+.gi-dev-lv small { font: 400 11.5px/1 var(--font-shout); letter-spacing: 0.05em; }
+.gi-dev-lv-num { font: 700 12px/1 var(--font-num); }
 .gi-dev-pips { display: inline-flex; gap: 3px; }
 .gi-dev-pips i {
   width: 7px;

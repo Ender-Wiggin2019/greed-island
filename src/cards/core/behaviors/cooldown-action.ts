@@ -11,8 +11,10 @@ export function preserveCooldownUntil(prevCooldownUntil: unknown): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
-/** Computes next cooldown timestamp scaled by effective speed (bounded to >=25% base CD). */
+/** Computes next cooldown timestamp scaled by effective speed (1s zero-division technical floor only). */
 export function computeNextCooldownUntil(now: number, baseCooldownMs: number, effectiveSpeed: number): number {
-  const cdFactor = Math.max(0.25, 1 / Math.max(0.5, effectiveSpeed));
-  return now + Math.round(Math.max(0, baseCooldownMs) * cdFactor);
+  const safeBase = Math.max(0, Number(baseCooldownMs) || 0);
+  if (safeBase <= 0) return now;
+  const cdMs = Math.max(1_000, Math.round(safeBase / Math.max(0.5, effectiveSpeed)));
+  return now + cdMs;
 }

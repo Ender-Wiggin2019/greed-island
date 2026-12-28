@@ -217,20 +217,20 @@ test("P0-4: 036 blocks concurrent repair, 055 rejects grudge >= 5 and grants 0 j
   );
 });
 
-test("P0-5: 018 stacks up to 50% discount, 035 Lv.3/3 maps to full Lv.5 mimic, and 092/064/032 consumable bugs are fixed", () => {
+test("P0-5: 018 stacks multiplicatively with deck discounts, 035 grows Lv.1..7 directly, and 092/064/032 consumable bugs are fixed", () => {
   const t0 = 1_750_000_000_000;
 
-  // 018 streak discount + deck discount reaches 50% (not capped at 30%)
+  // 018 streak discount + deck discount stacks multiplicatively ("折上折"): 1 - 0.65 * 0.80 = 0.48
   const effRate = effectiveRateForPack("relic", 0.35, { packId: "relic", pct: 20 } as never, null, t0);
-  assert.equal(effRate, 0.5);
+  assert.equal(effRate, 0.48);
 
-  // 035 Lv.3 (cardExp: 4) mimics 049 at full Lv.5 scaling (+28%, so 049 +20% + mimic +28% = 1.48), not Lv.3 (+24% -> 1.44)
+  // 035 Lv.3 (cardExp: 4 on S-curve [0,1,3,7,13,21,32]) mimics 049 at Lv.3 (+28%, so 049 +20% + mimic +28% = 1.48)
   const pipe035 = evaluateBookPipeline({
     deck: ["049", "035"],
     cardExp: { "035": 4 },
     widgets: { "035": { cardId: "035", targetCardId: "049" } },
   });
-  assert.equal(pipe035.byCardId.get("035")?.effectiveLevel, 5);
+  assert.equal(pipe035.byCardId.get("035")?.effectiveLevel, 3);
   const buffs035 = evaluateActiveBuffs({
     deck: ["049", "035"],
     cardExp: { "035": 4 },
@@ -511,9 +511,13 @@ test("P0-8: 1010 increments cardExp, 1037 refills empty B-rank consumables, 1034
   const b045 = binder.find((e) => e.id === "045");
   const b039 = binder.find((e) => e.id === "039");
   assert.equal(b045?.growth?.awakened, true);
-  assert.equal(b045?.growth?.nextExp, null);
+  assert.equal(b045?.growth?.level, 1);
+  assert.equal(b045?.growth?.maxLevel, 7);
+  assert.equal(b045?.growth?.nextExp, 13);
   assert.equal(b039?.growth?.awakened, true);
-  assert.equal(b039?.growth?.nextExp, null);
+  assert.equal(b039?.growth?.level, 1);
+  assert.equal(b039?.growth?.maxLevel, 7);
+  assert.equal(b039?.growth?.nextExp, 13);
 });
 
 test("User Bug 1: hatched 039 大政治家的蛋 grants +2 pages past old 14-page cap, supports 035 mimic, and syncs on candy/dup EXP", () => {
@@ -569,7 +573,7 @@ test("User Bug 2: small-tile and enlarged-detail levels stay unified for 035, 00
   const [view035] = evaluateWidgetViews(book035, { now, basePages: 6, ownedCardIds: new Set(["048", "035"]), cardIds: ["035"] });
   const disp035 = resolveCardLevelDisplay("035", book035, buffs035.pipeline);
   assert.equal(view035.baseLevel, 2);
-  assert.equal(view035.maxLevel, 3);
+  assert.equal(view035.maxLevel, 7);
   assert.equal(view035.levelBonus, 0);
   assert.equal(disp035.baseLevel, 2);
   assert.equal(disp035.levelBonus, 0);

@@ -21,7 +21,7 @@ import { clampLuck, MAX_LUCK, RISK_DICE_CHARGE, TORAEMON_POCKET } from "../game-
 import { CompactCodecError, lzCompress, lzDecompress } from "./compact-lz.js";
 import { RansCodecError } from "./compact-rans.js";
 import { decodeProgressV2Payload, encodeProgressV2Payload } from "./memory-code-codec.js";
-import { CODEC_SCHEMA_V2, CODEC_SCHEMA_V3, CODEC_SCHEMA_V4, CODEC_SCHEMA_V5 } from "./memory-code-schema.js";
+import { CODEC_SCHEMA_V2, CODEC_SCHEMA_V3, CODEC_SCHEMA_V4, CODEC_SCHEMA_V5, CODEC_SCHEMA_V6 } from "./memory-code-schema.js";
 import { sanitizeExtensions } from "@gi/runtime-contract/extensions";
 import {
   bytesToUtf8,
@@ -105,7 +105,8 @@ const GI2_SUBVERSION_RANS_V2 = 2;
 const GI2_SUBVERSION_RANS_V3 = 3;
 const GI2_SUBVERSION_RANS_V4 = 4;
 const GI2_SUBVERSION_RANS_V5 = 5;
-const GI2_SUBVERSION = GI2_SUBVERSION_RANS_V5;
+const GI2_SUBVERSION_RANS_V6 = 6;
+const GI2_SUBVERSION = GI2_SUBVERSION_RANS_V6;
 const GI2_SALT_LENGTH = 4;
 const GI2_MAC_LENGTH = 16; // 128-bit keyed HMAC-SHA256 tag
 const GI2_MAX_DECOMPRESSED_BYTES = 512_000;
@@ -531,7 +532,9 @@ export function encodeFullMemoryCode(
   } = {},
   { salt = null, subVersion = GI2_SUBVERSION, onDiagnostics = null } = {},
 ) {
-  const safeCoins = Math.max(0, Math.min(MAX_COINS, Math.floor(Number(coins) || 0)));
+  const targetSubVersion = Number(subVersion);
+  const maxCoinsLimit = targetSubVersion >= GI2_SUBVERSION_RANS_V6 ? (CODEC_SCHEMA_V6.maxCoins ?? 1_000_000_000) : MAX_COINS;
+  const safeCoins = Math.max(0, Math.min(maxCoinsLimit, Math.floor(Number(coins) || 0)));
   const safeLuck = clampLuck(luck);
   const claimed = Boolean(starterClaimed);
   const welcomeGranted = starterWelcomeGranted === undefined ? claimed : Boolean(starterWelcomeGranted);
@@ -563,21 +566,23 @@ export function encodeFullMemoryCode(
     .slice(0, 16);
 
   let envelope;
-  const targetSubVersion = Number(subVersion);
   if (
     targetSubVersion === GI2_SUBVERSION_RANS_V2 ||
     targetSubVersion === GI2_SUBVERSION_RANS_V3 ||
     targetSubVersion === GI2_SUBVERSION_RANS_V4 ||
-    targetSubVersion === GI2_SUBVERSION_RANS_V5
+    targetSubVersion === GI2_SUBVERSION_RANS_V5 ||
+    targetSubVersion === GI2_SUBVERSION_RANS_V6
   ) {
     const schema =
-      targetSubVersion === GI2_SUBVERSION_RANS_V5
-        ? CODEC_SCHEMA_V5
-        : targetSubVersion === GI2_SUBVERSION_RANS_V4
-          ? CODEC_SCHEMA_V4
-          : targetSubVersion === GI2_SUBVERSION_RANS_V3
-            ? CODEC_SCHEMA_V3
-            : CODEC_SCHEMA_V2;
+      targetSubVersion === GI2_SUBVERSION_RANS_V6
+        ? CODEC_SCHEMA_V6
+        : targetSubVersion === GI2_SUBVERSION_RANS_V5
+          ? CODEC_SCHEMA_V5
+          : targetSubVersion === GI2_SUBVERSION_RANS_V4
+            ? CODEC_SCHEMA_V4
+            : targetSubVersion === GI2_SUBVERSION_RANS_V3
+              ? CODEC_SCHEMA_V3
+              : CODEC_SCHEMA_V2;
     const { ransBytes, overflowBytes, hasOverflow, diagnostics } = encodeProgressV2Payload(
       {
         coins: safeCoins,
@@ -801,13 +806,15 @@ function decodeMemoryCodeV2Rans(envelope, hasOverflow, subVersion = GI2_SUBVERSI
     }
   }
   const schema =
-    subVersion === GI2_SUBVERSION_RANS_V5
-      ? CODEC_SCHEMA_V5
-      : subVersion === GI2_SUBVERSION_RANS_V4
-        ? CODEC_SCHEMA_V4
-        : subVersion === GI2_SUBVERSION_RANS_V3
-          ? CODEC_SCHEMA_V3
-          : CODEC_SCHEMA_V2;
+    subVersion === GI2_SUBVERSION_RANS_V6
+      ? CODEC_SCHEMA_V6
+      : subVersion === GI2_SUBVERSION_RANS_V5
+        ? CODEC_SCHEMA_V5
+        : subVersion === GI2_SUBVERSION_RANS_V4
+          ? CODEC_SCHEMA_V4
+          : subVersion === GI2_SUBVERSION_RANS_V3
+            ? CODEC_SCHEMA_V3
+            : CODEC_SCHEMA_V2;
   let decoded;
   try {
     decoded = decodeProgressV2Payload(ransBytes, overflowBytes, schema);
@@ -900,7 +907,8 @@ function decodeMemoryCodeV2(b64Part) {
     subVersion === GI2_SUBVERSION_RANS_V2 ||
     subVersion === GI2_SUBVERSION_RANS_V3 ||
     subVersion === GI2_SUBVERSION_RANS_V4 ||
-    subVersion === GI2_SUBVERSION_RANS_V5
+    subVersion === GI2_SUBVERSION_RANS_V5 ||
+    subVersion === GI2_SUBVERSION_RANS_V6
   ) {
     return decodeMemoryCodeV2Rans(envelope, Boolean(envFlags & 0x01), subVersion);
   }

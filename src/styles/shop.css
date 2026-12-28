@@ -860,17 +860,53 @@
   color: var(--ink-900);
 }
 .pack-description { margin: 0 0 12px; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }
-.full-art-type {
-  width: 100%;
-  min-height: 38px;
-  margin: 0 0 10px;
-  padding: 6px 8px;
+.full-art-type-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.full-art-type-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 6px 6px;
   border: var(--line) solid var(--ink-900);
   border-radius: var(--r-sm);
   background: var(--paper-3);
   color: var(--ink-900);
-  font: 400 14px/1.25 var(--font-display);
+  font-family: var(--font-display);
   cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.full-art-type-btn strong {
+  font-size: 13.5px;
+  line-height: 1.15;
+}
+.full-art-type-btn small {
+  font-size: 11px;
+  font-family: var(--font-sans, sans-serif);
+  font-weight: 700;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.full-art-type-btn.is-active {
+  background: var(--ink-900);
+  color: var(--sun-hi);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+.full-art-type-btn.is-active small {
+  color: rgba(255, 240, 196, 0.85);
+}
+.full-art-type-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.full-art-type-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .pack-facts { display: flex; flex-wrap: wrap; gap: 6px; }
 .pack-facts span {

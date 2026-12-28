@@ -237,17 +237,17 @@ test("gift packs outside the ladder (milestones) never mint vouchers for unknown
   }
 });
 
-test("a duplicate 025 still grants the last point toward level 5", () => {
+test("a duplicate 025 still grants the last point toward max level 7", () => {
   const collection = owns("025");
   const bookState = v4State({ collection, deck: ["025"] });
-  bookState.cardExp["025"] = 17;
+  bookState.cardExp["025"] = 23;
   const opened = settleOpenedPack({
     bookState, collection, catalogById, pack: { id: "relic", cost: 10, cardsPerPack: 1 },
     draws: [{ id: "025", variant: "normal" }], isPaid: true, chargeCost: 10, now: NOW, random: () => 0.5,
   });
   assert.equal(opened.draws[0].dupExpGain, 1);
-  assert.equal(opened.draws[0].newLevel, 5);
-  assert.equal(bookState.cardExp["025"], 18);
+  assert.equal(opened.draws[0].newLevel, 7);
+  assert.equal(bookState.cardExp["025"], 24);
 });
 
 test("pack-earned full-art growth is +3 on a first pull, duplicate, and bonus draw", () => {
@@ -301,7 +301,8 @@ test("pack-earned full-art growth is +3 on a first pull, duplicate, and bonus dr
 test("multi-draw packs share one paid refund budget and free packs cannot chain 077 vouchers", () => {
   const collection = owns("022", "026", "077");
   const bookState = v4State({ collection, deck: ["077"] });
-  bookState.cardExp["026"] = 15;
+  // 026 is A-rank (maxExp = 27); 24 + 3 = 27 (maxed), then next 2 alt pulls overflow into paid refund budget
+  bookState.cardExp["026"] = 24;
   const pack = packConfigs().find((entry) => entry.id === "relic");
   const draws = Array.from({ length: 3 }, () => ({ id: "026", variant: "alt" }));
   const settle = (isPaid) => settleOpenedPack({
@@ -1000,15 +1001,15 @@ test("089 keeps previously earned tax above a lower preset cap, including partia
     const ctx = ctxFor(bookState, collection);
     const claim = (cardId = "089") => applyAdventureAction("widgets/interact", { cardId, action: "primary" }, ctx);
     const preview = () => evaluateWidgetViews(bookState, { now: NOW, cardIds: ["089"] })[0];
-    assert.equal(preview().rawPreviewCoins, 320);
+    assert.equal(preview().rawPreviewCoins, 360);
     assert.equal(claim().coinDelta, 5);
-    assert.equal(bookState.widgets["089"].custom.pendingReturn, 315);
+    assert.equal(bookState.widgets["089"].custom.pendingReturn, 355);
     applyDeckSave(bookState, ["089", "099"], ctx);
-    bookState.economy.availableCents = viaPanda ? 27_000 : 48_000;
-    assert.equal(preview().rawPreviewCoins, 290);
-    assert.equal(preview().previewCoins, viaPanda ? 270 : 290);
-    assert.equal(claim(viaPanda ? "099" : "089").coinDelta, viaPanda ? 270 + 12 : 290);
-    const remaining = viaPanda ? 45 : 25;
+    bookState.economy.availableCents = viaPanda ? 30_000 : 48_000;
+    assert.equal(preview().rawPreviewCoins, 330);
+    assert.equal(preview().previewCoins, viaPanda ? 300 : 330);
+    assert.equal(claim(viaPanda ? "099" : "089").coinDelta, viaPanda ? 300 + 12 : 330);
+    const remaining = viaPanda ? 55 : 25;
     assert.equal(bookState.widgets["089"].custom.pendingReturn, remaining);
     bookState.economy.availableCents = 48_000;
     assert.equal(preview().previewCoins, remaining);
@@ -1087,20 +1088,19 @@ test("applyAffixEquip allows unequipping down to empty, preserves expand on 2-sl
     );
   }
 
-  // 3. Nighttime 080 overCapacity (deck built in daytime floats 2 -> night floats 1, 4/3 overCapacity)
+  // 3. Pre-existing overCapacity (e.g. 4 paged cards in 3 base pages)
   //    must NOT block switching affixes on a card that does not worsen page deficit.
   {
     const collection = {
-      ...owns("080", "022", "046", "003", "013", "004"),
+      ...owns("022", "046", "003", "013", "004"),
       "023|normal": 2,
       "023|alt": 1,
     };
-    const dayNow = Date.UTC(2026, 11, 15, 4, 0, 0); // 12:00 UTC+8 (daytime)
-    const nightNow = Date.UTC(2026, 11, 15, 14, 0, 0); // 22:00 UTC+8 (nighttime)
     const bookState = v4State({
       collection,
       schemaVersion: 6,
-      deck: ["080", "022", "046", "003", "013", "004"], // 5 paged - 2 floated in day = 3/3; at night 5 - 1 = 4/3 overCapacity
+      // 4 paged cards (022, 046, 003, 013) + 004(1) = 4/3 overCapacity when 004 drops expand
+      deck: ["022", "046", "003", "013", "004"],
       v5Affixes: {
         "023": {
           unlocked: [
@@ -1115,26 +1115,23 @@ test("applyAffixEquip allows unequipping down to empty, preserves expand on 2-sl
             { id: "expand", rank: "S" },
             { id: "haste", rank: "A" },
           ],
-          equipped: ["expand"],
+          equipped: ["haste"],
         },
       },
     });
-    // Sanity check: valid in daytime, overCapacity at night
-    assert.equal(buildBookSession({ bookState, collection, catalogById, now: dayNow }).book.overCapacity, false);
-    // Switching off-deck 023 affixes at night succeeds even while deck is overCapacity
-    const nightCtx = ctxFor(bookState, collection, { now: nightNow });
-    // Put 004 without expand so night deck is actually 4/3 overCapacity
-    bookState.v5Affixes["004"].equipped = ["haste"];
-    assert.equal(buildBookSession({ bookState, collection, catalogById, now: nightNow }).book.overCapacity, true);
-    applyAffixEquip(bookState, { cardId: "023", equipped: ["wander", "fortune"] }, nightCtx);
+    const overCtx = ctxFor(bookState, collection, { now: NOW });
+    // Sanity check: 022(0p) + 046(1) + 003(1) + 013(1) + 004(1) = 4/3 overCapacity
+    assert.equal(buildBookSession({ bookState, collection, catalogById, now: NOW }).book.overCapacity, true);
+    // Switching off-deck 023 affixes succeeds even while deck is overCapacity
+    applyAffixEquip(bookState, { cardId: "023", equipped: ["wander", "fortune"] }, overCtx);
     assert.deepEqual(bookState.v5Affixes["023"].equipped, ["wander", "fortune"]);
-    // Equipping expand on in-deck 004 reduces overflow (fixes it!) and succeeds
-    applyAffixEquip(bookState, { cardId: "004", equipped: ["expand"] }, nightCtx);
+    // Equipping expand on in-deck 004 reduces overflow (fixes it to 3/3!) and succeeds
+    applyAffixEquip(bookState, { cardId: "004", equipped: ["expand"] }, overCtx);
     assert.deepEqual(bookState.v5Affixes["004"].equipped, ["expand"]);
     // Dropping expand back off on an already-full/overCapacity deck still rejects if it worsens overflow
-    bookState.deck.push("023"); // now 004(0) + 4 paged - 1 floated + 023(1) = 4/3 overCapacity
+    bookState.deck.push("023"); // now 4/3 overCapacity
     assert.throws(
-      () => applyAffixEquip(bookState, { cardId: "004", equipped: ["haste"] }, nightCtx),
+      () => applyAffixEquip(bookState, { cardId: "004", equipped: ["haste"] }, overCtx),
       { code: "BOOK_OVER_CAPACITY" },
     );
   }
@@ -1229,10 +1226,10 @@ test("prepareBookState initializes equipped eggs, deck swap preserves boosted eg
   const prepared = prepareBookState(raw, { collection: col, catalog: CATALOG, catalogById, now: start }).bookState;
   assert.equal(prepared.widgets["037"]?.accrualAt, start);
 
-  // 2. After 20m with 047 (+35%), swapping out 047 bakes 27m into pausedElapsedMs so progress never regresses
+  // 2. After 20m with 047 Lv.1 (+30%), swapping out 047 bakes 26m into pausedElapsedMs so progress never regresses
   const after20m = start + 20 * 60_000;
   applyDeckSave(prepared, ["037"], ctxFor(prepared, col, { now: after20m }));
-  assert.equal(prepared.widgets["037"].custom?.pausedElapsedMs, 27 * 60_000);
+  assert.equal(prepared.widgets["037"].custom?.pausedElapsedMs, 26 * 60_000);
   assert.equal(prepared.widgets["037"].accrualAt, after20m);
 
   // 3. Partial-rebate 099 claim (089 capped by return pool) still warms ready egg and preserves warmed-egg notice
@@ -1282,9 +1279,9 @@ test("054 uses the same amplified awakening chance as Book!, and powder waits fo
   const collection = owns("022", "054", "074");
   const before = v4State({ collection, deck: ["054"] });
   const after = v4State({ collection, deck: ["022", "074", "054"] });
-  // 28% × 1.30 = 36.4%, versus 28% × 1.33 = 37.24%.
-  assert.equal(settleOne(before, collection, "046", 0.37).v5SubAffix, null);
-  assert.ok(settleOne(after, collection, "046", 0.37).v5SubAffix);
+  // 074 Lv.1 gives +8% -> 054 is 30% * 1.08 = 32% (28% * 1.30 = 36.4% vs 28% * 1.32 = 36.96%).
+  assert.equal(settleOne(before, collection, "046", 0.366).v5SubAffix, null);
+  assert.ok(settleOne(after, collection, "046", 0.366).v5SubAffix);
   after.activeTempBuffs = [{ kind: "guaranteed_high_subaffix", chargesLeft: 1, cardId: "054" }];
   settleOne(after, collection, "1002");
   assert.equal(after.activeTempBuffs.length, 1);
@@ -1326,7 +1323,8 @@ test("basic pack growth copy is extra, follows purchase threshold and excludes f
     const bookState = v4State({ collection,
       ...(free ? { freePacks: { relic: 1 } } : {}),
       ...(severed ? { deck: ["014"], severed: ["011"] } : {}) });
-    bookState.cardExp = { "011": maxed ? 18 : 0, "014": 18, "013": 18 };
+    // Phase B maxExp: 011 (B)=24, 014 (B)=24, 013 (A)=27
+    bookState.cardExp = { "011": maxed ? 24 : 0, "014": 24, "013": 27 };
     return resolvePackOpen({ ...ctxFor(bookState, collection, { paidPacksCount: purchases, random: () => roll, coins: 100 }),
       catalog: CATALOG, pack, expectedCost: free ? 0 : 10 }).draws;
   }

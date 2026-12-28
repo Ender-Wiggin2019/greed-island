@@ -1,12 +1,12 @@
-import { interpolateLevelStat } from "../core/level-math.ts";
+import { resolveCardLevelValue } from "../core/growth-curves.ts";
 import type { CardDefinition } from "../core/types.ts";
 
 const MIN_MS = 60 * 1000;
 
 const LEVEL_STAT = Object.freeze({
-  label: "每份产金",
+  label: "单份产金",
   min: 16,
-  max: 24,
+  max: 28,
   unit: "coin" as const,
 });
 
@@ -22,7 +22,7 @@ export const card022Toraemon: CardDefinition = {
     shortTitle: "脱拉A梦",
     category: "treasury",
     mode: "half_tile",
-    maxLevel: 5,
+    maxLevel: 7,
     accent: "sun",
     icon: "pouch",
     isTimedOutput: true,
@@ -41,7 +41,7 @@ export const card022Toraemon: CardDefinition = {
       effectLine: `四次元口袋定时攒金币，当前最多存 ${maxCharges} 份`,
     }),
     computeUnitCoins: ({ effectiveLevel }) => ({
-      unitCoins: interpolateLevelStat(LEVEL_STAT, effectiveLevel),
+      unitCoins: resolveCardLevelValue("022", effectiveLevel, 16),
     }),
   },
   presentation: {

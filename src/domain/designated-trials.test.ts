@@ -105,13 +105,31 @@ test("all 16 RESERVED_EVENT_CARD_IDS are strictly excluded from every pack and m
   for (const pack of PACK_LADDER) {
     for (const rid of allReservedArr) {
       const card = CARD_CATALOG_BY_ID.get(rid)!;
+      // Before discovery/unlock, reserved cards NEVER appear in any pack pool
       assert.equal(
-        cardInPackPool(card, pack, { recordedCardIds: allReservedArr } as Record<string, any>),
+        cardInPackPool(card, pack, { recordedCardIds: [] } as Record<string, any>),
         false,
-        `Reserved card ${rid} must NEVER drop from pack ${pack.id} even after owning its normal card`,
+        `Unrecorded reserved card ${rid} must NEVER drop from pack ${pack.id}`,
       );
+      // After recording normal only, Full-Art / Stereo packs STILL block un-unlocked variants!
+      if (pack.id === "full_art" || pack.id === "stereo_art") {
+        assert.equal(
+          cardInPackPool(card, pack, {
+            recordedCardIds: allReservedArr,
+            recordedAltCardIds: [],
+            recordedStereoCardIds: [],
+          } as Record<string, any>),
+          false,
+          `Reserved card ${rid} must not enter ${pack.id} before unlocking that variant`,
+        );
+      }
     }
   }
+  // Once normal 002 is recorded, it joins regular slot pools for dup EXP (never before!)
+  const shoreCard = CARD_CATALOG_BY_ID.get("002")!;
+  const rarePack = PACK_LADDER.find((p) => p.id === "rare")!;
+  assert.equal(cardInPackPool(shoreCard, rarePack, { recordedCardIds: [] } as Record<string, any>), false);
+  assert.equal(cardInPackPool(shoreCard, rarePack, { recordedCardIds: ["002"] } as Record<string, any>), true);
 
   // Series completion alt rewards prefer non-reserved members so reserved Full-Arts stay trial-exclusive
   const seriesRes = resolveSeriesCompletionRewards({

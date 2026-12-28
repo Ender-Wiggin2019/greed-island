@@ -158,12 +158,14 @@ test("growth/affix consumables (032/033/066/067) reject E-H plain cards", () => 
   }
 });
 
-test("066 瘦身药 is a recoverable 1-bottle potion (16h in 036) with a 3-target lifetime cap and never deletes the card", () => {
-  assert.equal(BOOK_MAX_CARDS, 48);
-  assert.equal(BOOK_MAX_PAGES, 24);
+test("066 瘦身药 writes native 【扩容】 sub-affix (A->S->SS), scales quota 3..9 & bottle 1..3, and recovers in 036", () => {
+  assert.equal(BOOK_MAX_CARDS, 114);
+  assert.equal(BOOK_MAX_PAGES, 114);
   assert.equal(SLIMMING_POTION_ID, "066");
   assert.equal(MAX_SLIMMING_USES, 3);
-  assert.equal(maxConsumableCharges("066", 99), 1);
+  assert.equal(maxConsumableCharges("066", 99, 1), 1);
+  assert.equal(maxConsumableCharges("066", 99, 5), 2);
+  assert.equal(maxConsumableCharges("066", 99, 7), 3);
 
   const now = 50_000_000;
   const bookState: WidgetEngineBookState = {
@@ -181,12 +183,12 @@ test("066 瘦身药 is a recoverable 1-bottle potion (16h in 036) with a 3-targe
     "051|normal": 1,
   };
 
-  // Legacy 5/5 stock normalizes cleanly to 1/1 bottle
-  const initialStock = ensureConsumableStock(bookState, "066", { capacityBonus: 99 });
+  // Legacy 5/5 stock normalizes cleanly to 1/1 bottle at Lv.1
+  const initialStock = ensureConsumableStock(bookState, "066", { capacityBonus: 99, level: 1 });
   assert.equal(initialStock?.max, 1);
   assert.equal(initialStock?.remaining, 1);
 
-  // Use 1st bottle -> 0/1 empty bottle, card kept in deck & collection (zero deletion!)
+  // Use 1st bottle -> writes native 【扩容 A】 onto 049 (zero overlay, zero card deletion!)
   const first = useConsumableCard(
     bookState,
     { cardId: "066", targetCardId: "049" },
@@ -196,7 +198,8 @@ test("066 瘦身药 is a recoverable 1-bottle potion (16h in 036) with a 3-targe
   assert.equal(first.remaining, 0);
   assert.equal(first.depleted, true);
   assert.equal(bookState.deck?.includes("066"), true);
-  assert.equal(bookState.activeOverlays?.[0].expiresAt, undefined);
+  assert.equal(bookState.v5Affixes?.["049"]?.unlocked.find((a) => a.id === "expand")?.rank, "A");
+  assert.ok(bookState.v5Affixes?.["049"]?.equipped.includes("expand"));
 
   // Cannot use empty bottle before recovering in 036 or redrawing
   assert.throws(
@@ -212,7 +215,7 @@ test("066 瘦身药 is a recoverable 1-bottle potion (16h in 036) with a 3-targe
   interactWithWidget(bookState, { cardId: "036", action: "repair_claim" }, { now: doneAt, ownedCardIds: owned });
   assert.equal(bookState.consumables?.["066"]?.remaining, 1);
 
-  // Use 2nd bottle, refill via duplicate pull, use 3rd bottle -> hits 3/3 lifetime cap
+  // Use 2nd bottle, refill via duplicate pull, use 3rd bottle -> hits Lv.1 3/3 quota
   const second = useConsumableCard(bookState, { cardId: "066", targetCardId: "050" }, { now: doneAt, ownedCardIds: owned, altCardIds: alts, collection });
   assert.equal(second.remaining, 0);
   onConsumableCardDrawn(bookState, "066");
@@ -220,14 +223,10 @@ test("066 瘦身药 is a recoverable 1-bottle potion (16h in 036) with a 3-targe
 
   const third = useConsumableCard(bookState, { cardId: "066", targetCardId: "051" }, { now: doneAt, ownedCardIds: owned, altCardIds: alts, collection });
   assert.equal(third.remaining, 0);
-  assert.deepEqual(slimmingTargets(bookState.activeOverlays, doneAt), ["049", "050", "051"]);
+  assert.deepEqual(bookState.slimmingAppliedIds, ["049", "050", "051"]);
   assert.ok(bookState.catalogUnlocked?.includes("066"));
 
-  // Once 3/3 lifetime quota is reached, 036 refuses pointless repair and 4th target is blocked
-  assert.throws(
-    () => interactWithWidget(bookState, { cardId: "036", action: "primary", targetCardId: "066" }, { now: doneAt, ownedCardIds: owned }),
-    (error: { code?: string }) => error.code === "SLIMMING_TARGET_LIMIT",
-  );
+  // At Lv.1 quota 3/3, 4th new target is blocked until 066 levels up; already-A target is also blocked at Lv.1
   onConsumableCardDrawn(bookState, "066");
   assert.throws(
     () => useConsumableCard(bookState, { cardId: "066", targetCardId: "052" }, {
@@ -242,6 +241,15 @@ test("066 瘦身药 is a recoverable 1-bottle potion (16h in 036) with a 3-targe
     () => useConsumableCard(bookState, { cardId: "066", targetCardId: "049" }, { now: doneAt, ownedCardIds: owned, altCardIds: alts, collection }),
     (error: { code?: string }) => error.code === "SLIMMING_TARGET_DUPLICATE",
   );
+
+  // Leveling 066 to Lv.7 (exp=24) unlocks upgrading 049 from A -> S -> SS AND lifts quota to 9 targets!
+  bookState.cardExp = { "066": 24 };
+  onConsumableCardDrawn(bookState, "066", { level: 7 });
+  assert.equal(bookState.consumables?.["066"]?.max, 3);
+  useConsumableCard(bookState, { cardId: "066", targetCardId: "049" }, { now: doneAt, ownedCardIds: owned, altCardIds: alts, collection });
+  assert.equal(bookState.v5Affixes?.["049"]?.unlocked.find((a) => a.id === "expand")?.rank, "S");
+  useConsumableCard(bookState, { cardId: "066", targetCardId: "049" }, { now: doneAt, ownedCardIds: owned, altCardIds: alts, collection });
+  assert.equal(bookState.v5Affixes?.["049"]?.unlocked.find((a) => a.id === "expand")?.rank, "SS");
 });
 
 test("066 normalization preserves legacy timed overlays and imported permanent grants", () => {
@@ -287,41 +295,46 @@ test("066 normalization preserves legacy timed overlays and imported permanent g
   assert.deepEqual(slimmingTargets(overlays, now), ["049", "052", "053", "054", "051"]);
 });
 
-test("066 legacy active slots block new grants only while active, and expiry does not burn the permanent quota", () => {
+test("066 native quota counts legacy permanent grants and allows slot-full replacement without losing unlocked affixes", () => {
   const now = 70_000_000;
-  const timed = (id: string, expiresAt: number) => ({
+  const perm = (id: string) => ({
     id: `legacy-slim-${id}`,
     cardId: "066",
     kind: "slim_zero_page" as const,
-    label: `瘦身 0 页 · ${id}`,
-    detail: "旧版限时零页",
+    label: `瘦身 -1 页 · ${id}`,
+    detail: "永久少占 1 页",
     accent: "leaf" as const,
     targetCardId: id,
-    expiresAt,
   });
   const state: WidgetEngineBookState = {
     deck: ["066", "049", "050", "051", "052"],
     consumables: { "066": { remaining: 1, max: 1, lockedByRepair: false } },
-    activeOverlays: [timed("049", now + 100), timed("050", now + 100), timed("051", now + 100)],
+    activeOverlays: [perm("049"), perm("050"), perm("051")],
   };
   const collection: Record<string, number> = { "066|normal": 1, "066|alt": 0 };
   const owned = new Set(["066", "049", "050", "051", "052"]);
 
+  // 3 legacy permanent grants fill Lv.1's 3-target quota
   assert.throws(
     () => useConsumableCard(state, { cardId: "066", targetCardId: "052" }, { now, ownedCardIds: owned, collection }),
     (error: { code?: string }) => error.code === "SLIMMING_TARGET_LIMIT",
   );
   assert.equal(state.consumables?.["066"]?.remaining, 1);
 
-  const grant = useConsumableCard(state, { cardId: "066", targetCardId: "052" }, {
-    now: now + 101,
+  // Leveling 066 to Lv.2 (quota = 4) lets 052 receive native 【扩容 A】 even with a full affix slot (replaces chosen slot while preserving unlocked list!)
+  state.cardExp = { "066": 1 };
+  state.v5Affixes = {
+    "052": { unlocked: [{ id: "haste", rank: "S" }], equipped: ["haste"] },
+  };
+  const grant = useConsumableCard(state, { cardId: "066", targetCardId: "052", replaceSlotIndex: 0 }, {
+    now,
     ownedCardIds: owned,
     collection,
   });
   assert.deepEqual(grant.collectionDelta, []);
-  assert.equal(permanentSlimmingTargets(state.activeOverlays).length, 1);
-  assert.deepEqual(legacySlimmingTargets(state.activeOverlays, now + 101), []);
-  assert.equal(state.activeOverlays?.find((overlay) => overlay.targetCardId === "049")?.expiresAt, now + 100);
+  assert.deepEqual(state.v5Affixes["052"].equipped, ["expand"]);
+  assert.ok(state.v5Affixes["052"].unlocked.some((a) => a.id === "haste" && a.rank === "S"));
+  assert.ok(state.v5Affixes["052"].unlocked.some((a) => a.id === "expand" && a.rank === "A"));
   assert.equal(state.consumables?.["066"]?.remaining, 0);
 });
 

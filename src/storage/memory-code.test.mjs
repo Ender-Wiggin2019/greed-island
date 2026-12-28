@@ -562,8 +562,11 @@ test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-
   assert.deepEqual(restoredMe.bookState.deck, ["022", "084", "098", "017"]);
   assert.equal(restoredMe.bookState.presets.preset_1.name, "主力产出");
   assert.equal(restoredMe.bookState.presets.preset_2.name, "对决编队");
-  assert.deepEqual(restoredMe.bookState.unlockedPacks, richBookState.unlockedPacks);
-  assert.deepEqual(restoredMe.bookState.freePacks, { relic: 4, rare: 2, full_art: 1 });
+  for (const pid of richBookState.unlockedPacks) {
+    assert.ok(restoredMe.bookState.unlockedPacks.includes(pid), `missing unlocked pack ${pid}`);
+  }
+  assert.ok(restoredMe.bookState.unlockedPacks.includes("rare_ten"), "bestHarvest 720 auto-unlocks rare_ten on import");
+  assert.deepEqual(restoredMe.bookState.freePacks, { relic: 4, rare: 2, full_art: 1, rare_ten: 1 });
   assert.deepEqual(restoredMe.bookState.eventGauge.completedMainStoryIds, richBookState.eventGauge.completedMainStoryIds);
   assert.equal(restoredMe.bookState.eventGauge.chapter7Journeys, 2);
   assert.equal(restoredMe.bookState.eventGauge.waitingSince, now - 500_000);

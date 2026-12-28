@@ -78,6 +78,7 @@ import {
   computePocketState,
   drawMilestonePack,
   drawStarterPack,
+  endgamePackConfigs,
   findMilestonePack,
   findPack as findSharedPack,
   isPaidOpeningPackId,
@@ -604,8 +605,12 @@ function requireActive(state) {
   return profile;
 }
 
-function findPack(packs, id) {
-  return String(id) === TEN_DRAW_PACK.id ? TEN_DRAW_PACK : findSharedPack(packs, id);
+const DEFAULT_ENDGAME_PACKS = endgamePackConfigs();
+
+function findPack(packs, id, endgamePacks = DEFAULT_ENDGAME_PACKS) {
+  const key = String(id);
+  if (key === TEN_DRAW_PACK.id) return TEN_DRAW_PACK;
+  return findSharedPack(packs, key) ?? findSharedPack(endgamePacks, key);
 }
 
 function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) {
@@ -1841,6 +1846,9 @@ export function createLocalGameApi({
             ownsDice,
             ownsPaladin,
             hasDarkJade,
+            rewardMult: book.riskDiceRewardMult ?? 1,
+            darkJadeCoins: book.darkJadeCoins ?? 25,
+            paladinLuckBonus: book.paladinLuckBonus ?? 10,
             random,
           });
           // v4: luck always accrues; 013 in Book! only makes the meter visible.

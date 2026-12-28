@@ -188,11 +188,11 @@ function RuleIcon({ kind }) {
   );
 }
 
-const LADDER = [
-  { from: 1, need: 1 },
-  { from: 2, need: 2 },
-  { from: 3, need: 5 },
-  { from: 4, need: 10 },
+const LADDER_TIERS = [
+  { rank: "B–D", cap: "Lv.7", total: 24 },
+  { rank: "A", cap: "Lv.7", total: 27 },
+  { rank: "S", cap: "Lv.7", total: 32 },
+  { rank: "SS", cap: "Lv.3", total: 12 },
 ];
 
 export function GrowthRules({ compact = false }) {
@@ -213,16 +213,12 @@ export function GrowthRules({ compact = false }) {
         ))}
       </ol>
       <div className="gr-ladder" aria-label={tx(GROWTH_RULES.ladder)}>
-        {LADDER.map((step, i) => (
-          <React.Fragment key={step.from}>
-            <span className="gr-ladder-lv">Lv.{step.from}</span>
-            <span className="gr-ladder-need" style={{ "--i": i }}>
-              <i>{step.need}</i>
-              <small>{t("经验")}</small>
-            </span>
-          </React.Fragment>
+        {LADDER_TIERS.map((tier, i) => (
+          <span key={tier.rank} className="gr-ladder-need" style={{ "--i": i }}>
+            <i>{tier.rank}</i>
+            <small>{t("{cap} · {total} 经验", { cap: tier.cap, total: tier.total })}</small>
+          </span>
         ))}
-        <span className="gr-ladder-lv is-top">Lv.5</span>
       </div>
       <p className="gr-rule-note">
         <GrowthSproutGlyph size={14} /> {tx(GROWTH_RULES.payoff)}
@@ -364,7 +360,7 @@ function SpotlightPage({ entry, byId, onBack, onSkip, position }) {
       <h2 className="gr-spot-name">{displayName}</h2>
       <div className="gr-spot-level">
         <span className="gr-lv-roll" key={bar.level}>
-          Lv.<b>{bar.level}</b>
+          Lv.<b>{bar.level}</b>/{entry.maxLevel}
         </span>
         <LevelPips level={bar.level} max={entry.maxLevel} popKey={bar.pops} />
         <span className="gr-exp-chip is-big">EXP +{entry.gain}</span>
@@ -379,19 +375,11 @@ function SpotlightPage({ entry, byId, onBack, onSkip, position }) {
               <Sparkle className="gr-effect-spark" /> {t("主效果提升 · Lv.{from} → Lv.{to}", { from: entry.fromLevel, to: entry.toLevel })}
             </p>
             <StatChange stat={entry.stat} />
-            {entry.stat ? (
-              <p className="gr-effect-line">{tx(entry.effectAfter)}</p>
-            ) : (
+            <p className="gr-effect-line">{tx(entry.effectAfter)}</p>
+            {entry.maxLevelUnlock && entry.maxed && (
               <p className="gr-effect-actual">
-                <b>{t("实际效果")}</b>
-                <span>{tx(entry.effectAfter)}</span>
-              </p>
-            )}
-            {!entry.stat && (
-              <p className="gr-effect-hint">
-                {entry.effectBefore === entry.effectAfter
-                  ? t("这次升级不改动固定规则，实际效果如上")
-                  : t("升级后的实际规则如上，可在卡牌详情继续查看增益关系")}
+                <b>{t("满级专属特权")}</b>
+                <span>{tx(entry.maxLevelUnlock)}</span>
               </p>
             )}
           </>
@@ -401,7 +389,7 @@ function SpotlightPage({ entry, byId, onBack, onSkip, position }) {
             <p className="gr-effect-line">{tx(entry.effectAfter)}</p>
           </>
         )}
-        {entry.maxed && <p className="gr-effect-max">{t("已满级 · 之后再抽到同名卡会自动换成金币")}</p>}
+        {entry.maxed && <p className="gr-effect-max">{t("已满级 · 之后再抽到同名卡会自动折算为金币")}</p>}
       </div>
 
       <div className="gr-page-actions">

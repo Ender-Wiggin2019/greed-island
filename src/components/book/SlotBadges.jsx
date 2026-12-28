@@ -27,18 +27,19 @@ export function GrowthTag({ growth, levelBonus = 0, className = "" }) {
   if (!growth) return null;
   const egg = Boolean(growth.egg);
   const awake = Boolean(growth.awakened);
-  const maxed = growth.nextExp == null;
-  const p = awake || maxed ? 1 : clamp01(growth.progress);
+  const maxed = Boolean(growth.maxed) || growth.nextExp == null;
+  const p = maxed ? 1 : clamp01(growth.progress);
   const hasStep = growth.stepNeed != null && growth.stepCopies != null;
   const count = maxed ? t("满") : hasStep ? `${growth.stepCopies}/${growth.stepNeed}` : `${growth.exp}/${growth.nextExp}`;
-  const bonus = !egg && Number(levelBonus) > 0 ? Math.floor(Number(levelBonus)) : 0;
-  const label = egg
-    ? awake
-      ? t("{label} · 已破壳", { label: growth.label ? tx(growth.label) : t("孵化") })
-      : t("孵化 {count} 张", { count })
-    : maxed
-      ? t("Lv.{level} · 同名张数 {count}", { level: growth.level, count })
-      : t("Lv.{level} · 同名张数 {count} 张", { level: growth.level, count });
+  const bonus = (!egg || awake) && Number(levelBonus) > 0 ? Math.floor(Number(levelBonus)) : 0;
+  const maxLv = Number(growth.maxLevel) || 7;
+  const label = egg && !awake
+    ? t("孵化 {count} 经验", { count })
+    : egg && awake
+      ? t("觉醒 Lv.{level}/{max} · {count}", { level: growth.level, max: maxLv, count })
+      : maxed
+        ? t("Lv.{level}/{max} · 已满级", { level: growth.level, max: maxLv })
+        : t("Lv.{level}/{max} · 经验 {count}", { level: growth.level, max: maxLv, count });
   return (
     <span
       className={["gb-grow", egg ? "is-egg" : "", awake ? "is-awake" : "", maxed ? "is-max" : "", className].filter(Boolean).join(" ")}
@@ -47,12 +48,16 @@ export function GrowthTag({ growth, levelBonus = 0, className = "" }) {
       title={bonus > 0 ? `${label} (+${bonus})` : label}
     >
       <b className="gb-grow-lv">
-        {egg ? awake ? t("觉醒") : <MasterEggGlyph size={10} /> : bonus > 0 ? `Lv.${growth.level}+${bonus}` : `Lv.${growth.level}`}
+        {egg && !awake
+          ? <MasterEggGlyph size={10} />
+          : bonus > 0
+            ? `Lv.${growth.level}+${bonus}`
+            : `Lv.${growth.level}/${maxLv}`}
       </b>
       <span className="gb-grow-bar" aria-hidden="true">
         <i style={{ transform: `scaleX(${p})` }} />
       </span>
-      {!(egg && awake) && <em className="gb-grow-n" aria-hidden="true">{count}</em>}
+      <em className="gb-grow-n" aria-hidden="true">{count}</em>
     </span>
   );
 }

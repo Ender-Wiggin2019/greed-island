@@ -1,20 +1,43 @@
 import { cardRegistry } from "../cards/index.ts";
+import { CARD_GROWTH_SPECS, getCardGrowthSpec, resolveCardLevelValue } from "../cards/core/growth-curves.ts";
 import { interpolateLevelStat } from "../cards/core/level-math.ts";
 
+export interface LegacyLevelStatEntry {
+  label: string;
+  min: number;
+  max: number;
+  unit: "coin" | "pct" | "mult";
+}
+
+function growthUnitToLegacy(unit: string): "coin" | "pct" | "mult" {
+  if (unit === "coin") return "coin";
+  if (unit === "mult") return "mult";
+  return "pct";
+}
+
+const GROWTH_DERIVED_STATS: Record<string, LegacyLevelStatEntry> = Object.fromEntries(
+  Object.values(CARD_GROWTH_SPECS).map((s) => [
+    s.id,
+    {
+      label: s.statLabel,
+      min: s.values[0] ?? 0,
+      max: s.values[s.values.length - 1] ?? 0,
+      unit: growthUnitToLegacy(s.unit),
+    },
+  ]),
+);
+
 /** Shared base values for the growth report, workbench previews and actual rewards.
- * Percentages are percentage points. Temporary level boosts may reach Lv.6.
- * Registered cards (022, 046, 009, 069, 078, 093, 673, ...) derive directly from `cardRegistry`. */
-export const LEVEL_STATS: Readonly<Record<string, { label: string; min: number; max: number; unit: "coin" | "pct" | "mult" }>> =
-  Object.freeze({
-    "020": { label: "安眠金", min: 60, max: 180, unit: "coin" },
-    "004": { label: "异画加成", min: 80, max: 200, unit: "pct" },
-    "097": { label: "拍照产金", min: 28, max: 44, unit: "coin" },
-    "008": { label: "鱼价", min: 7, max: 11, unit: "coin" },
-    "056": { label: "复刻比例", min: 50, max: 90, unit: "pct" },
-    "006": { label: "酒价倍率", min: 1, max: 1.36, unit: "mult" },
-    ...cardRegistry.deriveLevelStats(),
-  });
+ * Single-source derived from `CARD_GROWTH_SPECS` (all 114 cards) and `cardRegistry`. */
+export const LEVEL_STATS: Readonly<Record<string, LegacyLevelStatEntry>> = Object.freeze({
+  ...cardRegistry.deriveLevelStats(),
+  ...GROWTH_DERIVED_STATS,
+});
 
 export function levelValue(id: string, level: number): number {
-  return interpolateLevelStat(LEVEL_STATS[id], level);
+  const spec = getCardGrowthSpec(id);
+  if (spec) return resolveCardLevelValue(id, level);
+  const fallback = LEVEL_STATS[id];
+  if (!fallback) return 0;
+  return interpolateLevelStat(fallback, level, 7);
 }

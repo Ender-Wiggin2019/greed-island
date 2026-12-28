@@ -16,7 +16,8 @@ import { createEmptyBookState, isGameDeckCard, PLAY_GUIDE_STEPS } from "../book-
 import { prepareBookState } from "../adventure-actions.js";
 import { PORTRAIT_IDS } from "../island-pass.js";
 import { MILESTONE_PACKS } from "../game-rules.js";
-import { PACK_LADDER_IDS } from "../pack-ladder.js";
+import { ALL_LADDER_PACKS } from "../pack-ladder.js";
+import { CARD_GROWTH_SPECS } from "../cards/core/growth-curves.ts";
 import { SUB_AFFIX_IDS, SUB_AFFIX_RANKS } from "../domain/sub-affixes.ts";
 import { DESIGNATED_CARD_TRIALS } from "../domain/designated-trials.ts";
 import { ISLAND_MAP_ACHIEVEMENTS, ISLAND_MAP_SITES } from "../domain/island-map.ts";
@@ -43,10 +44,12 @@ import {
   CODEC_SCHEMA_V3,
   CODEC_SCHEMA_V4,
   CODEC_SCHEMA_V5,
+  CODEC_SCHEMA_V6,
   computeSchemaFingerprint,
   FROZEN_SCHEMA_V2_SHA256,
   FROZEN_SCHEMA_V3_SHA256,
   FROZEN_SCHEMA_V4_SHA256,
+  FROZEN_SCHEMA_V5_SHA256,
 } from "./memory-code-schema.js";
 import { applyResidualPatch, computeResidualPatch } from "./memory-code-codec.js";
 import { decodeMemoryCode, encodeFullMemoryCode } from "./memory-code.js";
@@ -81,23 +84,22 @@ test("[Gate 1] Frozen CODEC_SCHEMA_V2 & CODEC_SCHEMA_V3 dictionary tables remain
     FROZEN_SCHEMA_V4_SHA256,
     "CODEC_SCHEMA_V4 tables were mutated! NEVER edit existing v4 dictionary entries (this breaks old player memory codes). Create CODEC_SCHEMA_V5 (subVersion=5) with appended entries instead.",
   );
+  const actualV5 = computeSchemaFingerprint(CODEC_SCHEMA_V5);
+  assert.equal(
+    actualV5,
+    FROZEN_SCHEMA_V5_SHA256,
+    "CODEC_SCHEMA_V5 tables were mutated! NEVER edit existing v5 dictionary entries (this breaks old player memory codes). Create CODEC_SCHEMA_V6 (subVersion=6) with appended entries instead.",
+  );
 });
 
 test("[Gate 2] Live game domain registries and runtime bookState keys are 100% covered by codec schema", () => {
   const collectible = bundledCards.filter((c) => c && c.type !== "gm");
   const collectibleIds = collectible.map((c) => String(c.id));
-  const eggSet = new Set(EGG_WIDGET_IDS);
   const growableIds = [];
   const growableMaxExp = {};
-  for (const c of collectible) {
-    if (!isGameDeckCard(c)) continue;
-    const isEgg = eggSet.has(c.id);
-    const ml = WIDGET_MANIFESTS[c.id]?.maxLevel ?? (isEgg ? (c.id === "007" ? 1 : 2) : 5);
-    const maxExp = isEgg ? (ml <= 1 ? 0 : 12) : (ml <= 1 ? 0 : ml === 3 ? 4 : 18);
-    if (maxExp > 0) {
-      growableIds.push(String(c.id));
-      growableMaxExp[String(c.id)] = maxExp;
-    }
+  for (const spec of Object.values(CARD_GROWTH_SPECS)) {
+    growableIds.push(spec.id);
+    growableMaxExp[spec.id] = spec.maxExp;
   }
 
   const catalogById = new Map(bundledCards.map((c) => [String(c.id), c]));
@@ -122,7 +124,7 @@ test("[Gate 2] Live game domain registries and runtime bookState keys are 100% c
       storyIds: MAIN_STORY_EVENTS.map((e) => e.id),
       siteIds: ISLAND_MAP_SITES.map((s) => s.id),
       achievementIds: ISLAND_MAP_ACHIEVEMENTS.map((a) => a.id),
-      packIds: [...PACK_LADDER_IDS],
+      packIds: ALL_LADDER_PACKS.map((p) => p.id),
       subAffixIds: [...SUB_AFFIX_IDS],
       subAffixRanks: [...SUB_AFFIX_RANKS],
       gmIds: Object.keys(GM_EASTER_EGG_SPECS),
@@ -136,7 +138,7 @@ test("[Gate 2] Live game domain registries and runtime bookState keys are 100% c
       ownerReleaseIds: ownerReleases.map((r) => r.id),
       bookStateKeys: [...new Set([...Object.keys(createEmptyBookState()), ...Object.keys(preparedSample)])],
     },
-    CODEC_SCHEMA_V5,
+    CODEC_SCHEMA_V6,
   );
 
   assert.equal(
@@ -285,7 +287,7 @@ test("[Gate 4 & Gate 7] Live saves produce ZERO overflow, stay within strict len
   assert.ok(starterV2.length < starterV1.length * 0.1, `Starter v2 (${starterV2.length}) should crush v1 (${starterV1.length})`);
 
   // 2) Full 166/166 realistic endgame with EVERY v6 subsystem + sub-second ms timestamps
-  const S = CODEC_SCHEMA_V2;
+  const S = CODEC_SCHEMA_V6;
   const rnd = mulberry32(303);
   const col = {};
   const exp = {};
@@ -339,7 +341,7 @@ test("[Gate 4 & Gate 7] Live saves produce ZERO overflow, stay within strict len
     bookVersion: 2,
     rulesVersion: 4,
     schemaVersion: 6,
-    growthVersion: 2,
+    growthVersion: 3,
     rev: 512,
     islandPass: { name: "奇犽", portrait: "killua" },
     activePresetId: "preset_2",
@@ -478,7 +480,7 @@ test("[Gate 4 & Gate 7] Live saves produce ZERO overflow, stay within strict len
 
   // Millisecond-exact lossless round-trip verification!
   const decoded = decodeMemoryCode(endV2);
-  assert.equal(decoded.progress.subVersion, 5);
+  assert.equal(decoded.progress.subVersion, 6);
   assert.equal(decoded.progress.coinAccrualAt, now - 300_444);
   assert.equal(decoded.progress.diceAccrualAt, now - 60_555);
   assert.equal(decoded.progress.legacyJoin.joinedAt, now - 999_888);
@@ -635,7 +637,7 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
   const ed2Api = createLocalGameApi({ store: createMemorySnapshotStore(), now: () => now, random: () => 0.4 });
   await ed2Api.importMemoryCard(FROZEN_GI1_ED2);
   const ed2ReExp = await ed2Api.exportMemoryCard();
-  assert.equal(decodeMemoryCode(ed2ReExp.memoryCode).progress.subVersion, 5);
+  assert.equal(decodeMemoryCode(ed2ReExp.memoryCode).progress.subVersion, 6);
 
   // 3. Frozen legacy GI2 (subVersion=1): decodes, imports all Book! state, and re-exports far shorter in subVersion=2
   const dSubV1 = decodeMemoryCode(FROZEN_GI2_SUBV1);
@@ -664,10 +666,10 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
   assert.deepEqual(subV1Me.bookState.catalogStereoUnlocked, ["017", "083"]);
 
   const subV1ReExp = await subV1Api.exportMemoryCard();
-  assert.equal(decodeMemoryCode(subV1ReExp.memoryCode).progress.subVersion, 5);
+  assert.equal(decodeMemoryCode(subV1ReExp.memoryCode).progress.subVersion, 6);
   assert.ok(
     subV1ReExp.memoryCode.length < FROZEN_GI2_SUBV1.length * 0.4,
-    `Re-exported subVersion=5 (${subV1ReExp.memoryCode.length}) should crush frozen subVersion=1 (${FROZEN_GI2_SUBV1.length})`,
+    `Re-exported subVersion=6 (${subV1ReExp.memoryCode.length}) should crush frozen subVersion=1 (${FROZEN_GI2_SUBV1.length})`,
   );
 
   // 4. Direct subVersion=1 vs subVersion=2 vs subVersion=3 vs subVersion=4 parity (plus rich nenArena & S03 zero-overflow!)
@@ -693,21 +695,25 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
   const v2Code = encodeFullMemoryCode(payload, { subVersion: 2 });
   const v3Code = encodeFullMemoryCode(payload, { subVersion: 3 });
   const v4Code = encodeFullMemoryCode(payload, { subVersion: 4 });
-  const v5Code = encodeFullMemoryCode(payload);
+  const v5Code = encodeFullMemoryCode(payload, { subVersion: 5 });
+  const v6Code = encodeFullMemoryCode(payload);
   assert.ok(v2Code.length < v1Code.length);
   assert.ok(v3Code.length < v1Code.length);
   assert.ok(v4Code.length < v1Code.length);
   assert.ok(v5Code.length < v1Code.length);
+  assert.ok(v6Code.length < v1Code.length);
   const d1 = decodeMemoryCode(v1Code);
   const d2 = decodeMemoryCode(v2Code);
   const d3 = decodeMemoryCode(v3Code);
   const d4 = decodeMemoryCode(v4Code);
   const d5 = decodeMemoryCode(v5Code);
+  const d6 = decodeMemoryCode(v6Code);
   assert.equal(d2.progress.subVersion, 2);
   assert.equal(d3.progress.subVersion, 3);
   assert.equal(d4.progress.subVersion, 4);
   assert.equal(d5.progress.subVersion, 5);
-  for (const dx of [d2, d3, d4, d5]) {
+  assert.equal(d6.progress.subVersion, 6);
+  for (const dx of [d2, d3, d4, d5, d6]) {
     assert.equal(d1.progress.coins, dx.progress.coins);
     assert.deepEqual(d1.progress.collection, dx.progress.collection);
     assert.deepEqual(d1.progress.bookState.cardExp, dx.progress.bookState.cardExp);
@@ -716,18 +722,37 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
     assert.deepEqual(d1.progress.bookState.gmUnlocked, dx.progress.bookState.gmUnlocked);
   }
 
-  // SubVersion=2/3/4 imports upgrade smoothly to subVersion=5 on re-export!
+  // SubVersion=2/3/4/5 imports upgrade smoothly to subVersion=6 on re-export!
   const subV2Api = createLocalGameApi({ store: createMemorySnapshotStore(), now: () => now, random: () => 0.4 });
   await subV2Api.importMemoryCard(v2Code);
   const subV2ReExp = await subV2Api.exportMemoryCard();
-  assert.equal(decodeMemoryCode(subV2ReExp.memoryCode).progress.subVersion, 5);
+  assert.equal(decodeMemoryCode(subV2ReExp.memoryCode).progress.subVersion, 6);
 
-  // Rich Nen Arena + S03 Dream Mirror + 673 widget state round-trips natively in subVersion=5 with ZERO overflow!
+  // Rich Nen Arena + S03 + 673 + Phase B V6 fields (10-digit coins, slimmingAppliedIds, endgame 10-pull packs, burst stats) round-trip with ZERO overflow!
   let nenDiag = null;
   const nenPayload = {
     ...payload,
+    coins: 250_000_000,
     bookState: {
       ...payload.bookState,
+      growthVersion: 3,
+      unlockedPacks: ["relic", "spell", "rare_ten", "full_art_ten", "stereo_ten"],
+      slimmingAppliedIds: ["022", "046", "062"],
+      stats: {
+        harvests: 0,
+        harvestCoinsTotal: 0,
+        bestHarvest: 0,
+        lastHarvest: 0,
+        widgetActions: 0,
+        widgetCoinsTotal: 0,
+        packCoinsSpent: 0,
+        battlesWon: 0,
+        eventsDone: 0,
+        spellsCast: 0,
+        newCards: 0,
+        maxSingleHarvestCoins: 8400,
+        maxCardMultX100: 8500,
+      },
       widgets: {
         "673": {
           cardId: "673",
@@ -774,10 +799,15 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
       },
     },
   };
-  const nenV5Code = encodeFullMemoryCode(nenPayload, { onDiagnostics: (d) => { nenDiag = d; } });
-  assert.equal(nenDiag.hasOverflow, false, `Rich nenArena+S03+673 save must have 0 overflow: ${JSON.stringify(nenDiag)}`);
-  const dNen = decodeMemoryCode(nenV5Code);
-  assert.equal(dNen.progress.subVersion, 5);
+  const nenV6Code = encodeFullMemoryCode(nenPayload, { onDiagnostics: (d) => { nenDiag = d; } });
+  assert.equal(nenDiag.hasOverflow, false, `Rich V6 save must have 0 overflow: ${JSON.stringify(nenDiag)}`);
+  const dNen = decodeMemoryCode(nenV6Code);
+  assert.equal(dNen.progress.subVersion, 6);
+  assert.equal(dNen.progress.coins, 250_000_000);
+  assert.deepEqual(dNen.progress.bookState.slimmingAppliedIds, ["022", "046", "062"]);
+  assert.deepEqual(dNen.progress.bookState.unlockedPacks, ["relic", "spell", "rare_ten", "full_art_ten", "stereo_ten"]);
+  assert.equal(dNen.progress.bookState.stats.maxSingleHarvestCoins, 8400);
+  assert.equal(dNen.progress.bookState.stats.maxCardMultX100, 8500);
   assert.deepEqual(dNen.progress.bookState.nenArena, nenPayload.bookState.nenArena);
   assert.deepEqual(dNen.progress.bookState.tradeShop, nenPayload.bookState.tradeShop);
   assert.deepEqual(dNen.progress.bookState.widgets["673"], nenPayload.bookState.widgets["673"]);
