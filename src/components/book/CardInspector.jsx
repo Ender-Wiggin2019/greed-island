@@ -135,6 +135,20 @@ export default function CardInspector({
     buffRelations.rule || buffRelations.incoming.length > 0 || buffRelations.outgoing.length > 0,
   );
 
+  const isMasterEgg = hasCardTag(String(card.id), "egg") && String(card.id) !== "007";
+  const eggHatched = Boolean(isMasterEgg && (item.growth?.awakened || primary?.maxed));
+  const eggProgress = isMasterEgg ? Math.min(12, Math.max(0, Number(item.growth?.exp ?? primary?.exp) || 0)) : 0;
+  const pipeSlot = pipeline?.byCardId?.get(String(card.id)) || null;
+  const resolvedBaseLv = primary && !isMasterEgg ? (String(card.id) === "035" ? 1 + (primary.level - 1) * 2 : primary.level) : 0;
+  const levelBonus = !isMasterEgg && pipeSlot?.active ? Math.max(0, Math.floor(pipeSlot.effectiveLevel) - resolvedBaseLv) : 0;
+  const levelLabel = isMasterEgg
+    ? eggHatched
+      ? t("觉醒")
+      : t("孵化 {cur}/12", { cur: eggProgress })
+    : levelBonus > 0
+      ? `Lv.${primary?.level ?? 1} (+${levelBonus})`
+      : `Lv.${primary?.level ?? 1}`;
+
   return (
     <div
       ref={ref}
@@ -188,7 +202,7 @@ export default function CardInspector({
           <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
               <strong style={{ fontSize: 13, color: "var(--cream)" }}>
-                {inDeck ? (slot?.overflow ? t("页数不够 · 未生效") : t("生效中")) : t("放入后")} · Lv.{primary.level}
+                {inDeck ? (slot?.overflow ? t("页数不够 · 未生效") : t("生效中")) : t("放入后")} · {levelLabel}
               </strong>
               <small style={{ color: "var(--sun)" }}>
                 {primary.maxed

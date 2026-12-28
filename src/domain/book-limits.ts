@@ -2,7 +2,7 @@ import type { ActiveOverlayBuff } from "./types.ts";
 
 /** The v2 Book! structural limits shared by the domain and legacy adapters. */
 export const BOOK_MAX_CARDS = 48;
-export const BOOK_MAX_PAGES = 14;
+export const BOOK_MAX_PAGES = 24;
 
 /** 066 魔女的瘦身药. */
 export const SLIMMING_POTION_ID = "066";

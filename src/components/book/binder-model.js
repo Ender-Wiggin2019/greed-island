@@ -198,8 +198,8 @@ export function buildBinderEntries({
         .filter(Boolean);
       expand = v5Entry.equipped.includes("expand");
       const isMasterEgg = hasCardTag(id, "egg") && id !== "007";
-      const eggProgress = isMasterEgg ? Math.max(exp, Math.floor(Number(widgets?.[id]?.progress) || 0)) : exp;
-      const eggHatched = isMasterEgg && Boolean(widgets?.[id]?.hatched || eggProgress >= 12);
+      const eggProgress = isMasterEgg ? Math.min(12, Math.max(exp, Math.floor(Number(widgets?.[id]?.progress) || 0))) : exp;
+      const eggHatched = isMasterEgg && Boolean(widgets?.[id]?.hatched || exp >= 12);
       primary = getPrimaryAffixView(card, {
         exp: eggProgress,
         hasAltArt: hasAlt,

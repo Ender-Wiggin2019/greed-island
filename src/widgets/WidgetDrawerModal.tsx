@@ -51,6 +51,7 @@ export interface DrawerMimicCandidate {
   rank?: string;
   number?: string;
   level: number;
+  levelBonus?: number;
   hasAltArt?: boolean;
   effectLine: string;
   subAffixes?: SubAffixDescriptor[];
@@ -604,7 +605,7 @@ export default function WidgetDrawerModal({
       rank: d.rank,
       number: d.number,
       hasAltArt: d.hasAltArt,
-      badge: d.active === false ? t("超页") : `Lv.${d.level}`,
+      badge: d.active === false ? t("超页") : d.levelBonus ? `Lv.${d.level}+${d.levelBonus}` : `Lv.${d.level}`,
       meta: d.active === false ? t("页数不足未生效") : localizeEffect(d.effectLine, lang, tx),
       subAffixes: d.subAffixes,
       disabled: d.active === false,
@@ -815,7 +816,7 @@ export default function WidgetDrawerModal({
       cardId: d.cardId,
       name: d.manifest.title,
       hasAltArt: d.hasAltArt,
-      badge: `Lv.${d.level}`,
+      badge: d.levelBonus ? `Lv.${d.baseLevel ?? d.level}+${d.levelBonus}` : `Lv.${d.baseLevel ?? d.level}`,
       meta: t("定格复现金币收益"),
     }));
     bodyContent = (
@@ -850,7 +851,7 @@ export default function WidgetDrawerModal({
       cardId: d.cardId,
       name: d.manifest.title,
       hasAltArt: d.hasAltArt,
-      badge: `Lv.${d.level}`,
+      badge: d.levelBonus ? `Lv.${d.baseLevel ?? d.level}+${d.levelBonus}` : `Lv.${d.baseLevel ?? d.level}`,
       meta: t("+2 张成长进度"),
     }));
     bodyContent = (
@@ -919,7 +920,7 @@ export default function WidgetDrawerModal({
       cardId: d.cardId,
       name: d.manifest.title,
       hasAltArt: d.hasAltArt,
-      badge: `Lv.${d.level}`,
+      badge: d.levelBonus ? `Lv.${d.baseLevel ?? d.level}+${d.levelBonus}` : `Lv.${d.baseLevel ?? d.level}`,
       meta: t("+1 张成长进度"),
     }));
     bodyContent = (

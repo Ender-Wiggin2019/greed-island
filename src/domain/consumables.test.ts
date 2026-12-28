@@ -160,7 +160,7 @@ test("growth/affix consumables (032/033/066/067) reject E-H plain cards", () => 
 
 test("066 瘦身药 is a recoverable 1-bottle potion (16h in 036) with a 3-target lifetime cap and never deletes the card", () => {
   assert.equal(BOOK_MAX_CARDS, 48);
-  assert.equal(BOOK_MAX_PAGES, 14);
+  assert.equal(BOOK_MAX_PAGES, 24);
   assert.equal(SLIMMING_POTION_ID, "066");
   assert.equal(MAX_SLIMMING_USES, 3);
   assert.equal(maxConsumableCharges("066", 99), 1);

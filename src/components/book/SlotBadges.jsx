@@ -22,7 +22,7 @@ export const fmtNum = (n) => {
 };
 
 /** Level badge + exp bar for one growthView (book-engine). */
-export function GrowthTag({ growth, className = "" }) {
+export function GrowthTag({ growth, levelBonus = 0, className = "" }) {
   const { t, tx } = useI18n();
   if (!growth) return null;
   const egg = Boolean(growth.egg);
@@ -31,6 +31,7 @@ export function GrowthTag({ growth, className = "" }) {
   const p = awake || maxed ? 1 : clamp01(growth.progress);
   const hasStep = growth.stepNeed != null && growth.stepCopies != null;
   const count = maxed ? t("满") : hasStep ? `${growth.stepCopies}/${growth.stepNeed}` : `${growth.exp}/${growth.nextExp}`;
+  const bonus = !egg && Number(levelBonus) > 0 ? Math.floor(Number(levelBonus)) : 0;
   const label = egg
     ? awake
       ? t("{label} · 已破壳", { label: growth.label ? tx(growth.label) : t("孵化") })
@@ -42,11 +43,11 @@ export function GrowthTag({ growth, className = "" }) {
     <span
       className={["gb-grow", egg ? "is-egg" : "", awake ? "is-awake" : "", maxed ? "is-max" : "", className].filter(Boolean).join(" ")}
       role="img"
-      aria-label={label}
-      title={label}
+      aria-label={bonus > 0 ? `${label} (+${bonus})` : label}
+      title={bonus > 0 ? `${label} (+${bonus})` : label}
     >
       <b className="gb-grow-lv">
-        {egg ? awake ? t("觉醒") : <MasterEggGlyph size={10} /> : `Lv.${growth.level}`}
+        {egg ? awake ? t("觉醒") : <MasterEggGlyph size={10} /> : bonus > 0 ? `Lv.${growth.level}+${bonus}` : `Lv.${growth.level}`}
       </b>
       <span className="gb-grow-bar" aria-hidden="true">
         <i style={{ transform: `scaleX(${p})` }} />

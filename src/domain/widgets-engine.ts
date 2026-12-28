@@ -551,10 +551,54 @@ function ensureWidgetEntry(bookState: WidgetEngineBookState, cardId: string, now
   return created;
 }
 
+export function resolveCardLevelDisplay(
+  cardId: string,
+  bookState?: Pick<WidgetEngineBookState, "cardExp" | "widgets"> | null,
+  pipeline?: Pick<BookPipelineResult, "byCardId"> | null,
+): {
+  baseLevel: number;
+  maxLevel: number;
+  levelBonus: number;
+  effectiveLevel: number;
+  isMasterEgg: boolean;
+  eggProgress: number;
+  hatched: boolean;
+} {
+  const cid = String(cardId || "");
+  const m = getWidgetManifest(cid);
+  const isEgg = EGG_SET.has(cid);
+  const isMasterEgg = isEgg && cid !== "007";
+  const rawExp = Math.max(0, Math.floor(Number(bookState?.cardExp?.[cid]) || 0));
+  const widgetEntry = bookState?.widgets?.[cid];
+  const eggProgress = isMasterEgg
+    ? Math.min(12, Math.max(rawExp, Math.floor(Number(widgetEntry?.progress) || 0)))
+    : rawExp;
+  const hatched = isMasterEgg && Boolean(widgetEntry?.hatched || rawExp >= 12);
+  const lvInfo = computeCardLevelFromExp(isMasterEgg ? (hatched ? 12 : eggProgress) : rawExp, m?.maxLevel ?? 5, isEgg);
+  const baseLevel = isMasterEgg ? (hatched ? 2 : 1) : lvInfo.level;
+  const maxLevel = isMasterEgg ? 2 : lvInfo.maxLevel;
+  const slot = pipeline?.byCardId?.get(cid);
+  const resolvedBaseLevel = cid === "035" ? 1 + (baseLevel - 1) * 2 : baseLevel;
+  const levelBonus =
+    !isMasterEgg && slot?.active ? Math.max(0, Math.floor(slot.effectiveLevel) - resolvedBaseLevel) : 0;
+  return {
+    baseLevel,
+    maxLevel,
+    levelBonus,
+    effectiveLevel: slot?.active ? slot.effectiveLevel : resolvedBaseLevel,
+    isMasterEgg,
+    eggProgress,
+    hatched,
+  };
+}
+
 function cardLevelOf(bookState: WidgetEngineBookState, cardId: string) {
   const m = getWidgetManifest(cardId);
   const isEgg = EGG_SET.has(cardId);
-  const exp = Math.max(0, Math.floor(Number(bookState.cardExp?.[cardId]) || 0));
+  const isMasterEgg = isEgg && cardId !== "007";
+  const rawExp = Math.max(0, Math.floor(Number(bookState.cardExp?.[cardId]) || 0));
+  const wHatched = isMasterEgg && Boolean(bookState.widgets?.[cardId]?.hatched);
+  const exp = isMasterEgg && wHatched ? Math.max(rawExp, 12) : rawExp;
   return computeCardLevelFromExp(exp, m?.maxLevel ?? 5, isEgg);
 }
 
@@ -2014,10 +2058,18 @@ export function evaluateWidgetViews(
       progressLabel = "超页";
     }
 
+    const resolvedBaseLevel = cardId === "035" ? 1 + (lvInfo.level - 1) * 2 : lvInfo.level;
+    const displayLevelBonus =
+      !(EGG_SET.has(cardId) && cardId !== "007") && slot?.active
+        ? Math.max(0, Math.floor(slot.effectiveLevel) - resolvedBaseLevel)
+        : 0;
+
     views.push({
       cardId,
       manifest: manifestItem,
       level: slot?.effectiveLevel ?? lvInfo.level,
+      baseLevel: lvInfo.level,
+      levelBonus: displayLevelBonus,
       maxLevel: lvInfo.maxLevel,
       exp: lvInfo.exp,
       nextExp: lvInfo.nextExp,
@@ -2061,6 +2113,13 @@ function addCopies(
   const next = prev + Math.max(1, Math.floor(amount));
   const after = computeCardLevelFromExp(next, maxLevel, isEgg).level;
   bookState.cardExp[cardId] = next;
+  if (isEgg && cardId !== "007") {
+    if (!bookState.widgets || typeof bookState.widgets !== "object") bookState.widgets = {};
+    const cur = bookState.widgets[cardId] ?? { cardId, progress: 0, charges: 0, hatched: false };
+    cur.progress = Math.max(Math.floor(Number(cur.progress) || 0), Math.min(12, next));
+    if (cur.progress >= 12) cur.hatched = true;
+    bookState.widgets[cardId] = cur;
+  }
   return { cardId, amount, leveledUp: after > before, newLevel: after };
 }
 

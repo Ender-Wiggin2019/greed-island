@@ -303,6 +303,10 @@ export interface WidgetRuntimeView {
   cardId: string;
   manifest: WidgetManifest;
   level: number;
+  /** Permanent base level derived solely from cardExp (1..maxLevel, unaffected by 000/067/035 scaling). */
+  baseLevel?: number;
+  /** Temporary / aura level bonus while active in Book! (e.g. +1 from 000 or 067). */
+  levelBonus?: number;
   maxLevel: number;
   exp: number;
   nextExp: number | null;

@@ -4,6 +4,7 @@ import { GuideHint, guideClass } from "./GuideSpotlight";
 import { HourglassGlyph, VaultGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
 import { VAULT_DEFS, computeVaultViews, evaluateBookDeck } from "../book-engine";
+import { resolveCardLevelDisplay } from "../domain/widgets-engine.ts";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick, preloadBookVoice } from "../utils/sound";
 import "../styles/vault.css";
@@ -70,13 +71,17 @@ export function useLiveVaultViews({ bookState, adventure, byId, ownedCardIds, al
   return useMemo(() => {
     if (bookState && typeof bookState === "object") {
       try {
-        return computeVaultViews({
+        const list = computeVaultViews({
           bookState,
           ownedCardIds: ownedCardIds || EMPTY_SET,
           altCardIds: altCardIds || EMPTY_SET,
           catalogById: byId instanceof Map ? byId : new Map(),
           now,
         });
+        if (Number(bookState.schemaVersion) >= 6) {
+          return list.map((v) => ({ ...v, level: resolveCardLevelDisplay(v.cardId, bookState).baseLevel }));
+        }
+        return list;
       } catch {
         /* unexpected shape: use the server snapshot below */
       }

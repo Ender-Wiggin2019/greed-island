@@ -318,14 +318,14 @@ test("back-row capacity cards (002/057/039/035/000/079) are reserved before over
   assert.equal(rainbowOver.byCardId.get("046")?.active, true);
   assert.equal(rainbowOver.byCardId.get("062")?.active, false);
 
-  // 035 mimicking 002 at the back also keeps full 14 capacity under overflow
-  const mimicDeck = ["022", "046", "006", "009", "069", "093", "078", "076", "089", "003", "013", "011", "062", "035", "002"];
+  // 035 mimicking 002 at the back also keeps full 15 capacity under overflow (12×1p + 062(2p) + 035(0p) + 002(1p) + extra 1p = 16 > 15)
+  const mimicDeck = ["022", "046", "006", "009", "069", "093", "078", "076", "089", "003", "013", "011", "010", "062", "035", "002"];
   const mimicOver = evaluateBookPipeline({
     deck: mimicDeck,
     basePages: 6,
     widgets: { "035": { cardId: "035", targetCardId: "002" } },
   });
-  assert.equal(mimicOver.totalCapacity, 14);
+  assert.equal(mimicOver.totalCapacity, 15);
   assert.equal(mimicOver.byCardId.get("035")?.active, true);
   assert.equal(mimicOver.byCardId.get("002")?.active, true);
   assert.equal(mimicOver.byCardId.get("062")?.active, false);

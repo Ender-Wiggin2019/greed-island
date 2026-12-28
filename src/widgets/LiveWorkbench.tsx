@@ -11,6 +11,7 @@ import {
   PASSIVE_PRIMARY_EFFECTS,
   evaluateActiveBuffs,
   evaluateWidgetViews,
+  resolveCardLevelDisplay,
   resolveGenieCardWishPlan,
   type WidgetEngineBookState,
 } from "../domain/widgets-engine.ts";
@@ -175,12 +176,14 @@ export default function LiveWorkbench({
     for (const slot of buffEval.pipeline.slots) {
       if (slot.cardId === "035" || !isChameleonMimicableCard(slot.cardId)) continue;
       const cat = cardsById?.get(slot.cardId) ?? getCatalogCard(slot.cardId);
+      const lvDisp = resolveCardLevelDisplay(slot.cardId, safeBook, buffEval.pipeline);
       list.push({
         cardId: slot.cardId,
         name: cat?.name || slot.cardId,
         rank: cat?.rank,
         number: cat?.number,
-        level: slot.effectiveLevel,
+        level: lvDisp.baseLevel,
+        levelBonus: lvDisp.levelBonus,
         hasAltArt: altCardIds.has(slot.cardId),
         effectLine: PASSIVE_PRIMARY_EFFECTS[slot.cardId] || "",
         subAffixes: slot.subMods.equippedDescriptors,

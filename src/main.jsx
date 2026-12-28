@@ -908,7 +908,37 @@ function Game({ fromTitle }) {
       setClaimingPocket(false);
     }
   }, [acceptSession, session?.user?.id]);
-  const claimPocket = claimHarvest;
+  const claimPocket = useCallback(async (from = null) => {
+    if (Number(session?.bookState?.schemaVersion) < 6) return claimHarvest(from);
+    if (claimLock.current || !session?.user?.id) return null;
+    claimLock.current = true;
+    setClaimingPocket(true);
+    setError("");
+    try {
+      const res = await api("widgets/interact", {
+        method: "POST",
+        body: { cardId: STARTER_CARD_ID, action: "primary" },
+      });
+      const gain = Math.max(0, Number(res?.coinDelta ?? res?.widget?.coinsDelta) || 0);
+      if (res?.session) acceptSession(res.session);
+      else {
+        if (res?.serverTime) offset.current = stamp(res.serverTime) - Date.now();
+        setNow(Date.now() + offset.current);
+        setSession((s) => (s ? { ...s, coins: res?.coins ?? s.coins } : s));
+      }
+      if (gain > 0) {
+        setLastClaim({ earnedCoins: gain, ts: Date.now() });
+        celebrateCoins({ amount: gain, from: coinSource(from) });
+      }
+      return { ...res, claimed: gain > 0, earnedCoins: gain };
+    } catch (e) {
+      setError(e.message);
+      return null;
+    } finally {
+      claimLock.current = false;
+      setClaimingPocket(false);
+    }
+  }, [acceptSession, claimHarvest, session?.bookState?.schemaVersion, session?.user?.id]);
 
   const ownsRiskDice = Boolean(session?.book?.hasDice);
   const showDetail = useCallback((card, variant) => setDetail({ card, variant }), []);
@@ -1914,7 +1944,10 @@ function Game({ fromTitle }) {
     tutorialStep !== "open" && tutorialStep !== "place" ? bookDiscoveries.ids : [];
   const bookAlert = !isBookPage(page) && !bookDiscoveries?.visiting && activeNewBookCardIds.length
     ? t("Book! 有新卡，打开即清除提醒") : "";
-  const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
+  const livePocket = useMemo(
+    () => getLivePocket(session, now, { ownedCardIds, altCardIds, walletCoins: session?.coins ?? 0 }),
+    [altCardIds, now, ownedCardIds, session],
+  );
   const liveDice = useMemo(
     () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
     [session, now],

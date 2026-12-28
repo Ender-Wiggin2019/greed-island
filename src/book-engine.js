@@ -1851,6 +1851,11 @@ export function legacyPocketView(views = [], now = Date.now()) {
       isFull: false, nextInMs: 0, nextChargeAt: null, pocketAccrualAt: null,
     };
   }
+  const effInterval = Math.max(1000, Math.round(VAULT_DEFS["022"].intervalMs / (v.speed || 1)));
+  const isFull = v.units >= v.maxUnits;
+  const nextInMs = isFull ? 0 : Math.max(0, Number(v.nextInMs) || 0);
+  const partialMs = isFull ? 0 : Math.max(0, effInterval - Math.min(effInterval, nextInMs));
+  const effAnchor = Number(now) - (v.units * effInterval + partialMs);
   return {
     unlocked: true,
     cardId: "022",
@@ -1859,11 +1864,11 @@ export function legacyPocketView(views = [], now = Date.now()) {
     coinsPerCharge: per,
     claimableCoins: v.amount,
     maxCoins: v.maxAmount,
-    intervalMs: Math.round(VAULT_DEFS["022"].intervalMs / (v.speed || 1)),
-    isFull: v.units >= v.maxUnits,
-    nextInMs: v.nextInMs || 0,
-    nextChargeAt: v.units >= v.maxUnits ? null : new Date(Number(now) + (v.nextInMs || 0)).toISOString(),
-    pocketAccrualAt: null,
+    intervalMs: effInterval,
+    isFull,
+    nextInMs,
+    nextChargeAt: isFull ? null : new Date(Number(now) + nextInMs).toISOString(),
+    pocketAccrualAt: new Date(effAnchor).toISOString(),
   };
 }
 

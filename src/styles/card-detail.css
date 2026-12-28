@@ -558,11 +558,22 @@
 .dap-title strong { font: 400 18px/1.15 var(--font-display); }
 .dap-level {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 3px 8px;
   border: 1.5px solid var(--ink-900);
   border-radius: var(--r-pill);
   background: var(--sun);
   font: 400 14px/1 var(--font-num);
+}
+.dap-lv-boost {
+  padding: 1px 5px;
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--sun);
+  font: 700 11px/1.1 var(--font-num);
+  font-style: normal;
 }
 .dap-effect {
   margin: 0;

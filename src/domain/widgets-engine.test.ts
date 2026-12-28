@@ -835,7 +835,7 @@ test("035 变色龙猫 accepts passive targets like 002, rejects workbench widge
   assert.equal(state.widgets?.["035"]?.targetCardId, "002");
   const shoreBuffs = evaluateActiveBuffs(state, ctx);
   assert.equal(shoreBuffs.pipeline.byCardId.get("035")?.mimicCardId, "002");
-  assert.equal(shoreBuffs.pipeline.totalCapacity, 14); // 6 base + 4 (002) + 1 (035) + 4 (copied 002) capped at 14
+  assert.equal(shoreBuffs.pipeline.totalCapacity, 15); // 6 base + 4 (002) + 1 (035) + 4 (copied 002) = 15 (within 24 cap)
   const badgeIds = shoreBuffs.badges.map((b) => b.id);
   assert.equal(new Set(badgeIds).size, badgeIds.length, "active buff badge IDs must stay unique");
 

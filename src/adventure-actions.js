@@ -1399,6 +1399,13 @@ function cardRewards({
             const afterInfo = computeCardLevelFromExp(nextExp, cardMaxLv, cardIsEgg);
             if (afterInfo.maxed && bookState.counters) delete bookState.counters["growth:" + cid];
             bookState.cardExp[cid] = nextExp;
+            if (cardIsEgg && cid !== "007") {
+              if (!bookState.widgets || typeof bookState.widgets !== "object") bookState.widgets = {};
+              const wEntry = bookState.widgets[cid] || { cardId: cid, charges: 0, progress: 0, hatched: false };
+              wEntry.progress = Math.max(Math.floor(Number(wEntry.progress) || 0), Math.min(12, nextExp));
+              if (wEntry.progress >= 12) wEntry.hatched = true;
+              bookState.widgets[cid] = wEntry;
+            }
             draw.dupExpGain = gain;
             draw.leveledUp = afterInfo.level > beforeInfo.level;
             draw.newLevel = afterInfo.level;
@@ -2348,7 +2355,16 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         const claimed = cardId === "099" ? wRes.meta?.claimedIds || [] : [cardId];
         for (const id of claimed) {
           const vault = bookState.vaults?.[id];
-          if (vault) Object.assign(vault, { banked: 0, stored: 0, anchor: now });
+          if (!vault) continue;
+          if (id === "022" && bookState.widgets?.["022"]) {
+            const w022 = bookState.widgets["022"];
+            const effInt = effectiveShortAccrualIntervalMs("022", bookState, wBuffMods, alts);
+            const remMs = Number.isFinite(Number(w022.accrualAt)) ? Math.max(0, Math.min(effInt - 1, now - Number(w022.accrualAt))) : 0;
+            const partialFrac = effInt > 0 ? Number((remMs / effInt).toFixed(6)) : 0;
+            Object.assign(vault, { banked: partialFrac, stored: 0, anchor: now });
+          } else {
+            Object.assign(vault, { banked: 0, stored: 0, anchor: now });
+          }
         }
       }
       total.coins += int(wRes.coinsDelta);

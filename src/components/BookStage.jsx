@@ -51,6 +51,7 @@ import {
   evaluateBookDeck,
 } from "../book-engine";
 import { BOOK_MAX_PAGES } from "../domain/book-limits.ts";
+import { computeCardLevelFromExp, DEFAULT_EXP_THRESHOLDS } from "../domain/cards-catalog.ts";
 import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
 import { evaluateBookPipeline } from "../domain/book-pipeline.ts";
 import { evaluateActiveBuffs, supportsPrimaryBoost, ticketDiscount } from "../domain/widgets-engine.ts";
@@ -299,6 +300,8 @@ function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted
   const showDock = !slot.overflow && (growth || vault);
   // Boosts (own affixes + cards to the left) read as a plain "+N%" instead of the engine multiplier.
   const boostPct = pipeSlot?.active && supportsPrimaryBoost(pipeSlot.mimicCardId ?? pipeSlot.cardId) && pipeSlot.effectiveMult > 1 ? Math.round((pipeSlot.effectiveMult - 1) * 100) : 0;
+  const resolvedBaseLv = growth && !growth.egg ? (slot.cardId === "035" ? 1 + (growth.level - 1) * 2 : growth.level) : 0;
+  const levelBonus = growth && !growth.egg && pipeSlot?.active ? Math.max(0, Math.floor(pipeSlot.effectiveLevel) - resolvedBaseLv) : 0;
   return (
     <div
       className={[
@@ -339,7 +342,7 @@ function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted
       {showDock && (
         <span className="gb-dock">
           {vault && <VaultTag vault={vault} />}
-          {growth && <GrowthTag growth={growth} />}
+          {growth && <GrowthTag growth={growth} levelBonus={levelBonus} />}
         </span>
       )}
     </div>
@@ -753,7 +756,27 @@ export default function BookStage({
   const hasVaultInBook = (deckEval.vaults || []).some((v) => v.active);
 
   /* ---------- 014 断缘剪影板 (from the committed deck, so a drag preview never reflows the page) ---------- */
-  const severView = committedEval.sever || adventure?.sever || { active: false, slots: 0, level: 1, exp: 0, nextExp: null, cards: [] };
+  const severView = useMemo(() => {
+    const fallback = committedEval.sever || adventure?.sever || { active: false, slots: 0, level: 1, exp: 0, nextExp: null, cards: [] };
+    if (Number(bookState?.schemaVersion) < 6) return fallback;
+    const active = Boolean(adventure?.sever?.active || committedEval.sever?.active);
+    const exp014 = Math.max(0, Math.floor(Number(bookState?.cardExp?.["014"]) || 0));
+    const lv014 = computeCardLevelFromExp(exp014, 5, false);
+    const slots014 = active ? Math.max(Number(adventure?.sever?.slots) || 0, lv014.level * 2) : 0;
+    return {
+      ...fallback,
+      active,
+      slots: slots014,
+      level: lv014.level,
+      exp: lv014.exp,
+      nextExp: lv014.nextExp,
+      stepCopies: lv014.stepCopies,
+      stepNeed: lv014.stepNeed,
+      progress: lv014.progress,
+      thresholds: DEFAULT_EXP_THRESHOLDS,
+      cards: Array.isArray(bookState?.severed) ? bookState.severed.slice(0, slots014) : (fallback.cards || []),
+    };
+  }, [adventure?.sever, bookState?.cardExp, bookState?.schemaVersion, bookState?.severed, committedEval.sever]);
   const severOn = Boolean(severView.active);
   const severSlots = Math.max(1, Number(severView.slots) || 1);
   const baseSeverCards = useMemo(() => {
@@ -1736,6 +1759,7 @@ export default function BookStage({
           ticket: ticketDiscount(ps),
           overflow: ps.active === false,
           pageCost: ps.pageCost,
+          bonusPages: ps.bonusPages,
           free: ps.pageCost === 0,
         };
       }),
