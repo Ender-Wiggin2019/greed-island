@@ -302,7 +302,7 @@ test("all Journey and Main Story event titles prohibit middle dots (·)", () => 
   }
 });
 
-test("Attendant Eeta dialogue stays ultra-short RPG speech with zero middle dots", () => {
+test("Attendant Eeta dialogue stays natural RPG speech with zero step counters or middle dots", () => {
   const stages = [
     "open_starter",
     "place_022",
@@ -323,7 +323,10 @@ test("Attendant Eeta dialogue stays ultra-short RPG speech with zero middle dots
       const view = getAttendantGuidance(stage, { coins });
       assert.ok(view, `missing guidance for ${stage}`);
       assert.ok(!view.speaker.includes("·"), `speaker must not contain '·': ${view.speaker}`);
-      assert.ok(!view.badge.includes("·"), `badge must not contain '·': ${view.badge}`);
+      assert.ok(!("badge" in view), `guidance should not expose a step counter badge`);
+      assert.ok(!/\d+\s*\/\s*\d+/.test(view.line), `line must not show step counter: ${view.line}`);
+      assert.ok(!/第\s*\d+\s*[包格]/.test(view.line), `line must avoid scripted ordinals: ${view.line}`);
+      assert.ok(!/第\s*\d+\s*[包格]/.test(view.ctaLabel), `ctaLabel must avoid scripted ordinals: ${view.ctaLabel}`);
       assert.ok(
         Array.from(view.line).length <= 22,
         `Eeta dialogue for ${stage} should be <= 22 chars (got ${Array.from(view.line).length}): ${view.line}`,

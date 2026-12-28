@@ -142,7 +142,7 @@
 .gi-attendant-speaker {
   display: inline-flex;
   align-items: center;
-  padding: 3px 12px 2px;
+  padding: 3px 13px 2px;
   border: 2px solid var(--ink-900);
   border-radius: var(--r-xs);
   background: var(--sea-hi);
@@ -151,20 +151,6 @@
   font: 400 14px/1.15 var(--font-display);
   letter-spacing: 0.05em;
   transform: rotate(-2deg);
-}
-
-.gi-attendant-step {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px 1px;
-  border: 2px solid var(--ink-900);
-  border-radius: var(--r-pill);
-  background: var(--night-800);
-  color: var(--sun);
-  box-shadow: var(--pop-1);
-  font: 400 11.5px/1.2 var(--font-num);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.03em;
 }
 
 /* Whisper-quiet utility controls tucked cleanly on the top-right rim */
@@ -307,6 +293,11 @@
 .gi-attendant-fab-name {
   font: 400 14px/1.1 var(--font-display);
   color: var(--ink-900);
+}
+
+.gi-attendant-fab-arrow {
+  color: var(--ink-700);
+  flex: none;
 }
 
 /* Slim post-graduation milestone strip on Shop */
@@ -506,13 +497,8 @@
   }
 
   .gi-attendant-speaker {
-    padding: 2px 9px 1px;
+    padding: 2px 10px 1px;
     font-size: 12.5px;
-  }
-
-  .gi-attendant-step {
-    padding: 1px 7px;
-    font-size: 11px;
   }
 
   .gi-attendant-rim-tools {

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ChevronRight, Minus } from "lucide-react";
+import { ChevronRight, ChevronUp, Minus } from "lucide-react";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound.js";
 import "../styles/guide-attendant.css";
@@ -72,7 +72,7 @@ export default function GuideAttendant({
             <img src="/art/intro/attendant.webp" alt="" />
           </span>
           <span className="gi-attendant-fab-name">{tx(guidance.speaker)}</span>
-          <span className="gi-attendant-step">{tx(guidance.badge)}</span>
+          <ChevronUp size={14} strokeWidth={2.75} className="gi-attendant-fab-arrow" aria-hidden="true" />
         </button>
       </div>
     );
@@ -118,7 +118,6 @@ export default function GuideAttendant({
 
           <div className="gi-attendant-nametag">
             <span className="gi-attendant-speaker">{tx(guidance.speaker)}</span>
-            <span className="gi-attendant-step">{tx(guidance.badge)}</span>
           </div>
 
           <div className="gi-attendant-rim-tools">
