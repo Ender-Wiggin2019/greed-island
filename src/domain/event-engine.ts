@@ -28,6 +28,12 @@ import {
   unlockIslandMapState,
   type DiscoverableMapSiteId,
 } from "./island-map.ts";
+import {
+  ONBOARDING_AFFIX_EVENT_ID,
+  ONBOARDING_FIRST_JOURNEY_MAX,
+  isOnboardingFirstJourney,
+  type OnboardingBookLike,
+} from "./onboarding-script.ts";
 
 export const EVENT_GAUGE_MAX = 100;
 export const EVENT_GAUGE_MAX_OVERFLOW = 2;
@@ -404,8 +410,12 @@ export function normalizeEventGauge(raw?: Partial<EventGauge> | null): EventGaug
   };
 }
 
-export function journeyGaugeMax(eventsDone = 0, thresholdMult = 1): number {
-  let base = EVENT_GAUGE_MAX;
+export function journeyGaugeMax(
+  eventsDone = 0,
+  thresholdMult = 1,
+  opts?: { firstJourneyShort?: boolean },
+): number {
+  let base = opts?.firstJourneyShort && eventsDone === 0 ? ONBOARDING_FIRST_JOURNEY_MAX : EVENT_GAUGE_MAX;
   if (eventsDone >= 45) base = 220;
   else if (eventsDone >= 25) base = 170;
   else if (eventsDone >= 10) base = 130;
@@ -428,9 +438,10 @@ export function journeyGaugeForPhase(
   raw?: Partial<EventGauge> | null,
   eventsDone = 0,
   thresholdMult = 1,
+  opts?: { firstJourneyShort?: boolean },
 ): EventGauge {
   const gauge = normalizeEventGauge(raw);
-  const max = journeyGaugeMax(eventsDone, thresholdMult);
+  const max = journeyGaugeMax(eventsDone, thresholdMult, opts);
   if (gauge.max === max) return gauge;
   // A full bar is already a departure. Preserve it and any stored departures.
   const wasFull = gauge.current === gauge.max;
@@ -489,15 +500,18 @@ export function advanceEventProgress(
     stats?: { eventsDone?: number };
     pendingEventPreview?: unknown;
     islandMap?: unknown;
+    tutorial?: OnboardingBookLike["tutorial"];
   },
   action: EventProgressAction,
   ctx: { cardsCount?: number; amount?: number; eventGaugeGain?: number; facts?: MainStoryFacts; now?: number; fullJourney?: boolean } = {},
   bookMods: { eventProgressMult?: number; eventGaugeThresholdMult?: number } = {},
 ): { gauge: EventGauge; delta: number; becameReady: boolean } {
+  const firstJourneyShort = isOnboardingFirstJourney(bookState);
   const gauge = journeyGaugeForPhase(
     bookState.eventGauge,
     bookState.stats?.eventsDone ?? ctx.facts?.eventsDone,
     bookMods.eventGaugeThresholdMult,
+    { firstJourneyShort },
   );
   const storyFacts = ctx.facts ? withMapSiteFacts(ctx.facts, bookState.islandMap) : undefined;
   if (storyFacts) gauge.completedMainStoryIds = [...completedStoryIds(gauge, storyFacts)];
@@ -627,6 +641,8 @@ export interface TriggerJourneyResult {
   storyId?: string | null;
   meetingId?: string;
   meetingMode?: "magnet" | "clash" | null;
+  /** Optional forced dynamic event ID (e.g. onboarding first affix shrine). */
+  eventId?: string | null;
   interactiveStory?: boolean;
   storyCoreReward?: {
     coinsDelta: number;
@@ -778,6 +794,8 @@ export function triggerJourneyEvent(
     islandMap?: unknown;
     adventure?: { battle?: unknown; event?: unknown };
     nenArena?: { profile?: { known?: string[] } };
+    tutorial?: OnboardingBookLike["tutorial"];
+    stats?: { eventsDone?: number };
   },
   opts: {
     facts: MainStoryFacts;
@@ -797,7 +815,13 @@ export function triggerJourneyEvent(
   const random = typeof opts.random === "function" ? opts.random : Math.random;
   const mods: JourneyEventMods = { ...opts.mods, activeDeck: opts.activeDeck };
   const tvAction = opts.tvAction || "auto";
-  const gauge = journeyGaugeForPhase(bookState.eventGauge, opts.facts.eventsDone, mods.eventGaugeThresholdMult);
+  const firstJourneyShort = isOnboardingFirstJourney(bookState);
+  const gauge = journeyGaugeForPhase(
+    bookState.eventGauge,
+    opts.facts.eventsDone,
+    mods.eventGaugeThresholdMult,
+    { firstJourneyShort },
+  );
   const storyFacts = withMapSiteFacts({
     ...opts.facts,
     firstSpellPackOpened: bookState.firstSpellPackOpened || opts.facts.firstSpellPackOpened,
@@ -878,6 +902,29 @@ export function triggerJourneyEvent(
   // stays on the map until explicitly accepted, even after more journeys.
   if (!intro && !confirmingPreview && bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gate.allowed)
     return meeting("collector", "clash");
+
+  // Opening onboarding Beat 4: immediately launch the 2-step Starlight Affix Shrine
+  // so brand-new players learn sub-affixes and A -> S fusion on their very first voyage!
+  if (firstJourneyShort && opts.interactive && !confirmingPreview && !intro && storyFacts.uniqueOwned < 12) {
+    gauge.max = journeyGaugeMax(1, mods.eventGaugeThresholdMult);
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
+    bookState.eventGauge = gauge;
+    return {
+      kind: "interactive_event",
+      nature: "fortune",
+      eventId: ONBOARDING_AFFIX_EVENT_ID,
+      title: "林间的星光刻铭台",
+      subtitle: "初遇奇遇 · 副词条构筑启蒙",
+      narration: "刚踏出玛莎多拉城门，一座浮现星光纹路的古老念力石碑便与你手中的秘宝产生共鸣。",
+      rewardText: "为一张秘宝卡铭刻你的第一条副词条，并可体验同名词条合成升阶（A → S）",
+      coinsDelta: 0,
+      luckDelta: 0,
+      freePacks: {},
+      grantedCards: [],
+      gate,
+      gauge,
+    };
+  }
 
   const mainStory = nextStory;
   if (mainStory) {

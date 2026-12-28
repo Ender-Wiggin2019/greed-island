@@ -5,6 +5,7 @@ import CardImage from "../components/CardImage.jsx";
 import { HourglassGlyph } from "../components/IslandGlyphs.jsx";
 import WidgetInstrument from "./WidgetInstrument.tsx";
 import { CoinText } from "../components/CoinText.jsx";
+import { GuideHint, guideClass } from "../components/GuideSpotlight.jsx";
 import { formatCountdown, plainEffect, presentTile } from "./widget-presentation.ts";
 import { useI18n } from "../i18n/react.jsx";
 import "../i18n/dict-ui-book.js";
@@ -42,6 +43,8 @@ export interface WidgetHalfCardProps {
   onInspect?: () => void;
   disabled?: boolean;
   levelUpStamp?: boolean;
+  guided?: boolean;
+  guideLabel?: string;
   /** Full engine view (preferred). Legacy scalar props are used when absent. */
   view?: WidgetRuntimeView;
   /** Current 奇运积蓄 (for 013). */
@@ -123,6 +126,8 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
     onInspect,
     disabled = false,
     levelUpStamp = false,
+    guided = false,
+    guideLabel = "",
     luck = 0,
     canOpenStage = true,
   } = props;
@@ -168,11 +173,13 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
         pressed ? "is-pressed" : "",
         view.hasAltArt ? "is-alt" : "",
         springBursting ? "is-spring-burst" : "",
+        guided ? "is-guided" : "",
       ]
         .filter(Boolean)
         .join(" ")}
       data-widget-card={cardId}
       data-attention={p.attention ? "true" : undefined}
+      data-guide-target={guided ? "true" : undefined}
     >
       {p.attention && (
         <span className="gi-dev-bulbs" aria-hidden="true">
@@ -232,27 +239,35 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
           <div className="gi-dev-foot">
             {effect && <p className="gi-dev-effect"><CoinText keywords text={effect} /></p>}
             {!p.dormant && (
-              <button
-                type="button"
-                className={[
-                  "gi-dev-cta",
-                  "gi-btn",
-                  "gi-btn--sm",
-                  p.attention ? "is-hot" : p.intent === "tool" || p.intent === "display" || p.ctaEnabled ? "gi-btn--paper" : "gi-btn--night",
-                ].join(" ")}
-                disabled={disabled || !p.ctaEnabled}
-                onClick={press}
-              >
-                {!p.ctaEnabled && p.countdownMs > 0 ? (
-                  <>
-                    <HourglassGlyph size={14} />
-                    <span className="gi-dev-cta-time">{tx(formatCountdown(p.countdownMs))}</span>
-                    <small className="gi-dev-cta-sub">{tx(p.countdownLabel)}</small>
-                  </>
-                ) : (
-                  <span>{disabled ? t("处理中…") : tx(p.ctaLabel)}</span>
+              <div className={guided && p.ctaEnabled ? "gi-dev-guide-wrap" : undefined}>
+                {guided && p.ctaEnabled && guideLabel && (
+                  <GuideHint text={guideLabel} arrow="down" className="gi-dev-guide-hint" />
                 )}
-              </button>
+                <button
+                  type="button"
+                  className={guideClass(
+                    Boolean(guided && p.ctaEnabled),
+                    [
+                      "gi-dev-cta",
+                      "gi-btn",
+                      "gi-btn--sm",
+                      p.attention ? "is-hot" : p.intent === "tool" || p.intent === "display" || p.ctaEnabled ? "gi-btn--paper" : "gi-btn--night",
+                    ].join(" "),
+                  )}
+                  disabled={disabled || !p.ctaEnabled}
+                  onClick={press}
+                >
+                  {!p.ctaEnabled && p.countdownMs > 0 ? (
+                    <>
+                      <HourglassGlyph size={14} />
+                      <span className="gi-dev-cta-time">{tx(formatCountdown(p.countdownMs))}</span>
+                      <small className="gi-dev-cta-sub">{tx(p.countdownLabel)}</small>
+                    </>
+                  ) : (
+                    <span>{disabled ? t("处理中…") : tx(p.ctaLabel)}</span>
+                  )}
+                </button>
+              </div>
             )}
           </div>
         </div>

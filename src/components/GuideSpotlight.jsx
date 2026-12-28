@@ -39,7 +39,7 @@ export function GuideArrow() {
 }
 
 /** One-line sticker hint with a dashed arrow pointing at the target. */
-export function GuideHint({ text, arrow = "down", className = "", style }) {
+export function GuideHint({ text, arrow = "down", className = "", style = undefined }) {
   const lang = useLanguage();
   if (!text) return null;
   return (

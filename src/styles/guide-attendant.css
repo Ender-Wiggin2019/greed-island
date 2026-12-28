@@ -1,0 +1,286 @@
+/* ==========================================================================
+   GUIDE ATTENDANT — Attendant Eeta (接待员 · 伊妲) lightweight onboarding
+   dock + post-graduation next-goal strip. Island Pop sticker aesthetic.
+   ========================================================================== */
+
+.gi-attendant-wrap {
+  width: min(1040px, calc(100% - 24px));
+  margin: 0 auto 12px;
+  display: flex;
+  justify-content: center;
+}
+
+.gi-attendant {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px 10px 10px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-3);
+  animation: gi-attendant-in 0.24s var(--ease-pop) both;
+}
+
+.gi-attendant-avatar {
+  position: relative;
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--sun);
+  box-shadow: var(--pop-1);
+  overflow: hidden;
+}
+
+.gi-attendant-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+}
+
+.gi-attendant-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gi-attendant-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gi-attendant-name {
+  font: 700 13px/1.1 var(--font-display);
+  color: var(--ink-700);
+  letter-spacing: 0.02em;
+}
+
+.gi-attendant-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 700 11px/1.1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.gi-attendant-line {
+  margin: 0;
+  font: 600 14px/1.38 var(--font-body);
+  color: var(--ink-900);
+}
+
+.gi-attendant-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gi-attendant-cta {
+  white-space: nowrap;
+}
+
+.gi-attendant-util {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  border: var(--line-thin) solid var(--paper-line);
+  border-radius: var(--r-sm);
+  background: var(--paper-2);
+  color: var(--ink-700);
+  font: 600 12px/1 var(--font-body);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-out), opacity 0.14s var(--ease-out);
+}
+
+.gi-attendant-util:hover {
+  transform: translateY(-1px);
+  color: var(--ink-900);
+}
+
+.gi-attendant-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 6px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+  font: 700 14px/1.1 var(--font-display);
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-pop);
+}
+
+.gi-attendant-pill:hover {
+  transform: translateY(-2px);
+}
+
+.gi-attendant-pill img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: var(--line-thin) solid var(--ink-900);
+  object-fit: cover;
+  object-position: 50% 12%;
+}
+
+/* Slim post-graduation milestone strip on Shop */
+.gi-goal-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: min(1040px, calc(100% - 24px));
+  margin: 0 auto 12px;
+  padding: 8px 12px 8px 14px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--on-night);
+  box-shadow: var(--pop-2);
+}
+
+.gi-goal-strip-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.gi-goal-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sea);
+  color: var(--ink-900);
+  font: 700 11px/1.1 var(--font-display);
+}
+
+.gi-goal-text {
+  font: 600 13px/1.35 var(--font-body);
+  color: var(--on-night);
+  font-variant-numeric: tabular-nums;
+}
+
+.gi-goal-text b {
+  color: var(--sun);
+  font-weight: 700;
+}
+
+.gi-goal-dismiss {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--on-night-3);
+  font: 700 14px/1 var(--font-body);
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.gi-goal-dismiss:hover {
+  color: var(--on-night);
+}
+
+/* Guided workbench tile callout */
+.gi-dev.is-guided {
+  border-color: var(--sun);
+  box-shadow: 0 0 0 2px var(--ink-900), 0 0 22px rgba(255, 210, 63, 0.35);
+}
+
+.gi-dev-guide-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.gi-dev-guide-hint {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+
+/* Actionable earn-coins hint under PackCounter when coins < cost */
+.counter-coin-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 7px 12px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  font: 700 13px/1.25 var(--font-display);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-pop);
+}
+
+.counter-coin-hint:hover {
+  transform: translateY(-1px);
+}
+
+@keyframes gi-attendant-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .gi-attendant-wrap {
+    width: calc(100% - 16px);
+    margin: 0 auto 10px;
+  }
+  .gi-attendant {
+    gap: 8px;
+    padding: 8px 10px 8px 8px;
+  }
+  .gi-attendant-avatar {
+    width: 44px;
+    height: 44px;
+  }
+  .gi-attendant-line {
+    font-size: 12.5px;
+  }
+  .gi-attendant-actions {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gi-attendant {
+    animation: none;
+  }
+}

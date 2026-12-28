@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>贪婪之岛 · 新手前期演出截录 Demo（feat/onboarding-script-demo）</title>
+  <style>
+    :root {
+      --night-950: #120c33;
+      --night-900: #1a1247;
+      --panel: #2a1e6e;
+      --paper: #fffaf0;
+      --ink-900: #16132e;
+      --sun: #ffd23f;
+      --coral: #ff5d5d;
+      --sea: #24c8c0;
+      --leaf: #6bd35a;
+      --on-night: #fff6e0;
+      --on-night-2: #d8cffb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--night-950);
+      color: var(--on-night);
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 64px; }
+    header.hero {
+      background: var(--paper);
+      color: var(--ink-900);
+      border: 3px solid var(--ink-900);
+      border-radius: 20px;
+      padding: 22px 24px;
+      box-shadow: 0 6px 0 var(--ink-900);
+      margin-bottom: 24px;
+    }
+    header.hero h1 { margin: 0 0 8px; font-size: 26px; }
+    header.hero p { margin: 0 0 12px; color: #2b2557; font-size: 15px; }
+    .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 12px; border-radius: 999px;
+      border: 2px solid var(--ink-900); background: var(--sun); color: var(--ink-900);
+      font-weight: 700; font-size: 12.5px;
+    }
+    .pill.sea { background: var(--sea); }
+    .pill.leaf { background: var(--leaf); }
+    .pill.coral { background: #ff8f8a; }
+    .card {
+      background: var(--panel);
+      border: 2.5px solid var(--ink-900);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 6px 0 rgba(10, 6, 34, 0.55);
+      margin-bottom: 24px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 19px; color: var(--sun); }
+    video {
+      width: 100%; border-radius: 12px; border: 2.5px solid var(--ink-900);
+      background: #0d0824; display: block;
+    }
+    .stage-box { position: relative; }
+    .stage-frame {
+      width: 100%; max-height: 76vh; object-fit: contain;
+      border-radius: 12px; border: 2.5px solid var(--ink-900);
+      background: #0d0824; display: block; margin: 0 auto;
+    }
+    .stage-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-top: 14px; flex-wrap: wrap;
+    }
+    .stage-caption {
+      background: var(--paper); color: var(--ink-900);
+      border: 2px solid var(--ink-900); border-radius: 14px;
+      padding: 12px 16px; flex: 1; min-width: 260px;
+      box-shadow: 0 4px 0 var(--ink-900);
+    }
+    .stage-caption .kicker {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      background: var(--sun); border: 1.5px solid var(--ink-900);
+      font-size: 11.5px; font-weight: 700; margin-right: 8px;
+    }
+    .stage-caption h3 { margin: 4px 0; font-size: 17px; }
+    .stage-caption p { margin: 0; font-size: 13.5px; color: #2b2557; }
+    .nav-btns { display: flex; gap: 8px; }
+    .btn {
+      padding: 10px 16px; border-radius: 12px;
+      border: 2.5px solid var(--ink-900); background: var(--sun); color: var(--ink-900);
+      font-weight: 700; font-size: 14px; cursor: pointer;
+      box-shadow: 0 4px 0 var(--ink-900);
+    }
+    .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink-900); }
+    .btn.secondary { background: var(--paper); }
+    .thumbs {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 12px; margin-top: 16px;
+    }
+    .thumb {
+      background: #1a1247; border: 2px solid rgba(255, 246, 224, 0.2);
+      border-radius: 12px; padding: 8px; cursor: pointer; text-align: left;
+      color: var(--on-night); transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .thumb:hover { transform: translateY(-2px); border-color: var(--sun); }
+    .thumb.active { border-color: var(--sun); background: #33257f; box-shadow: 0 0 0 2px var(--sun); }
+    .thumb img {
+      width: 100%; aspect-ratio: 16/10; object-fit: cover;
+      border-radius: 7px; display: block; margin-bottom: 6px;
+    }
+    .thumb b { display: block; font-size: 12px; color: var(--sun); }
+    .thumb span { display: block; font-size: 11.5px; color: var(--on-night-2); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <h1>贪婪之岛 · 新手前期演出截录 Demo</h1>
+      <p>
+        分支 <code>feat/onboarding-script-demo</code> 实机录制：0 金币起手 → 022 脱拉A梦领第一桶金 → 585 泡泡马戳泡泡冲满 45/45 短旅途 →
+        首遇《林间的星光刻铭台》亲手铭刻副词条并体验 A → S 合成升阶 → 607 万金礼券现钞爆发 → S 卡 051 掌上飞龙刷新连招 → 0 页 673 绿球藻满编入槽毕业。
+      </p>
+      <div class="meta-pills">
+        <span class="pill">0 金币起手 · 建立明确金币短缺</span>
+        <span class="pill sea">接待员 · 伊妲 8 步轻指引</span>
+        <span class="pill coral">星光刻铭台 · 副词条 + A→S 合成</span>
+        <span class="pill leaf">051 飞龙 × 585 泡泡马 × 0 页绿球藻</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>全流程演出串烧视频（1440 × 900 · 实机帧串烧）</h2>
+      <video controls playsinline preload="metadata" poster="./frames/01-arrival-welcome.png">
+        <source src="./onboarding-walkthrough.mp4" type="video/mp4" />
+      </video>
+    </section>
+
+    <section class="card">
+      <h2>逐幕交互式分镜（支持键盘 ← / → 切换，共 21 幕实机截录）</h2>
+      <div class="stage-box">
+        <img id="stageImg" class="stage-frame" src="./frames/01-arrival-welcome.png" alt="" />
+        <div class="stage-bar">
+          <div class="stage-caption">
+            <span id="stageKicker" class="kicker">Beat 1 / 21</span>
+            <span id="stageWallet" class="kicker" style="background:#8ff5e8">钱包 0 金币</span>
+            <h3 id="stageTitle"></h3>
+            <p id="stageDesc"></p>
+          </div>
+          <div class="nav-btns">
+            <button type="button" class="btn secondary" id="prevBtn">← 上一幕</button>
+            <button type="button" class="btn" id="nextBtn">下一幕 →</button>
+          </div>
+        </div>
+      </div>
+      <div id="thumbs" class="thumbs"></div>
+    </section>
+  </div>
+
+  <script>
+    const SLIDES = [
+      { file: "01-arrival-welcome.png", beat: "幕 0 · 初次登岛", wallet: "0 金币", title: "接待员 · 伊妲 2 句话立住核心目标", desc: "用原著入场接待员伊妲替代空泛寒暄，首屏即点明「拆卡包 → 放进 Book! 攒金币 → 踏上奇遇」三步循环。" },
+      { file: "02-arrival-pass.png", beat: "幕 0 · 签发通行证", wallet: "0 金币", title: "0 金币起手 + 免费初遇包预告", desc: "签发猎人通行证后明确预告：虽然身无分文，但玛莎多拉已备好免费初遇卡包，自然建立第一笔金币需求。" },
+      { file: "03-starter-022-reveal.png", beat: "幕 1 · 免费初遇包", wallet: "0 金币", title: "空白 022 脱拉A梦 · 卡面直接读懂玩法", desc: "卡面新增【产金】角色标签与清晰玩法文案「四次元口袋定时攒金币，基础容量 3 份」；刻意留空副词条为首遇刻铭台埋伏笔。" },
+      { file: "04-book-place-022.png", beat: "幕 2 · 放入 Book!", wallet: "0 金币", title: "Book! 第 1 格呼吸聚焦，一键自动生效", desc: "点击「放入 Book!」自动翻至 022 所在页，空格高亮引导，放入即自动提交（不再被草稿确认栏卡住）。" },
+      { file: "05-shop-workbench-022.png", beat: "幕 2 · 第一桶金就绪", wallet: "0 金币 · 旅途 0/45", title: "022 落地立刻可领 +16 金币 + 短缺引导", desc: "修复原版 live widget 未预充 Bug：022 放进 Book! 立刻 1/3 份就绪；基础包同步显示「还差 10 金币」及一键跳转工作台提示。" },
+      { file: "06-shop-after-claim-16.png", beat: "幕 2 → 3 · 启动金到手", wallet: "16 金币 · 旅途 15/45", title: "第一笔 +16 金币到手，基础包立刻亮起", desc: "领完 022 后钱包 0 → 16 金币，短途首次旅途推进至 15/45，伊妲推进到 3/8 指引玩家购买人生第一包基础包（10 金币）。" },
+      { file: "07-pack1-585-reveal.png", beat: "幕 3 · 付费第 1 包", wallet: "6 金币 · 旅途 30/45", title: "585 泡泡马（C · 互动）零等待手操赚金", desc: "按需求先给 585 泡泡马再给 673 绿球藻：不靠等 CD，放进 Book! 第 2 格立刻可以亲手戳红白泡泡赚钱，也为首遇事件备齐 2 张可选目标卡。" },
+      { file: "08-pack1-shortfall-hint.png", beat: "幕 3 · 金币短缺闭环", wallet: "6 金币 · 旅途 30/45", title: "「还差 4 金币」+ 一键指向泡泡马工作台", desc: "买完第 1 包正好剩 6 金币不够再抽——柜台不再冷冰冰灰掉，而是给出可点击黄条「→ 去工作台戳 585 泡泡马赢 +24 金币」。" },
+      { file: "09-bubble-drawer.png", beat: "幕 3 · 亲手戳念泡", wallet: "6 金币", title: "585 泡泡马互动抽屉（1→4 红白念泡）", desc: "原著贪婪之岛名场面「红泡/白泡」做成轻量手操小游戏，3 秒戳完立赚 +24 金币并推进 +15 旅途。" },
+      { file: "10-journey-ready-45.png", beat: "幕 4 · 首次旅途就绪", wallet: "30 金币 · 旅途 45/45", title: "15 + 15 + 15 = 45/45 热气球瞬间飞满！", desc: "将新手首趟旅途从 100 缩短至 45，领 022 + 拆第 1 包 + 戳泡泡刚好填满，伊妲 4/8 与金色旅途条同步点亮《林间的星光刻铭台》。" },
+      { file: "11-event1-step1-affixes.png", beat: "幕 4 · 首遇第一幕", wallet: "30 金币", title: "《林间的星光刻铭台》· 三选一明牌副词条", desc: "清晰展示增幅 A（+10% 产金）/ 扩容 A（0.5 页）/ 旅运 A（+5 旅途），玩家可自由选择给 022 或 585 泡泡马铭刻，立刻建立构筑乐趣。" },
+      { file: "12-event1-step2-fuse-s.png", beat: "幕 4 · 首遇第二幕", wallet: "30 金币", title: "真抉择：花 10 金币当场合成 A→S，还是拿 +20 现钱？", desc: "引入副词条「同名合成升阶（A→S→SS）」核心爽点，并让玩家在「投资 10 金升级核心卡」与「拿 20 金多拆两包」间做策略取舍。" },
+      { file: "13-event1-s-result.png", beat: "幕 4 · S 阶合成达成", wallet: "20 金币", title: "泡泡马副词条跃升【增幅 S · 效果强度 +18%】", desc: "演示选择 A→S 合成路线：泡泡马当场从 A 跃升 S 阶（后续每次戳泡泡都能吃到 +18% 产金加成）。" },
+      { file: "14-pack2-607-voucher.png", beat: "幕 5 · 付费第 2 包", wallet: "25 金币", title: "607 万金礼券（H · 现钞）花 10 赚 15", desc: "抽到当场兑付 +15 金币现钞，给非指定杂卡赋予鲜明的「以小博大现金红包」记忆点。" },
+      { file: "15-pack3-051-s-dragon.png", beat: "幕 6 · 付费第 3 包", wallet: "15 金币", title: "基础包爆出 S 级指定卡 051 掌上飞龙！", desc: "情绪价值爆点：在第 3 包迎来金光 S 级演出，同时实力克制——主打【刷新冷却】功能联动，不破坏中后期数值成长曲线。" },
+      { file: "16-combo-051-ready.png", beat: "幕 7 · 3 卡小连招", wallet: "15 金币", title: "051 掌上飞龙点亮，一键复活冷却中的泡泡马！", desc: "585 泡泡马还剩 3 分多钟冷却，点击 051【刷新冷却】当场复活 585 再戳一波，三卡构筑爽感瞬间闭环。" },
+      { file: "17-pack4-673-zero-page.png", beat: "幕 8 · 付费第 4 包", wallet: "5 金币", title: "673 绿球藻（D · 0页）压轴登场", desc: "在 Book! 3/3 页已满的节点开出 0 页绿球藻，卡面直接标明【0页】标签与「不占页的免费生物伙伴」。" },
+      { file: "18-book-673-4th-slot.png", beat: "幕 8 · 0 页突破上限", wallet: "5 金币 · 页数 3/3", title: "3/3 页已满，依然免费腾出第 4 格迎入绿球藻！", desc: "左侧出战页明确显示「页数 3/3」（其中 585 顶着刚才合成的 +18% 增幅 S 徽章），同时自动亮起第 4 格给 0 页绿球藻免费入驻。" },
+      { file: "19-graduated-top.png", beat: "毕业 · 长线衔接", wallet: "5 金币 · 旅途 60/100", title: "伊妲体面退场，无痛切换为「下一目标」轻量条", desc: "4 卡同场后新手引导自动毕业，顶部切换为 1 行可关闭目标条：「收录 5/10 种卡牌 → 解锁 3 连抽咒语包并开启首次念力对决」。" },
+      { file: "20-graduated-workbench.png", beat: "毕业 · 4 卡工作台", wallet: "5 金币", title: "022 + 585（增幅S就绪）+ 051 + 673 四卡同场运作", desc: "刚刚被 051 刷新的 585 泡泡马正亮着等玩家再戳一轮（增幅 S 加成），随后第 5–9 包进入新手温和卡池护航。" },
+      { file: "21-mobile-shop-check.png", beat: "移动端适配检验", wallet: "390 × 844", title: "手机竖屏零横向溢出、信息层级完整", desc: "实机检验 390×844 移动端视图：顶栏、旅途条、下一目标条与卡包柜台排版紧凑无裁切。" },
+    ];
+
+    let idx = 0;
+    const stageImg = document.getElementById("stageImg");
+    const stageKicker = document.getElementById("stageKicker");
+    const stageWallet = document.getElementById("stageWallet");
+    const stageTitle = document.getElementById("stageTitle");
+    const stageDesc = document.getElementById("stageDesc");
+    const thumbs = document.getElementById("thumbs");
+
+    function render() {
+      const s = SLIDES[idx];
+      stageImg.src = "./frames/" + s.file;
+      stageImg.alt = s.title;
+      stageKicker.textContent = `${idx + 1} / ${SLIDES.length} · ${s.beat}`;
+      stageWallet.textContent = s.wallet;
+      stageTitle.textContent = s.title;
+      stageDesc.textContent = s.desc;
+      thumbs.querySelectorAll(".thumb").forEach((el, i) => el.classList.toggle("active", i === idx));
+    }
+
+    SLIDES.forEach((s, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "thumb";
+      btn.innerHTML = `<img src="./frames/${s.file}" alt="" loading="lazy" /><b>${i + 1}. ${s.beat}</b><span>${s.title}</span>`;
+      btn.addEventListener("click", () => { idx = i; render(); stageImg.scrollIntoView({ behavior: "smooth", block: "nearest" }); });
+      thumbs.appendChild(btn);
+    });
+
+    document.getElementById("prevBtn").addEventListener("click", () => { idx = (idx - 1 + SLIDES.length) % SLIDES.length; render(); });
+    document.getElementById("nextBtn").addEventListener("click", () => { idx = (idx + 1) % SLIDES.length; render(); });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") { idx = (idx - 1 + SLIDES.length) % SLIDES.length; render(); }
+      if (e.key === "ArrowRight") { idx = (idx + 1) % SLIDES.length; render(); }
+    });
+    render();
+  </script>
+</body>
+</html>

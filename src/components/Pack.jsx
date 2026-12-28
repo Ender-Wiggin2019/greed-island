@@ -619,6 +619,8 @@ export default function PackCounter({
   revealReady = true,
   stageOpen = false,
   railExtra = null,
+  coinHint = null,
+  guidedBuy = false,
 }) {
   const { t, tx } = useI18n();
   const rootRef = useRef(null);
@@ -787,7 +789,7 @@ export default function PackCounter({
   const stereoArtSoldOut = stereo && stereoArtComplete;
   const soldOut = fullArtSoldOut || stereoArtSoldOut;
   const affordable = !soldOut && (freeCount > 0 || coins >= chargeCost);
-  const stereoShortfall = stereo && !soldOut && freeCount === 0 && coins < chargeCost
+  const shortfall = !soldOut && freeCount === 0 && coins < chargeCost
     ? Math.max(0, chargeCost - coins)
     : 0;
   const altPct = Number(pack.altChance);
@@ -833,8 +835,8 @@ export default function PackCounter({
         ? freeCount > 1 ? t("取出免费卡包 ×{count}", { count: freeCount }) : t("取出免费卡包")
         : affordable
           ? t("取出卡包")
-          : stereoShortfall > 0
-            ? t("还差 {n} 金币", { n: stereoShortfall })
+          : shortfall > 0
+            ? t("还差 {n} 金币", { n: shortfall })
             : t("金币不足");
 
   return (
@@ -1002,7 +1004,8 @@ export default function PackCounter({
               "gi-btn gi-btn--lg counter-buy" +
               (freeCount > 0 ? " gi-btn--leaf" : "") +
               (freeCount === 0 && discountedCost < pack.cost ? " is-discounted" : "") +
-              (freeCount > 1 ? " is-free-multi" : "")
+              (freeCount > 1 ? " is-free-multi" : "") +
+              (guidedBuy && affordable ? " gi-guide-glow" : "")
             }
             onClick={purchase}
             disabled={busy || !affordable}
@@ -1010,6 +1013,19 @@ export default function PackCounter({
             <span className="counter-buy-label"><CoinText text={buyLabel} /></span>
             <PackPrice cost={pack.cost} discountedCost={discountedCost} freeCount={freeCount} />
           </button>
+
+          {shortfall > 0 && coinHint && (
+            <button
+              type="button"
+              className="counter-coin-hint"
+              onClick={() => {
+                playClick();
+                coinHint.onClick?.();
+              }}
+            >
+              <span>→ {coinHint.label}</span>
+            </button>
+          )}
 
           <button
             type="button"

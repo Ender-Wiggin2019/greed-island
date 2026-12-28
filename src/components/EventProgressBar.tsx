@@ -2,6 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "reac
 import { ECONOMY } from "../domain/economy-config.ts";
 import type { EventGauge } from "../domain/types.ts";
 import { MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
+import { ONBOARDING_FIRST_JOURNEY_MAX } from "../domain/onboarding-script.ts";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound.js";
 
@@ -14,6 +15,7 @@ export interface EventProgressBarProps {
   gauge: EventGauge | null | undefined;
   firstSpellPackOpened?: boolean;
   firstSpellDuelCompleted?: boolean;
+  tutorialStage?: string;
   busy?: boolean;
   /** A story or TV preview already in progress: the strip becomes a "continue" call. */
   activeTrip?: ActiveTrip | null;
@@ -244,6 +246,7 @@ export default function EventProgressBar({
   gauge,
   firstSpellPackOpened = false,
   firstSpellDuelCompleted = false,
+  tutorialStage = "done",
   busy = false,
   activeTrip = null,
   onTrigger,
@@ -277,13 +280,20 @@ export default function EventProgressBar({
       (biskyTrialPending ? { title: "比斯吉的试炼" } : null)
     : null;
 
+  const isFirstShortVoyage = safe.max === ONBOARDING_FIRST_JOURNEY_MAX;
+  const isGuidedAffix = ready && (tutorialStage === "event1_affix" || isFirstShortVoyage);
+
   let tone = "idle";
   let eyebrow = safe.chapter7Journeys != null && !safe.nextMainStoryId
     ? t("第七章 · 旅途 {cur}/{max}", { cur: safe.chapter7Journeys, max: ECONOMY.chapter7Journeys })
-    : t("岛屿旅途");
+    : isFirstShortVoyage
+      ? t("首次旅途 · 近在咫尺")
+      : t("岛屿旅途");
   let title = safe.waitingSince != null
     ? t("满 {mins} 分钟，收获秘宝可补满", { mins: ECONOMY.journeyCatchUpMinutes })
-    : t("付费拆包、照料秘宝可推进旅途");
+    : isFirstShortVoyage
+      ? t("领取金币、拆包、戳泡泡可加速出发")
+      : t("付费拆包、照料秘宝可推进旅途");
   let cta = "";
   let isleKind = safe.lockedNextType || "any";
 
@@ -295,6 +305,12 @@ export default function EventProgressBar({
       : t("未知之地");
     cta = t("继续");
     isleKind = activeTrip.kind === "trial" ? "story" : "fortune";
+  } else if (isGuidedAffix) {
+    tone = "ready";
+    eyebrow = t("抵达 · 初遇奇遇");
+    title = t("林间的星光刻铭台 · 铭刻第一条副词条");
+    cta = t("出发");
+    isleKind = "story";
   } else if (ready && nextStory && (biskyTrialPending || !isSpotlight)) {
     tone = "ready";
     eyebrow = t("抵达 · 故事会面");
@@ -353,7 +369,8 @@ export default function EventProgressBar({
       className={[
         "gi-trail",
         "is-" + tone,
-        isSpotlight ? "is-tutorial" : "",
+        isSpotlight || isGuidedAffix ? "is-tutorial" : "",
+        isGuidedAffix ? "gi-guide-glow" : "",
         arriving ? "is-arriving" : "",
       ].filter(Boolean).join(" ")}
       data-event-target=""

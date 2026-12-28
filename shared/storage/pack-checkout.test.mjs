@@ -13,6 +13,12 @@ async function setup(factory, random = () => 0.25) {
   const api = factory({ store, legacyStore: createMemorySnapshotStore(), random });
   const { user } = await api("auth/guest", post);
   await api("starter/open", post);
+  if (factory === bookApi) {
+    // V2 newcomers start at 0 coins; seed 100 coins for checkout pricing assertions.
+    const snap = await store.get();
+    snap.profiles[user.id].coins = 100;
+    await store.put(snap);
+  }
   const tab = createFakeLocalStorage();
   const env = { api, scope: factory === classicApi ? "local" : "local:v2", storage: (fn) => fn(tab), confirm: () => {} };
   const pack = (await api("packs")).packs.find((p) => p.id === "relic");

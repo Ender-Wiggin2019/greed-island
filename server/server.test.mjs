@@ -211,8 +211,9 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   });
   assert.equal(packs.body.packs.every((pack) => pack.altChance === 1), true);
 
-  await client.request('/api/auth/guest', { method: 'POST' });
+  const guest = await client.request('/api/auth/guest', { method: 'POST' });
   await openStarter(client);
+  client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(100, guest.body.user.id);
   const changed = await client.request('/api/packs/relic/open', {
     method: 'POST', body: JSON.stringify({ expectedUserId: 'previous-guest' }),
   });
@@ -371,6 +372,7 @@ test('guest data is inherited by account registration and persistent login', asy
   const guest = await client.request('/api/auth/guest', { method: 'POST' });
   const guestId = guest.body.user.id;
   await openStarter(client);
+  client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(100, guestId);
   await client.request('/api/packs/relic/open', { method: 'POST', headers: { 'Idempotency-Key': 'inherit-test' }, body: '{}' });
   const before = await client.request('/api/history');
   assert.equal(before.body.openings.length, 2);
@@ -391,8 +393,9 @@ test('guest data is inherited by account registration and persistent login', asy
 test('atomic charge prevents concurrent overspending', async (t) => {
   const client = await makeClient({ cards: starterCardsFixture(), packCosts: { relic: 100 } });
   t.after(() => client.close());
-  await client.request('/api/auth/guest', { method: 'POST' });
+  const guest = await client.request('/api/auth/guest', { method: 'POST' });
   await openStarter(client);
+  client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(100, guest.body.user.id);
   // Clear deck so no discount reduces pack price below 100
   await client.request('/api/book/deck', { method: 'POST', body: JSON.stringify({ deck: [] }) });
   const results = await Promise.all(['race-a', 'race-b'].map((key) => client.request('/api/packs/relic/open', { method: 'POST', headers: { 'Idempotency-Key': key }, body: '{}' })));
@@ -494,6 +497,7 @@ test('expired guest saves are reclaimed while registered saves remain', async (t
   await client.request('/api/auth/logout', { method: 'POST' });
   const temporary = await client.request('/api/auth/guest', { method: 'POST' });
   await openStarter(client);
+  client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(100, temporary.body.user.id);
   await client.request('/api/packs/relic/open', { method: 'POST' });
   assert.equal((await client.app.db.getOpenings(temporary.body.user.id)).length, 2);
   timestamp += 60_001;
@@ -523,6 +527,7 @@ test('admin analytics endpoint is restricted to Ender admin account by default',
   assert.equal(ender.body.user.isAdmin, true);
 
   await openStarter(client);
+  client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(100, ender.body.user.id);
   await client.request('/api/packs/relic/open', { method: 'POST' });
   const adminStats = await client.request('/api/admin/stats');
   assert.equal(adminStats.response.status, 200);
@@ -564,9 +569,9 @@ test('starter pack grants A-22 without placing it; the pocket vault runs once 02
   assert.equal(starter.body.cards.length, 1);
   assert.equal(starter.body.cards[0].id, '022');
   assert.equal(starter.body.cards[0].variant, 'alt');
-  assert.equal(starter.body.coins, 100);
-  assert.equal(starter.body.welcomeReward, 100);
-  assert.equal(starter.body.coinDelta, 100);
+  assert.equal(starter.body.coins, 0);
+  assert.equal(starter.body.welcomeReward, 0);
+  assert.equal(starter.body.coinDelta, 0);
   assert.equal(starter.body.starterClaimed, true);
   assert.deepEqual(starter.body.book.deck, []);
   assert.equal(starter.body.session.bookState.tutorial.step, 'place');
@@ -581,8 +586,8 @@ test('starter pack grants A-22 without placing it; the pocket vault runs once 02
   const starterReplay = await client.request('/api/starter/open', { method: 'POST', body: '{}' });
   assert.equal(starterReplay.body.replayed, true);
   assert.equal(starterReplay.body.openingId, starter.body.openingId);
-  assert.equal(starterReplay.body.welcomeReward, 100);
-  assert.equal(starterReplay.body.coins, 100);
+  assert.equal(starterReplay.body.welcomeReward, 0);
+  assert.equal(starterReplay.body.coins, 0);
   assert.deepEqual(Object.keys(starterReplay.body).sort(), Object.keys(starter.body).sort());
 
   const stillLocked = await client.request('/api/pocket/claim', { method: 'POST' });
@@ -608,7 +613,7 @@ test('starter pack grants A-22 without placing it; the pocket vault runs once 02
   assert.ok(firstClaim.body.earnedCoins >= 10);
   assert.equal(firstClaim.body.coinDelta, firstClaim.body.earnedCoins);
   assert.equal(firstClaim.body.harvest.totalCoins, firstClaim.body.earnedCoins);
-  assert.equal(firstClaim.body.coins, 100 + firstClaim.body.earnedCoins);
+  assert.equal(firstClaim.body.coins, firstClaim.body.earnedCoins);
   assert.equal(firstClaim.body.pocket.charges, 0);
   assert.equal(firstClaim.body.session.bookState.tutorial.step, 'done');
   assert.ok(firstClaim.body.serverTime);
@@ -663,8 +668,8 @@ test('starter opening is one-time under concurrent retries and credits the winne
   ]);
   assert.deepEqual(responses.map((result) => result.response.status), [200, 200]);
   assert.equal(new Set(responses.map((result) => result.body.openingId)).size, 1);
-  assert.deepEqual(new Set(responses.map((result) => result.body.coins)), new Set([100]));
-  assert.deepEqual(new Set(responses.map((result) => result.body.welcomeReward)), new Set([100]));
+  assert.deepEqual(new Set(responses.map((result) => result.body.coins)), new Set([0]));
+  assert.deepEqual(new Set(responses.map((result) => result.body.welcomeReward)), new Set([0]));
   assert.equal(responses.filter((result) => result.body.replayed).length, 1);
   assert.equal((await client.request('/api/history')).body.openings.length, 1);
 });
@@ -1575,7 +1580,7 @@ test('NodeDatabase pack writes refuse a stale Book! state and charge the v4 net 
     assert.equal(starter.status, 'created');
     assert.equal(starter.opening.meta_json, '{"coinDelta":5}');
     user = await db.getUserById('p1');
-    assert.equal(user.coins, 45 + 100 + 5);
+    assert.equal(user.coins, 45 + 5);
     assert.equal(user.book_json, '{"rev":3}');
 
     const milestoneStale = await db.openMilestonePack({
@@ -1598,25 +1603,30 @@ test('NodeDatabase pack writes refuse a stale Book! state and charge the v4 net 
 test('book/card-affix and book/deck validate through the rule layer and persist with a CAS write', async (t) => {
   const client = await makeClient({ cards: starterCardsFixture(), random: () => 0.01 });
   t.after(() => client.close());
-  await client.request('/api/auth/guest', { method: 'POST' });
+  const guest = await client.request('/api/auth/guest', { method: 'POST' });
   const starter = await openStarter(client);
-  const entry = starter.body.session.bookState.v5Affixes['022'];
+  assert.equal(starter.body.session.bookState.v5Affixes?.['022'], undefined, 'starter 022 arrives clean during onboarding before Event #1');
+  client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(100, guest.body.user.id);
+  const pulled = await client.request('/api/packs/relic/open', { method: 'POST', headers: { 'Idempotency-Key': 'affix-test' }, body: '{}' });
+  const targetId = String(pulled.body.cards[0].id);
+  const entry = pulled.body.session.bookState.v5Affixes[targetId];
   assert.ok(entry && entry.unlocked.length > 0);
-  assert.equal(starter.body.session.bookState.cardAffixes?.['022'], undefined, 'no legacy D/B/A affixes rolled on new draws');
-  const revBefore = starter.body.session.bookState.rev;
+  assert.equal(pulled.body.session.bookState.cardAffixes?.[targetId], undefined, 'no legacy D/B/A affixes rolled on new draws');
+  const revBefore = pulled.body.session.bookState.rev;
 
   const only = entry.unlocked[entry.unlocked.length - 1].id;
-  const single = await post(client, 'book/card-affix', { cardId: '022', equipped: [only] });
+  const single = await post(client, 'book/card-affix', { cardId: targetId, equipped: [only] });
   assert.equal(single.response.status, 200);
-  assert.deepEqual(single.body.bookState.v5Affixes['022'].equipped, [only]);
+  assert.deepEqual(single.body.bookState.v5Affixes[targetId].equipped, [only]);
   assert.equal(single.body.bookState.rev, revBefore + 1);
-  assert.deepEqual(storedBook(client, single.body.user.id).v5Affixes['022'].equipped, [only]);
+  assert.deepEqual(storedBook(client, single.body.user.id).v5Affixes[targetId].equipped, [only]);
 
-  const locked = await post(client, 'book/card-affix', { cardId: '022', equipped: ['no-such-affix'] });
+  const locked = await post(client, 'book/card-affix', { cardId: targetId, equipped: ['no-such-affix'] });
   assert.equal(locked.response.status, 400);
   assert.equal(locked.body.error.code, 'AFFIX_NOT_UNLOCKED');
 
-  const notOwned = await post(client, 'book/deck', { deck: ['slot-0'] });
+  const unownedId = ['slot-0', 'slot-1', 'slot-2', 'item-0'].find((id) => id !== targetId);
+  const notOwned = await post(client, 'book/deck', { deck: [unownedId] });
   assert.equal(notOwned.response.status, 400);
   assert.equal(notOwned.body.error.code, 'BOOK_INVALID_CARD');
   const twice = await post(client, 'book/deck', { deck: ['022', '022'] });

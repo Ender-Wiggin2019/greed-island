@@ -69,6 +69,7 @@ import {
   shouldGuaranteeAntokibaTrade,
   shouldGuaranteeDoriasDice,
 } from "./event-engine.ts";
+import { ONBOARDING_AFFIX_EVENT_ID } from "./onboarding-script.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import {
   RESERVED_EVENT_CARD_IDS,
@@ -1238,6 +1239,161 @@ function rotateChoicesBySeed(choices: JourneyChoiceView[], seed: number): Journe
   if (offset === 0) return choices;
   return [...choices.slice(offset), ...choices.slice(0, offset)];
 }
+
+/* 新手首遇事件 · 林间的星光刻铭台（二幕式：亲手选卡打首条副词条 + 体验 A→S 合成升阶） */
+const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
+  id: ONBOARDING_AFFIX_EVENT_ID,
+    title: "林间的星光刻铭台",
+    subtitle: "玛莎多拉城外 · 副词条与合成启蒙",
+    tier: "story",
+    nature: "fortune",
+    mood: "mystic",
+    cardId: "005",
+    useParallax: false,
+    steps: 2,
+    weight: () => 0, // Only invoked explicitly on the first scripted onboarding journey
+    pickFeatured: (ctx) => (ctx.owned.has("022") ? "022" : pickRandomBookCard(ctx)),
+    renderNode(state, ctx) {
+      if (state.node === "fuse_upgrade") {
+        const tid = state.chosenTargetCardId || "022";
+        const tName = cardName(tid);
+        const flagAffix = state.flags.find((f) => f.startsWith("affix:"));
+        const chosenId = (flagAffix ? flagAffix.slice(6) : "amplify") as SubAffixId;
+        const aDesc = describeSubAffix({ id: chosenId, rank: "A" }, tid);
+        const sDesc = describeSubAffix({ id: chosenId, rank: "S" }, tid);
+        const sPreview =
+          chosenId === "amplify"
+            ? `合成升阶 · 增幅 A(+10%) → 增幅 S(+18%)，${tName} 每次产金再涨一截！`
+            : chosenId === "expand"
+              ? `合成升阶 · 扩容 A(半页) → 扩容 S(0 页不占槽!)，直接腾出一整页塞更多卡！`
+              : `合成升阶 · 旅运 A(+5) → 旅运 S(+10)，每次发动高速推进热气球！`;
+        const canFuse = ctx.coins >= 10;
+        return {
+          narration: `星辉纹路缓缓嵌入「${tName}」，觉醒了【${aDesc?.short || "副词条 A"}】！石碑深处仍有一缕同名念纹共鸣——再投入 10 金币，即可当场将它合成升阶为更高阶的【${sDesc?.short || "S 阶"}】！`,
+          choices: [
+            {
+              id: "fuse_to_s",
+              label: `投入 10 金币，将【${aDesc?.short || "副词条 A"}】合成升阶至【${sDesc?.short || "S 阶"}】`,
+              sublabel: sPreview,
+              disclosedAffix: sDesc || null,
+              costs: [{ kind: "coins", amount: 10 }],
+              rewards: [],
+              chance: null,
+              continues: false,
+              enabled: canFuse,
+              reason: canFuse ? null : "金币不足（需要 10 金币）",
+              recommended: true,
+              tone: "exciting",
+            },
+            {
+              id: "take_coins",
+              label: "见好就收，收下碑旁散落的旅途盘缠",
+              sublabel: `拿现钱 · 保留刚装好的【${aDesc?.short || "A 阶词条"}】，立得 +20 金币回店多拆两包`,
+              costs: [],
+              rewards: [{ kind: "coins", amount: 20 }],
+              chance: null,
+              continues: false,
+              enabled: true,
+              reason: null,
+              recommended: false,
+              tone: "safe",
+            },
+          ],
+        };
+      }
+
+      const deckCands = buildCandidates(ctx, "deckable_card");
+      const ampDesc = describeSubAffix({ id: "amplify", rank: "A" });
+      const expDesc = describeSubAffix({ id: "expand", rank: "A" });
+      const wanDesc = describeSubAffix({ id: "wander", rank: "A" });
+      return {
+        narration: "刚踏出玛莎多拉城门，溪畔古老石碑便亮起三道念力星纹。给空白秘宝铭刻【副词条】可以定制它的玩法方向；以后再遇同名词条，还能一路合成升阶（A → S → SS）！你想先为哪张卡铭刻哪一条？",
+        choices: [
+          {
+            id: "inscribe_amplify",
+            label: "铭刻【增幅 A】· 强化产金收益",
+            sublabel: "多赚钱 · 所选卡产出 +10%（022 变 18 金 / 泡泡马变 26 金）",
+            disclosedAffix: ampDesc || null,
+            costs: [],
+            rewards: [],
+            chance: null,
+            continues: true,
+            enabled: deckCands.length > 0,
+            reason: deckCands.length > 0 ? null : "暂无可铭刻的秘宝卡",
+            recommended: false,
+            targetMode: "deckable_card",
+            targetPrompt: "想把【增幅 A】铭刻在哪张秘宝卡上？",
+            targetCandidates: deckCands,
+          },
+          {
+            id: "inscribe_expand",
+            label: "铭刻【扩容 A】· 压缩书页占用",
+            sublabel: "省空间 · 所选卡从占 1 页缩为只占 0.5 页（升 S 后更彻底变 0 页!）",
+            disclosedAffix: expDesc || null,
+            costs: [],
+            rewards: [],
+            chance: null,
+            continues: true,
+            enabled: deckCands.length > 0,
+            reason: deckCands.length > 0 ? null : "暂无可铭刻的秘宝卡",
+            recommended: false,
+            targetMode: "deckable_card",
+            targetPrompt: "想把【扩容 A】铭刻在哪张秘宝卡上？",
+            targetCandidates: deckCands,
+          },
+          {
+            id: "inscribe_wander",
+            label: "铭刻【旅运 A】· 加速热气球探险",
+            sublabel: "快探险 · 每次发动所选卡，热气球额外多推进 +5 步",
+            disclosedAffix: wanDesc || null,
+            costs: [],
+            rewards: [],
+            chance: null,
+            continues: true,
+            enabled: deckCands.length > 0,
+            reason: deckCands.length > 0 ? null : "暂无可铭刻的秘宝卡",
+            recommended: false,
+            targetMode: "deckable_card",
+            targetPrompt: "想把【旅运 A】铭刻在哪张秘宝卡上？",
+            targetCandidates: deckCands,
+          },
+        ],
+      };
+    },
+    resolveChoice(state, choiceId, targetCardId, ctx, delta) {
+      if (state.node === "fuse_upgrade") {
+        const tid = state.chosenTargetCardId || resolveTargetCard(ctx, "deckable_card");
+        const flagAffix = state.flags.find((f) => f.startsWith("affix:"));
+        const chosenId = (flagAffix ? flagAffix.slice(6) : "amplify") as SubAffixId;
+        if (choiceId === "fuse_to_s" && tid) {
+          delta.coins -= 10;
+          const res = applyGrantAffix(ctx, delta, tid, { forcedAffix: { id: chosenId, rank: "S" } });
+          delta.text = res
+            ? `同源星辉交汇融合！「${res.cardName}」的词条成功合成升阶为【${res.affix.short}】（${res.affix.text}）！以后拆包或奇遇再逢同名念纹，还能一路合到顶级 SS！`
+            : "星辉融合成功，词条跃升至 S 阶！";
+          return { won: true, stamp: "S 阶合成", nextNode: null };
+        }
+        delta.coins += 20;
+        delta.text = `你稳稳收起刚铭刻好词条的「${tid ? cardName(tid) : "秘宝"}」，又拾起碑旁 20 金币盘缠——回玛莎多拉继续拆新卡包吧！`;
+        return { won: true, stamp: "满载启程", nextNode: null };
+      }
+
+      const affixId: SubAffixId =
+        choiceId === "inscribe_expand"
+          ? "expand"
+          : choiceId === "inscribe_wander"
+            ? "wander"
+            : "amplify";
+      const tid = resolveTargetCard(ctx, "deckable_card", targetCardId);
+      state.chosenTargetCardId = tid;
+      state.flags = [...state.flags.filter((f) => !f.startsWith("affix:")), `affix:${affixId}`];
+      const res = tid ? applyGrantAffix(ctx, delta, tid, { forcedAffix: { id: affixId, rank: "A" } }) : null;
+      delta.text = res
+        ? `星光纹路映入卡面！「${res.cardName}」成功铭刻首个副词条【${res.affix.short}】（${res.affix.text}）！石碑深处正泛起更耀眼的同源共鸣……`
+        : "星光纹路已铭刻在秘宝卡上……";
+      return { won: true, stamp: "初铭词条", nextNode: "fuse_upgrade" };
+    },
+};
 
 const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
   /* 1. 神隐之洞 · 两幕贪婪 */
@@ -4158,7 +4314,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
 ];
 
 const DYNAMIC_BY_ID: ReadonlyMap<string, JourneyEventMeta> = new Map(
-  DYNAMIC_EVENTS.map((e) => [e.id, e]),
+  [...DYNAMIC_EVENTS, ONBOARDING_AFFIX_SHRINE_EVENT].map((e) => [e.id, e]),
 );
 
 export const JOURNEY_STORY_EVENT_IDS: readonly string[] = Object.freeze(

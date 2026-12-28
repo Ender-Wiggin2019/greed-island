@@ -52,6 +52,7 @@ export interface LiveWorkbenchProps {
     nextInMs?: number;
   } | null;
   tutorialStep?: string;
+  tutorialStage?: string;
   bookAlert?: string;
   onInteract: (payload: WidgetInteractionPayload, source?: HTMLElement | null) => Promise<{ widget?: WidgetInteractionResult } | null>;
   onOpenBook?: () => void;
@@ -75,6 +76,7 @@ export default function LiveWorkbench({
   spellCount = 0,
   dice = null,
   tutorialStep = "done",
+  tutorialStage = "done",
   bookAlert = "",
   onInteract,
   onOpenBook,
@@ -353,7 +355,22 @@ export default function LiveWorkbench({
     }
     void dispatchInteract({ cardId: view.cardId, action: "primary" }, source);
   }
-  void tutorialStep;
+  const guidedCardId =
+    tutorialStage === "harvest_022" || (tutorialStage === "done" && tutorialStep === "harvest")
+      ? "022"
+      : tutorialStage === "play_bubble"
+        ? "585"
+        : tutorialStage === "combo_refresh"
+          ? "051"
+          : null;
+  const guidedLabel =
+    guidedCardId === "022"
+      ? t("领取第一桶金")
+      : guidedCardId === "585"
+        ? t("戳破 4 颗念泡赚金币")
+        : guidedCardId === "051"
+          ? t("刷新泡泡马冷却！")
+          : "";
 
   const canOpenStage = Boolean(onOpenDiceStage);
   const attentionCount = useMemo(
@@ -403,6 +420,8 @@ export default function LiveWorkbench({
             hasAltArt={view.hasAltArt}
             springBursting={view.cardId === "004" && springBursting}
             levelUpStamp={levelUpCardId === view.cardId}
+            guided={Boolean(guidedCardId && view.cardId === guidedCardId)}
+            guideLabel={guidedCardId && view.cardId === guidedCardId ? guidedLabel : ""}
             disabled={busyCardId === view.cardId}
             onAction={(el) => handleTilePrimary(view, el)}
             onInspect={() => onInspectCard?.(view.cardId)}

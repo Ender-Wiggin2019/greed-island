@@ -571,6 +571,7 @@ export default function Opening({
   onInspect,
   onClose,
   tutorialStep = null,
+  tutorialStage = "done",
   onPlaceInBook = null,
   bookDeck = [],
   goldDustRelic = false,
@@ -2670,12 +2671,22 @@ export default function Opening({
     );
   };
 
-  /* ---------- First-run guide, step 1 (place 022 into Book!) ---------- */
-  // Step "open" flips to "place" server-side as soon as the starter opens, so
-  // either step + a revealed 022 shows the one-line hint and the CTA.
-  const hasToraemon = resolvedCards.some((x) => String(x.card.id ?? x.entry.id) === TORAEMON_CARD_ID);
+  /* ---------- Onboarding guide CTAs (place 022 / 585 / 051 / 673 into Book!) ---------- */
   const finalDock = step === "cards" && done && beat === "final";
-  const tutorialActive = finalDock && hasToraemon && (tutorialStep === "open" || tutorialStep === "place");
+  const hasCardId = (cid) => resolvedCards.some((x) => String(x.card.id ?? x.entry.id) === cid);
+  const guidedOpeningSpec = !finalDock
+    ? null
+    : hasCardId(TORAEMON_CARD_ID) && (tutorialStage === "open_starter" || tutorialStage === "place_022" || tutorialStep === "open" || tutorialStep === "place")
+      ? { cardId: TORAEMON_CARD_ID, hint: t("把它放进 Book!，定时为你攒金币"), cta: t("放入 Book!") }
+      : hasCardId("585") && (tutorialStage === "pack1_bubble" || tutorialStage === "place_bubble") && !bookDeck.includes("585")
+        ? { cardId: "585", hint: t("放进第 2 格，立刻戳泡泡赚金币"), cta: t("放入 Book!") }
+        : hasCardId("051") && (tutorialStage === "pack3_dragon" || tutorialStage === "place_dragon") && !bookDeck.includes("051")
+          ? { cardId: "051", hint: t("S 级秘宝！放进第 3 格刷新冷却"), cta: t("放入第 3 格") }
+          : hasCardId("673") && (tutorialStage === "pack4_marimo" || tutorialStage === "place_marimo") && !bookDeck.includes("673")
+            ? { cardId: "673", hint: t("0 页不占槽！免费放进第 4 格"), cta: t("0 页放入 Book!") }
+            : null;
+  const tutorialActive = Boolean(guidedOpeningSpec);
+  const guidedBuyAgain = finalDock && !tutorialActive && (tutorialStage === "pack3_dragon" || tutorialStage === "pack4_marimo");
   const milestoneHint = isMilestonePassbook
     ? t("放进 Book!，在工作台随时翻看奇运积蓄与底运")
     : isMilestoneDice
@@ -2692,16 +2703,16 @@ export default function Opening({
     onClose?.();
     onPlaceInBook(cardId ? String(cardId) : null);
   };
-  const placeBlock = tutorialActive ? (
+  const placeBlock = guidedOpeningSpec ? (
     <div className="ob-place">
-      <GuideHint text={t("把它拖进 Book!，它会为你攒金币")} arrow="down" className="ob-place-hint" />
+      <GuideHint text={guidedOpeningSpec.hint} arrow="down" className="ob-place-hint" />
       <button
         type="button"
         className={guideClass(true, "gi-btn gi-btn--lg ob-place-cta")}
-        onClick={() => placeInBook(TORAEMON_CARD_ID)}
+        onClick={() => placeInBook(guidedOpeningSpec.cardId)}
       >
         <BookDeckGlyph size={20} />
-        <span>{t("放入 Book!")}</span>
+        <span>{guidedOpeningSpec.cta}</span>
       </button>
     </div>
   ) : null;
@@ -3752,7 +3763,10 @@ export default function Opening({
                   </button>
                   <button
                     type="button"
-                    className={"gi-btn gi-btn--lg dock-cta dock-again" + (buyAgainFreeCount > 0 ? " gi-btn--leaf" : "")}
+                    className={guideClass(
+                      Boolean(guidedBuyAgain && canBuyAgain),
+                      "gi-btn gi-btn--lg dock-cta dock-again" + (buyAgainFreeCount > 0 ? " gi-btn--leaf" : ""),
+                    )}
                     disabled={!canBuyAgain}
                     onClick={() => {
                       playClick();
