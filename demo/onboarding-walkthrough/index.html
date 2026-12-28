@@ -143,9 +143,9 @@
 
     <section class="card">
       <div class="card-head">
-        <h2>桌面端全流程演出串烧视频（1280 × 860 · 15 幕实机帧）</h2>
+        <h2>桌面端全流程演出串烧视频（1280 × 860 · 16 幕实机帧）</h2>
       </div>
-      <video controls playsinline preload="metadata" poster="./frames/d08-event1-retry-attempt2.png">
+      <video controls playsinline preload="metadata" poster="./frames/d06-event1-choose-white-red.png">
         <source src="./onboarding-walkthrough.mp4" type="video/mp4" />
       </video>
     </section>
@@ -154,8 +154,8 @@
       <div class="card-head">
         <h2>逐幕交互式分镜（支持键盘 ← / → 切换）</h2>
         <div class="mode-tabs" role="tablist">
-          <button type="button" class="tab-btn active" id="tabDesktop">桌面端 1280×860（15 幕）</button>
-          <button type="button" class="tab-btn" id="tabMobile">移动端 390×844（10 幕）</button>
+          <button type="button" class="tab-btn active" id="tabDesktop">桌面端 1280×860（16 幕）</button>
+          <button type="button" class="tab-btn" id="tabMobile">移动端 390×844（11 幕）</button>
         </div>
       </div>
       <div class="stage-box">
@@ -183,28 +183,30 @@
       { file: "d02-claim-022-15of45.png", beat: "幕 2 · 第一桶金", wallet: "16 金币 · 15/45", title: "领取 022 获得 +16 金币，旅途 15/45", desc: "伊妲 3/9 与顶部旅途条同步预告：「领 022 并拆 2 包基础包，即刻出发遇泡泡马」。" },
       { file: "d03-pack1-607-buyagain.png", beat: "幕 3 · 付费第 1 包", wallet: "21 金币 · 30/45", title: "607 万金礼券当场 +15 现钞，高亮「再来一包」", desc: "买第 1 包花 10 赚 15 净赚 5 金币（钱包涨到 21），底部直接呼吸高亮「再来一包 10 金币」丝滑连开第 2 包。" },
       { file: "d04-pack2-051-s.png", beat: "幕 4 · 付费第 2 包", wallet: "11 金币 · 45/45", title: "第 2 包爆出 S 级指定卡「051 掌上飞龙」！", desc: "开出 S 卡带来前期情绪高点，钱包余 11 金币（自带多次失败重试预算），同时热气球直冲 45/45 满格！" },
-      { file: "d05-event1-ready-45.png", beat: "幕 5 · 事件 #1 就绪", wallet: "11 金币 · 45/45", title: "连开 2 包触发首遇：《林间遇马 · 气球蓄力赢 585 泡泡马》", desc: "伊妲 5/9 与金色旅途条同步点亮出发按钮，先玩懂气球试炼再收服新卡。" },
-      { file: "d06-event1-balloon-attempt1.png", beat: "幕 5 · 气球试炼（首局）", wallet: "11 金币", title: "红白气球蓄力组件：一屏完整无裁切", desc: "随机出现白念泡或更耐久红念泡，右上直白标明「停手 +12–30 · 爆裂重吹 3 金」，下方变色压力条一目了然。" },
-      { file: "d07-event1-fail-retry-3coins.png", beat: "幕 5 · 充爆失败重试", wallet: "11 金币", title: "充到 87% 爆裂失败！留在事件内「花 3 金币再试一次」", desc: "故意充爆验证失败分支：不会直接白拿 585，而是直白提示上次充到 87% 爆裂，支持花 3 金币重引泡泡马（余额不足 3 金时自动免费保底重吹）。" },
-      { file: "d08-event1-retry-attempt2.png", beat: "幕 5 · 重战红泡", wallet: "8 金币（-3）", title: "花 3 金币开启「第 2 次重战」刷出耐久红念泡（62% 蓄力中）", desc: "重试提高红泡出现率！按住充念至 62%，气球实时膨胀并显示「+29 松手撒金」，进度条进入金黄饱满区。" },
-      { file: "d09-event1-win-585.png", beat: "幕 5 · 重战收服", wallet: "38 金币（+30）", title: "64% 及时松手漫天撒金 +30，成功收服「585 泡泡马 [C]」！", desc: "盖章「重战收服」，钱包升至 38 金币，干净无副词条的 585 泡泡马加入收藏，下趟旅途切为 30 格短途。" },
+      { file: "d05-event1-ready-45.png", beat: "幕 5 · 事件就绪", wallet: "11 金币 · 45/45", title: "连开 2 包触发首遇：《林间遇马》（单行无点号标题）", desc: "顶部旅途条改用纯单行无点号标题「林间奇遇 / 林间遇马」，信息干净一眼可读。" },
+      { file: "d06-event1-choose-white-red.png", beat: "幕 5 · 白红念泡抉择", wallet: "11 金币", title: "《林间遇马》：一句短叙事 + 亲选白色或红色念泡", desc: "移除副标题叠行与长段说明，仅保留一句 31 字画面感叙事，并由玩家主动选择「选择白色念泡（免费，+12–30）」或「选择红色念泡（花 3 金，更耐久，+16–42）」。" },
+      { file: "d06b-event1-play-white.png", beat: "幕 5 · 气球充念", wallet: "11 金币", title: "选定白泡后直入充念试炼（一屏完显无裁切）", desc: "无缝切入对应颜色气球，仅留 1 句轻盈叙事，把注意力完全交给变色进度条与按住手感。" },
+      { file: "d07-event1-fail-retry-3coins.png", beat: "幕 5 · 充爆失败重选", wallet: "11 金币", title: "80% 充爆失败！留场重选「花 3 金重吹白泡」或「花 5 金改吹红泡」", desc: "失败文案精炼至 1 句，清晰告知爆裂进度，并支持重新花钱选择白泡或改换更耐久的红泡再战。" },
+      { file: "d08-event1-retry-attempt2.png", beat: "幕 5 · 重战红泡", wallet: "6 金币（-5）", title: "改吹红色念泡开启「第 2 次重战」（64% 蓄力中）", desc: "按住充念至 64%，红念泡稳健膨胀显示「+30 松手撒金」，进度条渐入饱和黄区。" },
+      { file: "d09-event1-win-585.png", beat: "幕 5 · 重战收服", wallet: "37 金币（+31）", title: "68% 松手化作金雨 +31，成功收服「585 泡泡马 [C]」", desc: "诗意简短结算叙事，钱包升至 37 金币，干净无副词条的 585 泡泡马加入收藏。" },
       { file: "d10-workbench-585-ripen.png", beat: "幕 6 · 工作台白泡蓄力", wallet: "38 金币", title: "放入 Book! 第 2 格：白泡静置 2 分钟自动转红泡", desc: "抽屉内直观呈现白泡静置蓄力进度条，玩家可以等 2 分钟转红泡，也可以立刻按住吹一轮拿金币与 +15 旅途。" },
-      { file: "d11-combo-051-ready.png", beat: "幕 7 · 龙息连招", wallet: "59 金币 · 15/30", title: "S 卡 051 上场第 3 格：一键「龙息刷新 + 淬成红泡！」", desc: "发动 051 不仅瞬间清零 585 冷却、把念泡淬炼成最高档红泡，还同步把热气球冲满 30/30！" },
-      { file: "d12-event2-affix-shrine.png", beat: "幕 8 · 星光刻铭台", wallet: "59 金币 · 30/30", title: "二遇《林间的星光刻铭台》：022 / 585 / 051 三卡任选铭刻", desc: "三张主力卡全部就位，明牌三选一副词条（增幅 A / 扩容 A / 旅运 A）再选目标卡。" },
+      { file: "d11-combo-051-ready.png", beat: "幕 7 · 龙息连招", wallet: "59 金币 · 15/30", title: "S 卡 051 上场第 3 格：一键龙息刷新并淬成红泡", desc: "发动 051 不仅瞬间清零 585 冷却、把念泡淬炼成最高档红泡，还同步把热气球冲满 30/30！" },
+      { file: "d12-event2-affix-shrine.png", beat: "幕 8 · 星光刻铭台", wallet: "53 金币 · 30/30", title: "《星光刻铭台》：单行无点号标题 + 三选一一屏全显", desc: "精简为 1 句 32 字叙事与干净无点号选项「铭刻【增幅 A】/【扩容 A】/【旅运 A】」，三张选项卡片无需滚动一屏全览。" },
       { file: "d13-event2-s-result.png", beat: "幕 8 · A→S 合成", wallet: "49 金币（-10）", title: "585 泡泡马合成【增幅 S · 效果强度 +18%】", desc: "花 10 金币当场体验同名副词条合成升阶（A→S），把龙息红泡上限直接拉高到 +50 金币！" },
       { file: "d14-workbench-red-tempered.png", beat: "幕 8 · 龙息红泡爆发", wallet: "49 → 90 金币", title: "龙息红念泡 × 增幅 S 充至 78%–81%，单次撒落 +41 金币！", desc: "气球充大并进入橙警区，松手瞬间爆金入账，钱袋一口气涨到 90 金币。" },
       { file: "d15-graduated-4cards.png", beat: "幕 9 · 0 页毕业", wallet: "80 金币 · 30/100", title: "第 3 包 0 页 673 绿球藻满编入槽，4 卡同场体面毕业", desc: "3/3 页已满仍免费放入第 4 格，伊妲优雅退场，后续第 4–8 包由新手温和池护航。" },
     ];
 
     const MOBILE_SLIDES = [
-      { file: "m01-shop-event1-ready.png", beat: "手机端 · 45/45 就绪", wallet: "390×844 · 11 金币", title: "商店顶栏 + 伊妲 5/9 + 45/45 金色旅途条零溢出", desc: "连开 2 包后，伊妲指引卡、林间奇遇出发条与底部导航在 390×844 竖屏中层级分明、零横向溢出。" },
-      { file: "m02-event1-balloon-idle.png", beat: "手机端 · 事件 #1 一屏完显", wallet: "390×844 · 11 金币", title: "《林间遇马》手机端无需滚动，一屏直达按住按钮！", desc: "专为移动端收紧顶部头图与画布高度，气球、变色压力条与 48px 大拇指按住按钮一屏完整呈现，屏蔽长按系统菜单。" },
-      { file: "m03-event1-fail-retry.png", beat: "手机端 · 充爆花 3 金重试", wallet: "390×844 · 11 金币", title: "75% 爆裂失败 → 卡片直出「花 3 金币再试一次」", desc: "手机端失败提示与 -3 金币重试按钮触控区宽大、文案清晰无换行挤压。" },
-      { file: "m04-event1-win-585.png", beat: "手机端 · 重战收服 585", wallet: "390×844 · 28 金币", title: "第 2 次重战 59% 松手撒金 +20，收服「585 泡泡马」", desc: "奖励卡片、重战收服印章与「收下启程」主按钮在手机单屏内居中对齐。" },
+      { file: "m01-shop-event1-ready.png", beat: "手机端 · 45/45 就绪", wallet: "390×844 · 11 金币", title: "商店顶栏与无点号「林间遇马」旅途条零溢出", desc: "连开 2 包后，伊妲指引卡、干净单行「林间遇马」出发条与底部导航在 390×844 竖屏中层级分明。" },
+      { file: "m02-event1-choose-white-red.png", beat: "手机端 · 白红泡抉择", wallet: "390×844 · 11 金币", title: "《林间遇马》手机端单行标题 + 白/红念泡双选一屏全览", desc: "单行标题「林间遇马」、31 字短叙事与白/红两个大按钮一屏居中呈现，阅读零压力。" },
+      { file: "m02b-event1-balloon-idle.png", beat: "手机端 · 气球充念一屏完显", wallet: "390×844 · 11 金币", title: "选定白泡直入充念，无需滚动直达 48px 按住按钮", desc: "专为移动端收紧头图与画布高度，气球、变色压力条与大拇指按住按钮一屏完整呈现，屏蔽长按系统菜单。" },
+      { file: "m03-event1-fail-retry.png", beat: "手机端 · 失败重选白/红泡", wallet: "390×844 · 11 金币", title: "87% 爆裂失败 → 同屏直出「3 金重吹白泡 / 5 金改吹红泡」", desc: "手机端失败短叙事与两个重试选项均在 390×844 单屏内完整呈现，无任何滚动或裁切。" },
+      { file: "m04-event1-win-585.png", beat: "手机端 · 重战收服 585", wallet: "390×844 · 30 金币", title: "改吹红泡稳健松手撒金 +24，收服「585 泡泡马」", desc: "奖励卡片、重战收服印章与「收下启程」主按钮在手机单屏内居中对齐。" },
       { file: "m05-workbench-585-ripen.png", beat: "手机端 · 白泡蓄力抽屉", wallet: "390×844 · 28 金币", title: "工作台底部抽屉：白泡 2 分钟转红泡进度条一屏完整", desc: "390px 底部抽屉内同时容纳状态条、白泡转红泡倒计时条、气球舞台、变色进度条与 48px 充念按钮。" },
       { file: "m06-workbench-red-inflating.png", beat: "手机端 · 龙息红泡蓄力", wallet: "390×844 · 49 金币", title: "按住充念至 76%：龙息红念泡膨胀变橙警「+33 松手撒金」", desc: "实机长按测试：手指按住无系统弹窗干扰，进度条与气球同步 60fps 反馈，松手即刻结算撒金。" },
-      { file: "m07-workbench-red-ripened.png", beat: "手机端 · 自然熟化红泡", wallet: "390×844 · 53 金币", title: "白泡静置 2 分钟自然熟化为「红泡蓄满 · 至高 +50」", desc: "实机验证 2 分钟后白泡自动转红泡，且底部提示精简为移动端友好的单行文案（移除桌面空格键提示）。" },
-      { file: "m08-event2-affix-shrine.png", beat: "手机端 · 星光刻铭台", wallet: "390×844 · 83 金币", title: "事件 #2 副词条三选一卡片手机端排版清晰", desc: "每条副词条徽章与效果说明均清晰可读，支持点词条查看完整品阶详解。" },
+      { file: "m07-workbench-red-ripened.png", beat: "手机端 · 自然熟化红泡", wallet: "390×844 · 53 金币", title: "白泡静置 2 分钟自然熟化为「红泡蓄满 · 至高 +50」", desc: "实机验证 2 分钟后白泡自动转红泡，底部单行提示清晰无溢出。" },
+      { file: "m08-event2-affix-shrine.png", beat: "手机端 · 星光刻铭台", wallet: "390×844 · 46 金币", title: "《星光刻铭台》手机端单行标题 + 三张选项一屏全显！", desc: "去掉叠行副标题并精简叙事后，连三选一的「星光刻铭台」也能在 390×844 手机一屏完整呈现，零滚动！" },
       { file: "m09-pack-dock-fixed.png", beat: "手机端 · 开包底栏修复", wallet: "390×844 · 53 金币", title: "修复移动开包底栏裁切：4 按钮 100% 完整可见", desc: "通过 flex: none 与移动端紧凑间距修复后，「分享 / 查看 Book! / 收下 / 再来一包」底边保留 12px 余量零裁切。" },
       { file: "m10-graduated-top.png", beat: "手机端 · 毕业态验证", wallet: "390×844 · 63 金币", title: "4 卡同场毕业：伊妲退场衔接「下一目标 5/10」", desc: "完整走通 390×844 全流程零报错、零横向溢出，长线目标条自然接力。" },
     ];

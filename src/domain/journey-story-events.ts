@@ -417,7 +417,7 @@ const STORY_DELEGATE_EVENT_ID: Readonly<Record<string, string>> = Object.freeze(
 
 const TIER_LABELS: Readonly<Record<JourneyEventTier, string>> = Object.freeze({
   common: "岛屿奇遇",
-  rare: "稀有奇遇 · 地图解锁",
+  rare: "稀有奇遇",
   legendary: "传说神域",
   twist: "意外遭遇",
   story: "主线篇章",
@@ -1276,52 +1276,60 @@ function bubbleTrialAttemptOf(state: JourneyEventState): number {
   return Math.max(1, int(flag ? flag.slice(8) : 1, 1));
 }
 
-function bubbleTrialColorOf(state: JourneyEventState, attempt: number): BubbleBalloonColor {
-  const roll = Math.abs(int(state.seed) + (attempt - 1) * 7) % 10;
-  // First attempt: 30% Red / 70% White; Retries: 50% Red / 50% White for rewarding mastery!
-  const redThreshold = attempt >= 2 ? 5 : 3;
-  return roll < redThreshold ? "red" : "white";
+function bubbleTrialChosenColorOf(state: JourneyEventState): BubbleBalloonColor {
+  const flag = state.flags.find((f) => f.startsWith("color:"));
+  return flag?.slice(6) === "red" ? "red" : "white";
 }
 
-/* 新手首遇事件 · 林间遇马 · 泡泡马的气球试炼（爆前松手撒金并收服 585；充爆失败可花 3 金币重吹） */
+/* 新手首遇事件：林间遇马（先选白色或红色念泡，爆前松手撒金并收服 585；充爆失败可花钱重选再试） */
 const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
   id: ONBOARDING_BUBBLE_EVENT_ID,
-  title: "林间遇马 · 泡泡马的气球试炼",
-  subtitle: "玛莎多拉林间 · 气球蓄力互动奇遇",
+  title: "林间遇马",
+  subtitle: "",
   tier: "story",
   nature: "fortune",
   mood: "gold",
   cardId: "585",
   useParallax: false,
-  steps: 1,
+  steps: 2,
   weight: () => 0, // Only invoked explicitly on onboarding Encounter #1
   pickFeatured: () => "585",
   renderNode(state, ctx) {
     const attempt = bubbleTrialAttemptOf(state);
-    if (state.node === "retry_failed") {
-      const popFlag = state.flags.find((f) => f.startsWith("popPct:"));
-      const prevColorFlag = state.flags.find((f) => f.startsWith("prevColor:"));
-      const lastPopPct = Math.max(50, Math.min(100, int(popFlag ? popFlag.slice(7) : 82, 82)));
-      const prevColorName = prevColorFlag?.slice(10) === "red" ? "红念泡" : "白念泡";
-      const retryCost = ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST ? ONBOARDING_BUBBLE_RETRY_COST : 0;
+
+    // Phase 2: Playing the chosen White or Red balloon!
+    if (state.node === "play") {
+      const bubbleColor = bubbleTrialChosenColorOf(state);
+      const minCoins = bubbleColor === "red" ? 16 : 12;
+      const maxCoins = bubbleColor === "red" ? 42 : 30;
       return {
-        narration: `啪的一声，${prevColorName}充到 ${lastPopPct}% 炸开了！受惊的野生泡泡马退回林间草丛——${
-          retryCost > 0
-            ? `只需花 ${retryCost} 金币补足念力就能再引它出来重吹一次；下次盯着进度条，变橙红前松手就能稳稳撒金并收服它！`
-            : "伊妲顺手替你垫付了念力，免费再来一次！这次盯着进度条，变橙红前松手就能稳稳撒金并收服它！"
-        }`,
-        minigame: null,
+        narration:
+          bubbleColor === "red"
+            ? "红泡沉稳而有韧性，稳稳浮在掌前。按住充念，趁爆裂前松手吧。"
+            : "白泡轻盈地飘在掌前。按住充念，在炸开前及时松手吧。",
+        minigame: {
+          kind: "bubble_balloon",
+          choiceId: "balloon_finish",
+          bubbleColor,
+          minCoins,
+          maxCoins,
+          popCoins: 0,
+          captureCardId: "585",
+          attempt,
+          retryCost: ONBOARDING_BUBBLE_RETRY_COST,
+        },
         choices: [
           {
-            id: "retry_balloon",
-            label: retryCost > 0
-              ? `花 ${retryCost} 金币再试一次 · 重新引出泡泡马`
-              : "免费再试一次 · 重新引出泡泡马",
-            sublabel: "爆裂前及时松手即可撒落金币并收服「585 泡泡马」（重试刷出耐久红泡概率更高！）",
-            costs: retryCost > 0 ? [{ kind: "coins", amount: retryCost }] : [],
-            rewards: [{ kind: "card", cardId: "585", label: "成功收服 585 泡泡马" }],
+            id: "balloon_finish",
+            label: "充念停手并收服泡泡马",
+            sublabel: `停手可得 ${minCoins}–${maxCoins} 金币并收服 585 泡泡马`,
+            costs: [],
+            rewards: [
+              { kind: "coins", amount: maxCoins, label: `至高 +${maxCoins} 金币` },
+              { kind: "card", cardId: "585", label: "收服 585 泡泡马" },
+            ],
             chance: null,
-            continues: true,
+            continues: false,
             enabled: true,
             reason: null,
             recommended: true,
@@ -1331,41 +1339,76 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
       };
     }
 
-    const bubbleColor = bubbleTrialColorOf(state, attempt);
-    const minCoins = bubbleColor === "red" ? 16 : 12;
-    const maxCoins = bubbleColor === "red" ? 42 : 30;
-    const bubbleIntro =
-      bubbleColor === "red"
-        ? "罕见的【红念泡】（更耐久、撒金更高）"
-        : "一颗轻盈的【白念泡】（进 Book! 静置 2 分钟可蓄成更耐久红泡）";
-    const retryNote = attempt > 1
-      ? `第 ${attempt} 次挑战！`
-      : "刚出玛莎多拉城门，";
+    // Phase 3 (on pop): Stay in event and let player retry White (3g) or switch to Red (5g)!
+    if (state.node === "retry_failed") {
+      const popFlag = state.flags.find((f) => f.startsWith("popPct:"));
+      const prevColorFlag = state.flags.find((f) => f.startsWith("prevColor:"));
+      const lastPopPct = Math.max(50, Math.min(100, int(popFlag ? popFlag.slice(7) : 82, 82)));
+      const prevColorName = prevColorFlag?.slice(10) === "red" ? "红念泡" : "白念泡";
+      const whiteRetryCost = ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST ? ONBOARDING_BUBBLE_RETRY_COST : 0;
+      const redRetryCost = 5;
+      const canAffordRed = ctx.coins >= redRetryCost;
+      return {
+        narration: `啪的一声，${prevColorName}在 ${lastPopPct}% 炸开了。受惊的泡泡马退回树影下，却还没走远。`,
+        minigame: null,
+        choices: [
+          {
+            id: "retry_white",
+            label: whiteRetryCost > 0 ? `花 ${whiteRetryCost} 金币重吹白色念泡` : "免费重吹白色念泡",
+            sublabel: "轻盈易破，爆前松手可得 12–30 金币并收服泡泡马",
+            costs: whiteRetryCost > 0 ? [{ kind: "coins", amount: whiteRetryCost }] : [],
+            rewards: [{ kind: "card", cardId: "585", label: "收服 585 泡泡马" }],
+            chance: null,
+            continues: true,
+            enabled: true,
+            reason: null,
+            recommended: !canAffordRed,
+            tone: "safe",
+          },
+          {
+            id: "retry_red",
+            label: `花 ${redRetryCost} 金币改吹红色念泡`,
+            sublabel: "更加耐久、容错更高，爆前松手可得 16–42 金币并收服泡泡马",
+            costs: [{ kind: "coins", amount: redRetryCost }],
+            rewards: [{ kind: "card", cardId: "585", label: "收服 585 泡泡马" }],
+            chance: null,
+            continues: true,
+            enabled: canAffordRed,
+            reason: canAffordRed ? null : `金币不足（需要 ${redRetryCost}）`,
+            recommended: canAffordRed,
+            tone: "exciting",
+          },
+        ],
+      };
+    }
+
+    // Phase 1: Initial atmospheric encounter — choose White (free) vs Red (3 coins, tougher)!
+    const redStartCost = ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST ? ONBOARDING_BUBBLE_RETRY_COST : 0;
     return {
-      narration: `${retryNote}野生「585 泡泡马」朝你吐出${bubbleIntro}！按住按钮或气球充念，在进度条泛红爆裂前松手撒金就能收服它（充爆可花 ${ONBOARDING_BUBBLE_RETRY_COST} 金币重吹）！`,
-      minigame: {
-        kind: "bubble_balloon",
-        choiceId: "balloon_finish",
-        bubbleColor,
-        minCoins,
-        maxCoins,
-        popCoins: 0,
-        captureCardId: "585",
-        attempt,
-        retryCost: ONBOARDING_BUBBLE_RETRY_COST,
-      },
+      narration: "城外浅滩起了一层薄雾。一匹野生泡泡马停在林边，朝你吐出一白一红两颗念泡。",
+      minigame: null,
       choices: [
         {
-          id: "balloon_finish",
-          label: "充念停手 · 撒落金币并收服「585 泡泡马」",
-          sublabel: `${bubbleColor === "red" ? "红念泡 · 更耐久" : "白念泡 · 轻盈"} · 停手可得 +${minCoins}–${maxCoins} 金币并收服 585 泡泡马`,
+          id: "pick_white",
+          label: "选择白色念泡",
+          sublabel: "免费试炼，轻盈易破，爆前松手撒落 12–30 金币并收服泡泡马",
           costs: [],
-          rewards: [
-            { kind: "coins", amount: maxCoins, label: `至高 +${maxCoins} 金币` },
-            { kind: "card", cardId: "585", label: "收服 585 泡泡马" },
-          ],
+          rewards: [{ kind: "card", cardId: "585", label: "收服 585 泡泡马" }],
           chance: null,
-          continues: false,
+          continues: true,
+          enabled: true,
+          reason: null,
+          recommended: false,
+          tone: "safe",
+        },
+        {
+          id: "pick_red",
+          label: "选择红色念泡",
+          sublabel: "更加耐久、容错更高，爆前松手撒落 16–42 金币并收服泡泡马",
+          costs: redStartCost > 0 ? [{ kind: "coins", amount: redStartCost }] : [],
+          rewards: [{ kind: "card", cardId: "585", label: "收服 585 泡泡马" }],
+          chance: null,
+          continues: true,
           enabled: true,
           reason: null,
           recommended: true,
@@ -1376,21 +1419,39 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
   },
   resolveChoice(state, choiceId, _targetCardId, ctx, delta, minigameInput) {
     const attempt = bubbleTrialAttemptOf(state);
-    if (choiceId === "retry_balloon") {
-      const retryCost = ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST ? ONBOARDING_BUBBLE_RETRY_COST : 0;
-      if (retryCost > 0) delta.coins -= retryCost;
+
+    if (choiceId === "pick_white" || choiceId === "pick_red") {
+      const pickedColor: BubbleBalloonColor = choiceId === "pick_red" ? "red" : "white";
+      if (pickedColor === "red" && ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST) {
+        delta.coins -= ONBOARDING_BUBBLE_RETRY_COST;
+      }
+      state.flags = [
+        ...state.flags.filter((f) => !f.startsWith("color:") && !f.startsWith("attempt:")),
+        `color:${pickedColor}`,
+        "attempt:1",
+      ];
+      delta.text = pickedColor === "red" ? "你伸手接住那颗沉稳的红念泡。" : "你伸手接住那颗轻盈的白念泡。";
+      return { won: null, stamp: pickedColor === "red" ? "挑战红泡" : "试炼白泡", nextNode: "play" };
+    }
+
+    if (choiceId === "retry_white" || choiceId === "retry_red" || choiceId === "retry_balloon") {
+      const pickedColor: BubbleBalloonColor = choiceId === "retry_red" ? "red" : "white";
+      const cost =
+        pickedColor === "red"
+          ? ctx.coins >= 5 ? 5 : 0
+          : ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST ? ONBOARDING_BUBBLE_RETRY_COST : 0;
+      if (cost > 0) delta.coins -= cost;
       const nextAttempt = attempt + 1;
       state.flags = [
-        ...state.flags.filter((f) => !f.startsWith("attempt:")),
+        ...state.flags.filter((f) => !f.startsWith("color:") && !f.startsWith("attempt:")),
+        `color:${pickedColor}`,
         `attempt:${nextAttempt}`,
       ];
-      delta.text = retryCost > 0
-        ? `你投出 ${retryCost} 金币重聚念力，林间草丛微动——泡泡马探出脑袋，又吐出了一颗全新的念泡！`
-        : "念力重新汇聚，林间草丛微动——泡泡马探出脑袋，又吐出了一颗全新的念泡！";
+      delta.text = "林边草丛微动，泡泡马探出头，又吐出了一颗全新的念泡。";
       return { won: null, stamp: "再度挑战", nextNode: "play" };
     }
 
-    const bubbleColor = bubbleTrialColorOf(state, attempt);
+    const bubbleColor = bubbleTrialChosenColorOf(state);
     const popped = Boolean(minigameInput?.popped);
     if (popped) {
       const rawP = Number(minigameInput?.pressure);
@@ -1401,7 +1462,7 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
         `prevColor:${bubbleColor}`,
       ];
       const colorName = bubbleColor === "red" ? "红念泡" : "白念泡";
-      delta.text = `啪的一声，${colorName}充到 ${pct}% 爆裂了！野生泡泡马吓得躲回草丛，花 ${ONBOARDING_BUBBLE_RETRY_COST} 金币就能再试一次！`;
+      delta.text = `${colorName}在 ${pct}% 炸开了，泡泡马退回树影下。`;
       return { won: false, stamp: "充爆失败", nextNode: "retry_failed" };
     }
 
@@ -1418,16 +1479,16 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
     delta.highlights.push({
       kind: "unlock",
       cardId: "585",
-      label: "收服新卡 · 585 泡泡马 [C]",
-      detail: "放进 Book! 后随时能吹气球撒金币，静置 2 分钟白泡还会蓄成更耐久的红泡",
+      label: "收服新卡 585 泡泡马 [C]",
+      detail: "放进 Book! 后随时能吹气球撒金币，白泡静置 2 分钟可蓄成红泡",
       accent: "coral",
     });
     delta.highlights.push({
       kind: "buff",
-      label: `${payout.tierLabel}（${pct}%）· 撒落金币 +${payout.baseCoins}`,
+      label: `${payout.tierLabel}（${pct}%）撒落金币 +${payout.baseCoins}`,
       accent: "sun",
     });
-    delta.text = `停手时机恰到好处！${colorName}膨胀到 ${pct}% 瞬间化作金雨撒落 +${payout.baseCoins} 金币！野生泡泡马心服口服地低头贴近，化作卡片「585 泡泡马」加入你的队伍！`;
+    delta.text = `${colorName}在 ${pct}% 化作满地金雨（+${payout.baseCoins} 金币），泡泡马轻快踏步凑到身旁，化作卡片落入掌心。`;
     return {
       won: true,
       stamp: attempt > 1 ? "重战收服" : "满泡收服",
@@ -1436,11 +1497,11 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
   },
 };
 
-/* 新手二遇事件 · 林间的星光刻铭台（二幕式：亲手选卡打首条副词条 + 体验 A→S 合成升阶） */
+/* 新手二遇事件：星光刻铭台（二幕式：亲手选卡铭刻副词条 + 体验 A→S 合成升阶） */
 const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
   id: ONBOARDING_AFFIX_EVENT_ID,
-    title: "林间的星光刻铭台",
-    subtitle: "玛莎多拉城外 · 副词条与合成启蒙",
+    title: "星光刻铭台",
+    subtitle: "",
     tier: "story",
     nature: "fortune",
     mood: "mystic",
@@ -1459,17 +1520,17 @@ const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
         const sDesc = describeSubAffix({ id: chosenId, rank: "S" }, tid);
         const sPreview =
           chosenId === "amplify"
-            ? `合成升阶 · 增幅 A(+10%) → 增幅 S(+18%)，${tName} 每次产金再涨一截！`
+            ? `增幅由 +10% 升至 +18%，${tName} 收益再涨一截`
             : chosenId === "expand"
-              ? `合成升阶 · 扩容 A(半页) → 扩容 S(0 页不占槽!)，直接腾出一整页塞更多卡！`
-              : `合成升阶 · 旅运 A(+5) → 旅运 S(+10)，每次发动高速推进热气球！`;
+              ? `书页占用由半页降至 0 页，彻底不占槽`
+              : `旅途推进由 +5 升至 +10，热气球飞得更快`;
         const canFuse = ctx.coins >= 10;
         return {
-          narration: `星辉纹路缓缓嵌入「${tName}」，觉醒了【${aDesc?.short || "副词条 A"}】！石碑深处仍有一缕同名念纹共鸣——再投入 10 金币，即可当场将它合成升阶为更高阶的【${sDesc?.short || "S 阶"}】！`,
+          narration: `星纹落进「${tName}」，觉醒了【${aDesc?.short || "副词条 A"}】。石碑深处仍有同源微光呼应，再添 10 金币即可当场升至 S 阶。`,
           choices: [
             {
               id: "fuse_to_s",
-              label: `投入 10 金币，将【${aDesc?.short || "副词条 A"}】合成升阶至【${sDesc?.short || "S 阶"}】`,
+              label: `花 10 金币合成【${sDesc?.short || "S 阶"}】`,
               sublabel: sPreview,
               disclosedAffix: sDesc || null,
               costs: [{ kind: "coins", amount: 10 }],
@@ -1483,8 +1544,8 @@ const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
             },
             {
               id: "take_coins",
-              label: "见好就收，收下碑旁散落的旅途盘缠",
-              sublabel: `拿现钱 · 保留刚装好的【${aDesc?.short || "A 阶词条"}】，立得 +20 金币回店多拆两包`,
+              label: "见好就收，带走 20 金币盘缠",
+              sublabel: `保留刚铭刻的【${aDesc?.short || "A 阶词条"}】，直接收下 20 金币`,
               costs: [],
               rewards: [{ kind: "coins", amount: 20 }],
               chance: null,
@@ -1503,12 +1564,12 @@ const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
       const expDesc = describeSubAffix({ id: "expand", rank: "A" });
       const wanDesc = describeSubAffix({ id: "wander", rank: "A" });
       return {
-        narration: "刚踏出玛莎多拉城门，溪畔古老石碑便亮起三道念力星纹。给空白秘宝铭刻【副词条】可以定制它的玩法方向；以后再遇同名词条，还能一路合成升阶（A → S → SS）！你想先为哪张卡铭刻哪一条？",
+        narration: "溪畔的古老石碑亮起三道星纹。挑一道刻进你的卡牌，为它添上新能力。",
         choices: [
           {
             id: "inscribe_amplify",
-            label: "铭刻【增幅 A】· 强化产金收益",
-            sublabel: "多赚钱 · 所选卡产出 +10%（022 涨至 18 金 / 泡泡马撒金再涨一截）",
+            label: "铭刻【增幅 A】",
+            sublabel: "所选卡产金收益提高 10%",
             disclosedAffix: ampDesc || null,
             costs: [],
             rewards: [],
@@ -1518,13 +1579,13 @@ const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
             reason: deckCands.length > 0 ? null : "暂无可铭刻的秘宝卡",
             recommended: false,
             targetMode: "deckable_card",
-            targetPrompt: "想把【增幅 A】铭刻在哪张秘宝卡上？",
+            targetPrompt: "想把【增幅 A】铭刻在哪张卡上？",
             targetCandidates: deckCands,
           },
           {
             id: "inscribe_expand",
-            label: "铭刻【扩容 A】· 压缩书页占用",
-            sublabel: "省空间 · 所选卡从占 1 页缩为只占 0.5 页（升 S 后更彻底变 0 页!）",
+            label: "铭刻【扩容 A】",
+            sublabel: "所选卡占用缩为半页，升至 S 阶不占页",
             disclosedAffix: expDesc || null,
             costs: [],
             rewards: [],
@@ -1534,13 +1595,13 @@ const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
             reason: deckCands.length > 0 ? null : "暂无可铭刻的秘宝卡",
             recommended: false,
             targetMode: "deckable_card",
-            targetPrompt: "想把【扩容 A】铭刻在哪张秘宝卡上？",
+            targetPrompt: "想把【扩容 A】铭刻在哪张卡上？",
             targetCandidates: deckCands,
           },
           {
             id: "inscribe_wander",
-            label: "铭刻【旅运 A】· 加速热气球探险",
-            sublabel: "快探险 · 每次发动所选卡，热气球额外多推进 +5 步",
+            label: "铭刻【旅运 A】",
+            sublabel: "每次发动额外推进 5 格热气球旅途",
             disclosedAffix: wanDesc || null,
             costs: [],
             rewards: [],
@@ -1550,7 +1611,7 @@ const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
             reason: deckCands.length > 0 ? null : "暂无可铭刻的秘宝卡",
             recommended: false,
             targetMode: "deckable_card",
-            targetPrompt: "想把【旅运 A】铭刻在哪张秘宝卡上？",
+            targetPrompt: "想把【旅运 A】铭刻在哪张卡上？",
             targetCandidates: deckCands,
           },
         ],
@@ -2192,11 +2253,11 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
     },
   },
 
-  /* 6. 多利亚斯暗室 · 命运骰台 */
+  /* 6. 多利亚斯命运骰台 */
   {
     id: "dorias_triple_dice",
-    title: "多利亚斯暗室 · 命运骰台",
-    subtitle: "悬赏都市 · 地下赌坊",
+    title: "多利亚斯命运骰台",
+    subtitle: "",
     tier: "rare",
     nature: "fortune",
     mood: "casino",
@@ -2404,11 +2465,11 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
     },
   },
 
-  /* 7. 黑市提灯 · 真伪三匣 */
+  /* 7. 黑市真伪三匣 */
   {
     id: "black_market_caskets",
-    title: "黑市提灯 · 真伪三匣",
-    subtitle: "夜市暗巷 · 蒙面古董摊",
+    title: "黑市真伪三匣",
+    subtitle: "",
     tier: "common",
     nature: "fortune",
     mood: "casino",
@@ -3933,7 +3994,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         },
       ];
       return {
-        narration: "港城寿富拉比的海岸灯塔下，身材魁梧的守关人单手托着一颗凝聚惊人念气的排球，朝你露出意味深长的笑容：「想带走这片海岸的秘宝？只接我这一记全力发球就够了。」",
+        narration: "海岸灯塔下，魁梧的守关人单手托着念气翻涌的排球笑道：「想拿秘宝？接下我这一球就行。」",
         choices,
       };
     },
@@ -4038,7 +4099,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         },
       ];
       return {
-        narration: "悬赏都市安多奇拔的猫咪餐馆摆出一座小山高的特大号意面，老板娘晃着怀表笑道：「三十分钟内吃光免单，还能抱走本店珍藏大奖！吃不完可就得掏饭钱咯。」",
+        narration: "猫咪餐馆端出一座小山高的意面。老板娘晃着怀表笑道：「半小时吃光免单送大奖，吃不完照价付钱。」",
         choices: rotateChoicesBySeed(choices, _state.seed),
       };
     },
@@ -4125,7 +4186,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         },
       ];
       return {
-        narration: "粉色心形浮云飘在恋爱都市爱爱的上空。刚拐过街角，叼着吐司的少女险些撞进你怀里，而斜对面咖啡馆的遮阳伞下，一名把玩扑克牌的高挑男子正眯眼朝你轻笑。",
+        narration: "街角叼着吐司的少女险些撞进怀里，对面伞下把玩扑克的怪客正眯眼朝你轻笑。",
         choices: rotateChoicesBySeed(choices, _state.seed),
       };
     },
@@ -4240,7 +4301,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         },
       ];
       return {
-        narration: "暮色中的偏僻村落寂静无声，几户木屋里传出虚弱的咳嗽声。拄着拐杖的老村长红着眼眶望向你：「外来的猎人……我们实在拿不出报酬，只求能借些盘缠买药。」",
+        narration: "暮色里的荒村传来虚弱咳嗽声。老村长红着眼眶望向你：「实在拿不出报酬，只求借些盘缠买药。」",
         choices,
       };
     },
@@ -4378,7 +4439,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         },
       ];
       return {
-        narration: "刚踏入悬赏都市安多奇拔，广场上已经围满起哄的猎人。绯红木擂台中央摆着一只封印金匣，摇铃裁判高声喊道：「每日猜拳大会正式开放报名！连胜八轮就能夺得今日拳王秘宝与专属印记——随时可凭岛屿地图登台挑战！」",
+        narration: "安多奇拔广场搭起绯红擂台。摇铃裁判高声宣告：「每日猜拳大会开锣，连胜八轮抱走今日秘宝！」",
         choices,
       };
     },
@@ -4475,7 +4536,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         },
       ];
       return {
-        narration: "穿过安多奇拔喧闹的集市，你在街角推开一家挂着旧卡牌木牌的交换店。柜台后的老板擦拭着玻璃罩，抬眼笑问：「去玛莎多拉的路怎么走？以前也有两个少年在这里问过。既然摸到这儿来了，就把我的店标进地图吧——每天三张单卡专挑你缺的，架上还有三件压箱秘宝，攒够盘缠随时来挑。」",
+        narration: "街角交换店的老板擦着玻璃罩笑道：「以前也有两个少年问过路。把店标进地图吧，缺的卡随时来挑。」",
         choices,
       };
     },
@@ -4898,7 +4959,7 @@ export function buildJourneyEventView(
       subtitle: story.subtitle,
       kind: "story",
       tier: "story",
-      tierLabel: delegateMeta ? "主线篇章 · 地图解锁" : TIER_LABELS.story,
+      tierLabel: delegateMeta ? "主线篇章" : TIER_LABELS.story,
       mood: state.mood,
       nature: "story",
       cardId: state.cardId,

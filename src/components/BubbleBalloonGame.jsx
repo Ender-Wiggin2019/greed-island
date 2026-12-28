@@ -181,10 +181,10 @@ export default function BubbleBalloonGame({
           : popped
             ? t("啪！爆泡抢收")
             : clampedP >= 0.78
-              ? t("极限悬停 · 撒落金币")
+              ? t("极限悬停")
               : clampedP >= 0.5
-                ? t("饱满停手 · 撒落金币")
-                : t("稳健落袋 · 撒落金币"),
+                ? t("饱满停手")
+                : t("稳健落袋"),
       });
 
       if (popped) {
@@ -345,14 +345,14 @@ export default function BubbleBalloonGame({
           ? cooldownText || t("泡泡马蓄气冷却中")
           : phase === "idle"
             ? liveColor === "red"
-              ? t("红泡更耐久 · 按住气球或按钮充念")
+              ? t("红泡更耐久，按住气球或按钮充念")
               : t("按住充念，进度条变红前松手停下")
             : zone === "danger"
               ? t("快爆了！立刻松手撒金币！")
               : zone === "amber"
-                ? t("气球绷紧中 · 随时准备松手！")
+                ? t("气球绷紧中，随时准备松手！")
                 : zone === "sun"
-                  ? t("念泡渐渐饱满 · 继续充或松手")
+                  ? t("念泡渐渐饱满，继续充或松手")
                   : t("充念蓄力中…");
 
   const ripenRatio =
@@ -383,9 +383,9 @@ export default function BubbleBalloonGame({
             <span className="gi-bbg-kind-dot" aria-hidden="true" />
             {liveColor === "red"
               ? dragonTempered
-                ? t("龙息红念泡 · 超耐久")
-                : t("红念泡 · 更加耐久")
-              : t("白念泡 · 轻盈易破")}
+                ? t("龙息红念泡")
+                : t("红念泡（耐久）")
+              : t("白念泡（轻盈）")}
           </span>
           {mode === "event" && attempt > 1 && (
             <span className="gi-bbg-attempt">{t("第 {n} 次重战", { n: attempt })}</span>
@@ -394,12 +394,7 @@ export default function BubbleBalloonGame({
         <span className="gi-bbg-range">
           <Coin size={13} />
           <span>{t("停手")} <b>+{minCoins}–{maxCoins}</b></span>
-          <span>·</span>
-          <span>
-            {mode === "event"
-              ? t("爆裂重吹 {n} 金", { n: retryCost })
-              : t("爆裂保底 +{n}", { n: popCoins })}
-          </span>
+          {mode === "workbench" && <span>{t("爆裂保底 +{n}", { n: popCoins })}</span>}
         </span>
       </div>
 
@@ -407,7 +402,7 @@ export default function BubbleBalloonGame({
       {mode === "workbench" && ready && liveColor === "white" && ripenLeftMs > 0 && phase === "idle" && (
         <div className="gi-bbg-ripen">
           <div className="gi-bbg-ripen-row">
-            <span>{t("白泡静置蓄力中 · 积满自动转红泡")}</span>
+            <span>{t("白泡静置蓄力中，积满自动转红泡")}</span>
             <b>{formatRipenTime(ripenLeftMs)}</b>
           </div>
           <div className="gi-bbg-ripen-track" aria-hidden="true">
@@ -555,7 +550,7 @@ export default function BubbleBalloonGame({
                 ? t("充念中… 松手撒落 +{n} 金币", { n: livePayout.coins })
                 : phase === "paused"
                   ? t("继续按住充念（当前 {pct}%）", { pct })
-                  : t("按住充念吹大 · 松手撒金币")}
+                  : t("按住充念，松手撒金币")}
         </button>
 
         {phase === "paused" && !finished && (
@@ -575,7 +570,7 @@ export default function BubbleBalloonGame({
       {mode === "workbench" && (
         <p className="gi-bbg-tip">
           {liveColor === "red"
-            ? t("红念泡更耐久、上限更高 · 橙红边缘松手撒金最多")
+            ? t("红泡更耐久、上限更高，橙红边缘松手撒金最多")
             : t("白泡静置 2 分钟或用 051 刷新可淬成更耐久红泡")}
         </p>
       )}

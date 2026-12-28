@@ -1145,8 +1145,14 @@ export default function EventStage({
         }, 1250);
       }
 
-      // Seamless in-event transition for Event #1 Balloon fail -> 3-coin retry -> fresh balloon!
-      if (!ended && nextEventView && (choice.id === "retry_balloon" || nextEventView.node === "retry_failed")) {
+      // Seamless in-event transition for Event #1 Bubble Horse (White/Red pick -> live balloon -> fail retry)
+      const seamlessChoice =
+        choice.id === "pick_white" ||
+        choice.id === "pick_red" ||
+        choice.id === "retry_white" ||
+        choice.id === "retry_red" ||
+        choice.id === "retry_balloon";
+      if (!ended && nextEventView && (seamlessChoice || nextEventView.node === "retry_failed")) {
         setPickingChoice(null);
         setSelectedTargetId(null);
         setCommittingChoiceId(null);
@@ -1245,7 +1251,7 @@ export default function EventStage({
       className={"evm-overlay is-mood-" + mood + " is-tier-" + tier}
       role="dialog"
       aria-modal="true"
-      aria-label={`岛屿奇遇 · ${view.title}`}
+      aria-label={view.title}
       onClick={(e) => {
         if (e.target === e.currentTarget && phase !== "committing" && phase !== "resolving") {
           playClick();
@@ -1286,7 +1292,6 @@ export default function EventStage({
 
         <div className="evm-content" key={`${view.id}-${step}-${view.node || "start"}-${view.minigame?.attempt ?? 1}`}>
           <section className="evm-story-head">
-            {view.subtitle && <span className="evm-subtitle">{tx(view.subtitle)}</span>}
             <h2 className="gi-title evm-title">{tx(view.title)}</h2>
             {(!view.portraitId || !result?.ended) && <p className="evm-narration">
               <AffixInlineText
@@ -1326,7 +1331,7 @@ export default function EventStage({
             ) : view.minigame?.kind === "bubble_balloon" ? (
               <div className="evm-minigame-wrap">
                 <div className="evm-decision-head">
-                  <span className="gi-eyebrow">{t("互动试炼 · 按住充念吹大红白气球")}</span>
+                  <span className="gi-eyebrow">{t("气球充念")}</span>
                 </div>
                 <BubbleBalloonGame
                   key={`${view.id}-${view.minigame.attempt ?? 1}`}
@@ -1359,7 +1364,7 @@ export default function EventStage({
                 )}
                 <div className="evm-decision-head">
                   <span className="gi-eyebrow">
-                    {view.storyRewardText ? t("额外奖励 · 三选一") : hasDisclosedChoices ? "择一铭刻" : t("做出你的抉择")}
+                    {view.storyRewardText ? t("额外奖励三选一") : hasDisclosedChoices ? "择一铭刻" : t("做出你的抉择")}
                   </span>
                 </div>
                 <ol className="evm-choices" ref={listRef} aria-label="你的选择">

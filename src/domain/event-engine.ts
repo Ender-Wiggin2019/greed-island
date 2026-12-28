@@ -354,12 +354,12 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     independentMilestone: true,
     autoTriggeredOnMap: true,
     unlockMapSiteId: "limeiro_quiz",
-    title: "利梅罗城堡 · 支配者问答大会",
-    subtitle: "终局召请 · 指定口袋 99/100 自动触发",
+    title: "支配者问答大会",
+    subtitle: "",
     unlockPackId: null,
     triggerDescription: "集齐除 № 000 之外的全部 99 张指定口袋卡（001–099）后自动触发全岛召请",
-    narration: "你已集齐除 000 号之外的全部 99 张指定口袋卡！云海之上的利梅罗白城向全岛发出召请——登殿参加十题满分支配者问答大会！",
-    rewardText: "自动开启地图常驻终局试炼「利梅罗城堡 · 支配者问答大会」",
+    narration: "你已集齐 99 张指定口袋卡！云海之上的利梅罗白城发来召请，登殿参加支配者问答大会。",
+    rewardText: "自动开启地图常驻终局试炼「支配者问答大会」",
     rewardCoins: 0,
     qualifies: (f) => countNonRulerSlots(f.ownedCardIds) >= RULER_QUIZ_SLOT_TARGET,
   },
@@ -689,12 +689,12 @@ function rollDynamicNature(
 function makePreview(kind: "fortune" | "negative" | "duel", rerolled: boolean, random: () => number): PendingEventPreview {
   const seed = Math.floor(random() * 1_000_000);
   if (kind === "duel") {
-    return { id: `tv-${seed}`, kind, title: "频道 · 旅途相遇", hint: "前方有猎人出没，打个招呼就能继续旅途。想切磋时再去地图赴约。", rerolled, seed };
+    return { id: `tv-${seed}`, kind, title: "旅途相遇频道", hint: "前方有猎人出没，打个招呼即可继续，想切磋再去地图赴约。", rerolled, seed };
   }
   if (kind === "negative") {
-    return { id: `tv-${seed}`, kind, title: "频道 · 岛屿波折（负面）", hint: "雪花屏透出小麻烦的气息——按遥控器换台，或靠护身秘宝化解！", rerolled, seed };
+    return { id: `tv-${seed}`, kind, title: "岛屿波折频道", hint: "雪花屏透出小麻烦的气息，可按遥控器换台或靠秘宝化解。", rerolled, seed };
   }
-  return { id: `tv-${seed}`, kind, title: "频道 · 福缘奇遇（正面）", hint: "暖金色信号！前方是一场稳赚不赔的岛屿好礼奇遇。", rerolled, seed };
+  return { id: `tv-${seed}`, kind, title: "福缘奇遇频道", hint: "暖金色信号，前方是一场稳赚不赔的岛屿好礼奇遇。", rerolled, seed };
 }
 
 /** Applies post-event passive side effects & unspoiled canon hidden easter eggs (163 sick villagers, 100 blank map, 263 healthy villagers, 076 wandering ruby). */
@@ -923,10 +923,10 @@ export function triggerJourneyEvent(
         kind: "interactive_event",
         nature: "fortune",
         eventId: ONBOARDING_BUBBLE_EVENT_ID,
-        title: "林间遇马 · 泡泡马的气球试炼",
-        subtitle: "玛莎多拉林间 · 气球蓄力互动奇遇",
-        narration: "刚踏出玛莎多拉城门，一匹吐着红白念泡的野生泡泡马拦住了去路！",
-        rewardText: "爆前松手撒金币并收服 585 泡泡马（充爆可花 3 金币重吹）",
+        title: "林间遇马",
+        subtitle: "",
+        narration: "城外浅滩起了一层薄雾。一匹野生泡泡马停在林边，朝你吐出一白一红两颗念泡。",
+        rewardText: "选择白泡或红泡完成充念试炼，收服 585 泡泡马",
         coinsDelta: 0,
         luckDelta: 0,
         freePacks: {},
@@ -942,10 +942,10 @@ export function triggerJourneyEvent(
       kind: "interactive_event",
       nature: "fortune",
       eventId: ONBOARDING_AFFIX_EVENT_ID,
-      title: "林间的星光刻铭台",
-      subtitle: "初遇奇遇 · 副词条构筑启蒙",
-      narration: "再度踏出玛莎多拉城门，一座浮现星光纹路的古老念力石碑便与你手中的秘宝产生共鸣。",
-      rewardText: "为一张秘宝卡铭刻你的第一条副词条，并可体验同名词条合成升阶（A → S）",
+      title: "星光刻铭台",
+      subtitle: "",
+      narration: "溪畔的古老石碑亮起三道星纹。挑一道刻进你的卡牌，为它添上新能力。",
+      rewardText: "为一张秘宝卡铭刻副词条，并可体验同名词条合成升阶",
       coinsDelta: 0,
       luckDelta: 0,
       freePacks: {},
@@ -1153,7 +1153,7 @@ export function triggerJourneyEvent(
       const res: TriggerJourneyResult = {
         kind: "twist",
         nature: "negative",
-        title: `${tw.title} · 黑暗翡翠转嫁`,
+        title: `${tw.title}（黑暗翡翠转嫁）`,
         subtitle: "灾祸化横财",
         narration: `${tw.narration} 然而黑暗翡翠幽光一闪，将厄运尽数转嫁出去，反倒为你招来一笔横财！`,
         rewardText: `黑暗翡翠转嫁灾祸：反赚 +${windfall} 金币！`,
@@ -1174,7 +1174,7 @@ export function triggerJourneyEvent(
       const res: TriggerJourneyResult = {
         kind: "twist",
         nature: "negative",
-        title: `${tw.title} · 化险为夷`,
+        title: `${tw.title}（化险为夷）`,
         subtitle: "识破危机",
         narration: `${tw.narration} 凭随身秘宝的庇护，你从容识破并全身而退，顺手拾获一袋零钱。`,
         rewardText: `免疫惩罚，反得 +${bonus} 金币`,

@@ -18,6 +18,8 @@ import {
   computeBubbleBalloonPayout,
   resolveBubbleHorseState,
 } from "./widgets-engine.ts";
+import { JOURNEY_STORY_EVENT_CATALOG } from "./journey-story-events.ts";
+import { MAIN_STORY_EVENTS } from "./event-engine.ts";
 import { STARTER_WELCOME_COINS } from "../game-rules.js";
 
 function createOnboardingApi(seed = 2026) {
@@ -42,7 +44,9 @@ function createOnboardingApi(seed = 2026) {
 
 async function runFullOpeningArc(opts: {
   seed: number;
+  initialPick: "pick_white" | "pick_red";
   failOnceBeforeWinning: boolean;
+  retryPick?: "retry_white" | "retry_red";
   eventBranch: "fuse_to_s" | "take_coins";
   chosenAffixChoice: string;
   targetCardId: "022" | "585" | "051";
@@ -99,17 +103,31 @@ async function runFullOpeningArc(opts: {
   assert.equal(pack2.session.adventure.eventGauge.ready, true, "Event #1 reaches 45/45 right after Pack #2");
   assert.equal(pack2.session.adventure.tutorial.stage, "event1_bubble");
 
-  // Beat 5: Event #1 -> Interactive 《林间遇马 · 泡泡马的气球试炼》
+  // Beat 5: Event #1 (林间遇马) — Step 1 offers explicit White vs Red bubble choice!
   const trig1 = await api("events/trigger", { method: "POST", body: { interactive: true } });
   assert.equal(trig1.event?.id, ONBOARDING_BUBBLE_EVENT_ID);
-  assert.equal(trig1.event?.minigame?.kind, "bubble_balloon");
-  assert.equal(trig1.event?.minigame?.attempt, 1);
+  assert.equal(trig1.event?.title, "林间遇马");
+  assert.ok(!trig1.event.title.includes("·"), "Event #1 title has no middle dot");
+  assert.equal(trig1.event?.minigame, undefined, "Step 1 starts with White vs Red choice");
+  assert.deepEqual(
+    trig1.event.choices.map((c: { id: string }) => c.id),
+    ["pick_white", "pick_red"],
+  );
 
-  let activeEvent = trig1.event;
-  let walletBeforeWin = 11;
+  // Pick White (free) or Red (-3 coins) -> transitions straight into live balloon minigame
+  const picked = await api("event/choose", { method: "POST", body: { choiceId: opts.initialPick } });
+  assert.equal(picked.ended, false);
+  const expectedStartCoins = opts.initialPick === "pick_red" ? 11 - ONBOARDING_BUBBLE_RETRY_COST : 11;
+  assert.equal(picked.coins, expectedStartCoins);
+  assert.equal(picked.event?.minigame?.kind, "bubble_balloon");
+  assert.equal(picked.event?.minigame?.bubbleColor, opts.initialPick === "pick_red" ? "red" : "white");
+  assert.equal(picked.event?.minigame?.attempt, 1);
+
+  let activeEvent = picked.event;
+  let walletBeforeWin = picked.coins;
 
   if (opts.failOnceBeforeWinning) {
-    // Attempt 1 pops -> stays in event at retry_failed, does NOT grant 585 yet!
+    // Attempt 1 pops -> stays in event at retry_failed with BOTH White (3g) and Red (5g) choices!
     const failed = await api("event/choose", {
       method: "POST",
       body: {
@@ -121,19 +139,23 @@ async function runFullOpeningArc(opts: {
     });
     assert.equal(failed.ended, false, "popping in Event #1 stays in event for retry");
     assert.equal(failed.event?.node, "retry_failed");
-    assert.equal(failed.coins, 11);
+    assert.equal(failed.coins, walletBeforeWin);
     assert.equal(failed.outcome.delta.cards.length, 0, "failed attempt does not grant 585 yet");
-    assert.equal(failed.event.choices[0].id, "retry_balloon");
-    assert.equal(failed.event.choices[0].costs[0].amount, ONBOARDING_BUBBLE_RETRY_COST);
+    assert.deepEqual(
+      failed.event.choices.map((c: { id: string }) => c.id),
+      ["retry_white", "retry_red"],
+    );
 
-    // Spend 3 coins to retry -> spawns fresh attempt 2!
+    const retryChoice = opts.retryPick || "retry_red";
+    const retryFee = retryChoice === "retry_red" ? 5 : ONBOARDING_BUBBLE_RETRY_COST;
     const retried = await api("event/choose", {
       method: "POST",
-      body: { choiceId: "retry_balloon" },
+      body: { choiceId: retryChoice },
     });
     assert.equal(retried.ended, false);
-    assert.equal(retried.coins, 11 - ONBOARDING_BUBBLE_RETRY_COST);
+    assert.equal(retried.coins, walletBeforeWin - retryFee);
     assert.equal(retried.event?.minigame?.kind, "bubble_balloon");
+    assert.equal(retried.event?.minigame?.bubbleColor, retryChoice === "retry_red" ? "red" : "white");
     assert.equal(retried.event?.minigame?.attempt, 2);
     activeEvent = retried.event;
     walletBeforeWin = retried.coins;
@@ -202,9 +224,11 @@ async function runFullOpeningArc(opts: {
   assert.equal(temperedBubble.bubbleColor, "red", "051 dragon breath tempers 585 into a Red Bubble!");
   assert.equal(temperedBubble.dragonTempered, true);
 
-  // Beat 8: Event #2 -> 《林间的星光刻铭台》 (2-step Sub-Affix + A->S synthesis)
+  // Beat 8: Event #2 (星光刻铭台) — 2-step Sub-Affix + A->S synthesis
   const trig2 = await api("events/trigger", { method: "POST", body: { interactive: true } });
   assert.equal(trig2.event?.id, ONBOARDING_AFFIX_EVENT_ID);
+  assert.equal(trig2.event?.title, "星光刻铭台");
+  assert.ok(!trig2.event.title.includes("·"), "Event #2 title has no middle dot");
   assert.equal(trig2.event.choices.length, 3);
   for (const ch of trig2.event.choices) {
     assert.ok(ch.disclosedAffix, "Step 1 choices clearly disclose their affix");
@@ -268,19 +292,31 @@ async function runFullOpeningArc(opts: {
   assert.equal(sawAlt, true, "Packs #4-#8 guarantee at least one full-art highlight");
 }
 
-test("2-pack launch -> Event #1 fail & 3-coin retry -> win 585 -> 051 red-bubble combo -> Event #2 Fuse A->S -> 0-page graduation", async () => {
+test("all Journey and Main Story event titles prohibit middle dots (·)", () => {
+  for (const ev of JOURNEY_STORY_EVENT_CATALOG) {
+    assert.ok(!ev.title.includes("·"), `Journey event "${ev.id}" title must not contain '·': ${ev.title}`);
+  }
+  for (const st of MAIN_STORY_EVENTS) {
+    assert.ok(!st.title.includes("·"), `Main story "${st.id}" title must not contain '·': ${st.title}`);
+  }
+});
+
+test("2-pack launch -> Event #1 pick White, fail, retry with Red (-5g) -> win 585 -> 051 red-bubble combo -> Event #2 Fuse A->S -> graduation", async () => {
   await runFullOpeningArc({
     seed: 42,
+    initialPick: "pick_white",
     failOnceBeforeWinning: true,
+    retryPick: "retry_red",
     eventBranch: "fuse_to_s",
     chosenAffixChoice: "inscribe_amplify",
     targetCardId: "585",
   });
 });
 
-test("2-pack launch -> Event #1 first-try win -> Event #2 take +20 coins -> graduation with zero soft-lock", async () => {
+test("2-pack launch -> Event #1 pick Red (-3g) & win first try -> Event #2 take +20 coins -> graduation", async () => {
   await runFullOpeningArc({
     seed: 99,
+    initialPick: "pick_red",
     failOnceBeforeWinning: false,
     eventBranch: "take_coins",
     chosenAffixChoice: "inscribe_expand",
@@ -288,7 +324,7 @@ test("2-pack launch -> Event #1 first-try win -> Event #2 take +20 coins -> grad
   });
 });
 
-test("Event #1 falls back to free retry if player repeatedly pops below 3 coins (zero soft-lock)", async () => {
+test("Event #1 falls back to free White retry if player repeatedly pops below 3 coins (zero soft-lock)", async () => {
   const { api } = createOnboardingApi(17);
   await api("auth/guest", { method: "POST" });
   await api("starter/open", { method: "POST" });
@@ -296,8 +332,9 @@ test("Event #1 falls back to free retry if player repeatedly pops below 3 coins 
   await api("widgets/interact", { method: "POST", body: { cardId: "022", action: "primary" } });
   await api("packs/relic/open", { method: "POST" });
   await api("packs/relic/open", { method: "POST" }); // 11 coins, 45/45 ready
-  const trig = await api("events/trigger", { method: "POST", body: { interactive: true } });
-  let ev = trig.event;
+  await api("events/trigger", { method: "POST", body: { interactive: true } });
+  let res = await api("event/choose", { method: "POST", body: { choiceId: "pick_white" } });
+  let ev = res.event;
 
   // Pop & pay 3 coins three times: 11 -> 8 -> 5 -> 2 coins
   for (let i = 0; i < 3; i += 1) {
@@ -306,18 +343,19 @@ test("Event #1 falls back to free retry if player repeatedly pops below 3 coins 
       body: { choiceId: ev.minigame.choiceId, pressure: 0.85, popped: true, bubbleColor: ev.minigame.bubbleColor },
     });
     assert.equal(f.event.choices[0].costs[0].amount, 3);
-    const r = await api("event/choose", { method: "POST", body: { choiceId: "retry_balloon" } });
+    const r = await api("event/choose", { method: "POST", body: { choiceId: "retry_white" } });
     ev = r.event;
   }
   assert.equal((await api("auth/me")).coins, 2);
 
-  // 4th pop with only 2 coins -> mercy free retry (0 coins)!
+  // 4th pop with only 2 coins -> mercy free white retry (0 coins)!
   const f4 = await api("event/choose", {
     method: "POST",
     body: { choiceId: ev.minigame.choiceId, pressure: 0.85, popped: true, bubbleColor: ev.minigame.bubbleColor },
   });
-  assert.equal(f4.event.choices[0].costs.length, 0, "falls back to free retry below 3 coins");
-  const r4 = await api("event/choose", { method: "POST", body: { choiceId: "retry_balloon" } });
+  assert.equal(f4.event.choices[0].costs.length, 0, "white retry falls back to free below 3 coins");
+  assert.equal(f4.event.choices[1].enabled, false, "red retry cleanly disables when below 5 coins");
+  const r4 = await api("event/choose", { method: "POST", body: { choiceId: "retry_white" } });
   assert.equal(r4.coins, 2);
   assert.equal(r4.event.minigame.attempt, 5);
 });
