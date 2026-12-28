@@ -95,6 +95,19 @@ function safePositive(n: number, fallback = 1): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+const THREE_TIER_PIPELINE_CARD_IDS: ReadonlySet<string> = new Set([
+  "005", "012", "035", "055", "060", "061", "063", "072", "091", "099", "585",
+  "032", "033", "064", "065", "066", "067", "068", "070", "071", "086", "092",
+]);
+const ONE_TIER_PIPELINE_CARD_IDS: ReadonlySet<string> = new Set(["007", "015", "017", "102"]);
+
+function pipelineCardMaxLevel(cardId: string, isEgg: boolean): number {
+  if (ONE_TIER_PIPELINE_CARD_IDS.has(cardId)) return 1;
+  if (isEgg) return 2;
+  if (THREE_TIER_PIPELINE_CARD_IDS.has(cardId)) return 3;
+  return 5;
+}
+
 function clampMult(n: number): number {
   if (!Number.isFinite(n) || n <= 0) return 1;
   return Number(Math.min(8, Math.max(0.25, n)).toFixed(3));
@@ -241,7 +254,8 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     const hasAlt = altSet.has(cardId);
     const isEgg = hasCardTag(cardId, "egg");
     const baseExp = Math.max(0, Math.floor(Number(input.cardExp?.[cardId]) || 0));
-    const lvInfo = computeCardLevelFromExp(baseExp, isEgg ? 2 : 5, isEgg);
+    const cardMaxLv = pipelineCardMaxLevel(cardId, isEgg);
+    const lvInfo = computeCardLevelFromExp(baseExp, cardMaxLv, isEgg);
 
     // Check active overlays targeting this card
     const cookieActive = overlays.some(
@@ -256,7 +270,10 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     const rulerBonusForSlot =
       (cardId !== "000" ? rulerBlessingOwn : 0) +
       (cardId !== "035" ? rulerBlessingMimic : 0);
-    const effectiveLevel = lvInfo.level + tallBonus + rulerBonusForSlot;
+    // 035 变色龙猫 is a 3-tier card (Lv.1..3 -> exp 0/1/4); map its 3-tier progress
+    // onto the 5-tier passive scale (1 -> 1, 2 -> 3, 3 -> 5) so maxed 035 reaches full Lv.5 mimic strength.
+    const resolvedBaseLevel = cardId === "035" ? 1 + (lvInfo.level - 1) * 2 : lvInfo.level;
+    const effectiveLevel = resolvedBaseLevel + tallBonus + rulerBonusForSlot;
     const subMods = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
       forceMaxRank: cookieActive,
       rankStepBonus: rulerBonusForSlot,
@@ -283,8 +300,8 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
       });
       if (chameleonMimicsCushion) {
         const mExp = Math.max(0, Math.floor(Number(input.cardExp?.["035"]) || 0));
-        const mLv = computeCardLevelFromExp(mExp, 5, false).level;
-        const mBonus = lerp(0.2, 0.3, mLv, 5);
+        const mLv = computeCardLevelFromExp(mExp, 3, false).level;
+        const mBonus = lerp(0.2, 0.3, mLv, 3);
         effectiveMult *= 1 + mBonus;
         auraLinks.push({
           fromCardId: "035",
@@ -445,7 +462,7 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
             .filter((x): x is SubAffix => Boolean(x));
           if (leftEquipped.length > 0) {
             inheritedAffixes[i + 1].push(...leftEquipped);
-            if (cardId === "079" && leftEquipped.some((affix) => affix.id === "expand")) {
+            if (behaviorId === "079" && leftEquipped.some((affix) => affix.id === "expand")) {
               rainbowExpandSource[i + 1] = i;
             }
             auraLinks.push({

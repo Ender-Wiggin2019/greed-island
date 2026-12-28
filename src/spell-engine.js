@@ -508,13 +508,21 @@ export function castSpell(bookState, { spellId, cardId = null, travelTarget = nu
       if (NON_AFFIX_RANKS.has(rankKey(card))) {
         throw fail("SPELL_TARGET_INVALID", "E 级及以下卡牌不带词条，无法使用「看破」", 400);
       }
-      consume();
       const v5Unlocked = bookState.v5Affixes?.[card.id]?.unlocked || [];
       const legacyUnlocked = bookState.cardAffixes?.[card.id]?.unlocked || [];
-      const have = new Set((v5Unlocked.length ? v5Unlocked : legacyUnlocked).map((a) => a.id));
+      const unlockedList = v5Unlocked.length ? v5Unlocked : legacyUnlocked;
+      const have = new Set(unlockedList.map((a) => a.id));
+      const allMaxed = v5Unlocked.length >= 7 && v5Unlocked.every((a) => a.rank === "SS");
+      if (allMaxed) {
+        throw fail("SPELL_TARGET_INVALID", "这张卡的所有副词条均已满阶，无需再使用「看破」", 409);
+      }
+      const hasAlt = copiesOf(ctx.collection, card.id, "alt") > 0
+        || (Array.isArray(bookState.catalogAltUnlocked) && bookState.catalogAltUnlocked.includes(String(card.id)));
+      const variant = hasAlt ? "alt" : "normal";
+      consume();
       let pick = null;
       for (let i = 0; i < 8 && !pick; i += 1) {
-        const rolled = rollAffixes(ctx, card, "normal", random);
+        const rolled = rollAffixes(ctx, card, variant, random);
         pick = rolled.find((a) => !have.has(a.id)) || (i === 7 ? rolled[0] || null : null);
       }
       if (pick) {
@@ -529,8 +537,10 @@ export function castSpell(bookState, { spellId, cardId = null, travelTarget = nu
     case "1037": {
       const card = requireTarget(ctx, cardId, def);
       const cStock = bookState.consumables?.[String(card.id)];
-      const lowOrMidRank = ["C", "D", "E", "F", "G", "H"].includes(rankKey(card));
-      if (cStock && lowOrMidRank && cStock.remaining > 0 && cStock.remaining < cStock.max && !cStock.lockedByRepair) {
+      const refillableRank = ["B", "C", "D", "E", "F", "G", "H"].includes(rankKey(card));
+      const slimExhausted = String(card.id) === "066"
+        && (bookState.activeOverlays || []).filter((o) => o?.kind === "slim_zero_page" && !o.expiresAt).length >= 3;
+      if (cStock && refillableRank && !slimExhausted && cStock.remaining >= 0 && cStock.remaining < cStock.max && !cStock.lockedByRepair) {
         consume();
         cStock.remaining = cStock.max;
         appendText(delta, `再生生效！「${card.name}」恢复满额 ${cStock.max}/${cStock.max}！`);
@@ -540,7 +550,7 @@ export function castSpell(bookState, { spellId, cardId = null, travelTarget = nu
       const alt = copiesOf(ctx.collection, card.id, "alt");
       const extraNormal = Math.max(0, normal - 1);
       const extraAlt = Math.max(0, alt - 1);
-      if (extraNormal + extraAlt <= 0) throw fail("SPELL_TARGET_INVALID", "这张卡没有多余的重复副本（或未损耗的 C 级以下消耗品）", 400);
+      if (extraNormal + extraAlt <= 0) throw fail("SPELL_TARGET_INVALID", "这张卡没有多余的重复副本（或可补满的 B 级及以下消耗品）", 400);
       consume();
       const per = RECYCLE_COINS[rankKey(card)] ?? 4;
       const coins = extraNormal * per + extraAlt * per * 2;
@@ -590,7 +600,8 @@ export function castSpell(bookState, { spellId, cardId = null, travelTarget = nu
       if (bookState.widgets?.["072"]?.custom?.broken) {
         bookState.widgets["072"].custom.broken = false;
         extra.repairedMachine = true;
-        appendText(delta, "「净化」修好了故障的疯狂博士整形机器！");
+        if (!didSpecial) delta.coins += 25;
+        appendText(delta, "「净化」修好了故障的疯狂博士整形机器，并获赠 25 金币！");
         didSpecial = true;
       }
       if (!didSpecial) {
@@ -612,10 +623,13 @@ export function castSpell(bookState, { spellId, cardId = null, travelTarget = nu
       break;
     }
     case "1031": {
+      const prevExtra = Number(bookState.effects.nextPack.extraCards) || 0;
+      if (prevExtra >= 3) {
+        throw fail("SPELL_CAP_REACHED", "下一包多开已达上限（最多叠加 3 张），请先拆包后再施放「解析」。", 409);
+      }
       consume();
       const clue = pickClue(bookState, ctx, random);
       if (clue) bookState.effects.clue = clue;
-      const prevExtra = Number(bookState.effects.nextPack.extraCards) || 0;
       const nextExtra = Math.min(3, prevExtra + 1);
       bookState.effects.nextPack.extraCards = nextExtra;
       if (nextExtra > prevExtra) {
@@ -828,7 +842,7 @@ const INTENT_LABELS = Object.freeze({
 
 const HOSTILE = new Set(["steal", "rob", "break", "teleport"]);
 /** Player spells an NPC wall stops (1021 强夺 pierces walls; 1028 投石 breaks walls directly!). */
-const WALLED_SPELLS = new Set(["1006", "1007", "1011", "1008", "1018", "1022"]);
+const WALLED_SPELLS = new Set(["1005", "1006", "1007", "1011", "1008", "1018", "1022"]);
 
 function ensureBattleFields(state) {
   if (!state || !state.npc) return;
@@ -1120,13 +1134,13 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
     intent: null,
     log: [],
   };
-  if (mods.rememberNpc && adv.met.includes(id)) revealAll(state);
+  if (tracked || (mods.rememberNpc && adv.met.includes(id))) revealAll(state);
   else if (mods.revealCards > 0) revealPouch(state, Math.floor(mods.revealCards), random);
   if (wolfCount >= 2) revealPouch(state, 1, random);
   state.intent = rollIntent(state, mods, random);
   const say = makeSay(state, []);
   say("npc", npc.greet);
-  if (tracked) say("sys", "你循着「追踪」的指引找到了他，看穿了他的第一步。");
+  if (tracked) say("sys", "你循着「追踪」的指引找到了他，开局明牌并看穿了他的第一步。");
   if (mods.startStun) say("sys", "不死的大金槌当头一震，对手开局陷入眩晕。");
   if (mods.hideStart) say("sys", "秘密斗篷展开暗幕，撤退通道已打开。");
   if (mods.fortressStart) say("sys", "信念之盾在身前张开坚牢，战利品已受守护。");
@@ -1145,7 +1159,7 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
   ensureBattleFields(state);
   const def = SPELLS[spellId];
   const npc = NPCS[state.npcId];
-  const revenge = mods.revengeReady ? 2 : 1;
+  const revenge = mods.revengeReady && !state.flags.revengeUsed ? 2 : 1;
   const baseStealN = Math.max(1, Math.floor(Number(mods.stealCount) || 1)) * revenge;
   const muscleBonusAvailable = Boolean(mods.muscleDuelBoost && !state.flags.muscleExtraStealUsed);
   const takeStealCount = () => {
@@ -1292,7 +1306,7 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
         const rolledAffixes = cloneRolledAffixes(src.rolledAffixes);
         state.loot.cards.push({
           id: src.id,
-          variant: "normal",
+          variant: src.variant === "alt" ? "alt" : "normal",
           rank: src.rank,
           type: src.type,
           ...(rolledAffixes.length > 0 ? { rolledAffixes } : {}),
@@ -1307,7 +1321,7 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       break;
     }
     case "1008": {
-      const res = takeFromPouch(state, 1, { best: best || !!mods.swapBest, chosenIndex }, random);
+      const res = takeFromPouch(state, 1, { best: true, chosenIndex }, random);
       if (res.cards.length) {
         didStealPouch = true;
         const taken = res.cards[0];
@@ -1323,7 +1337,9 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
         } else {
           say("you", `交换得手，换来了「${nameOf(taken.id)}」。`);
         }
-        stole(res); bonus(); raiseAlert(1);
+        state.tally.steals += res.cards.length;
+        addEvent(delta, "steal", res.cards.length);
+        bonus(); raiseAlert(1);
       } else {
         say("you", res.coins ? `交换换来了 ${res.coins} 金币。` : "没有可交换的卡。");
       }
@@ -1388,7 +1404,7 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       break;
     case "1005": {
       state.npc.pinned = Math.max(state.npc.pinned || 0, 2);
-      const res = takeFromPouch(state, 1, { best, chosenIndex }, random);
+      const res = takeFromPouch(state, takeStealCount(), { best, chosenIndex }, random);
       if (res.cards.length || res.coins) {
         didStealPouch = res.cards.length > 0;
         stole(res); bonus(); raiseAlert(1);
@@ -3385,7 +3401,7 @@ function removeRelic(bookState, relicId) {
   adv.relics = adv.relics.filter((r) => r.id !== relicId);
 }
 
-function defuseCountdown(bookState, delta, text) {
+export function defuseCountdown(bookState, delta, text) {
   const adv = bookState.adventure;
   if (!adv || !Array.isArray(adv.relics) || !adv.relics.some((r) => r.id === "countdown")) return false;
   removeRelic(bookState, "countdown");

@@ -999,7 +999,7 @@ function applyGrantAltArt(ctx: JourneyEventCtx, delta: JourneyChoiceDelta, targe
     kind: "altArt",
     cardId: targetCardId,
     label: `「${card.name}」蜕变为全幅异画`,
-    detail: "解锁双副词条槽 · 主效果 +20%",
+    detail: "解锁双副词条槽 · 主效果 +15%",
     accent: "pink",
   });
   return true;
@@ -3066,6 +3066,18 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
           reason: null,
           recommended: markBest,
         });
+      } else if (ctx.mods?.immuneEventNegative) {
+        choices.push({
+          id: "armor_ward",
+          label: "亮出「替身之铠」念甲护身，稳稳挡开偷袭兽群",
+          costs: [],
+          rewards: [],
+          chance: null,
+          continues: false,
+          enabled: true,
+          reason: null,
+          recommended: markBest,
+        });
       } else if (hasBeastInDeck) {
         choices.push({
           id: "beast_bond",
@@ -3128,6 +3140,12 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         delta.coins += coins;
         delta.text = `「黑暗翡翠」幽光大盛，将飞来横祸彻底逆转！盗宝兽群惊慌四散，把树洞里私藏的 ${coins} 金币全留给了你！`;
         return { won: true, stamp: "灾祸化横财", nextNode: null };
+      }
+      if (choiceId === "armor_ward") {
+        const coins = scaleRewardCoins(24, ctx);
+        delta.coins += coins;
+        delta.text = `「替身之铠」的念甲弹开了盗宝兽群的偷袭，它们惊慌散去并落下 ${coins} 金币！`;
+        return { won: true, stamp: "替身护佑", nextNode: null };
       }
       if (choiceId === "beast_bond") {
         const beastId = (ctx.activeDeck || ctx.bookState.deck || []).map(String).find((id) => hasCardTag(id, "creature"));

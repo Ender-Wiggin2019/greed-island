@@ -1406,6 +1406,12 @@ export function normalizeBookState(raw, {
   if (Number(raw.stats?.lastBigCoinGain) > 0) {
     stats.lastBigCoinGain = clampInt(raw.stats.lastBigCoinGain, 0, Number.MAX_SAFE_INTEGER);
   }
+  if (Number(raw.stats?.opponentsBanished) > 0) {
+    stats.opponentsBanished = clampInt(raw.stats.opponentsBanished, 0, 1e12);
+  }
+  if (Number(raw.stats?.cardReforges) > 0) {
+    stats.cardReforges = clampInt(raw.stats.cardReforges, 0, 1e12);
+  }
   stats.widgetActions = Math.max(stats.widgetActions, stats.harvests);
   stats.widgetCoinsTotal = Math.max(stats.widgetCoinsTotal, stats.harvestCoinsTotal);
 
@@ -1651,8 +1657,8 @@ function layoutFor(bookState, { ownedCardIds, altCardIds, catalogById, now } = {
     slot.effectiveMult = resolved.effectiveMult;
     slot.mimicCardId = resolved.mimicCardId || null;
     if (!slot.free) slot.freeReason = null;
-    // Permanent page discounts are already accounted for in the v6 layout.
-    if (slot.cardId === SLIMMING_POTION_ID) slot.exclusiveSpec = {};
+    // Permanent page discounts and single-bottle consumables are handled solely by v6 engines.
+    if (slot.cardId === SLIMMING_POTION_ID || slot.cardId === "071") slot.exclusiveSpec = {};
   }
   return {
     ...layout,
@@ -2464,7 +2470,7 @@ export function performHarvest({
       entry.charges = 0;
       entry.accrualAt = now;
       if (cardId === "089") entry.custom = { ...entry.custom, taxCoins: 0, taxPaid: 0 };
-      if (cardId === "008") entry.custom = { ...entry.custom, fishCount: 0 };
+      if (cardId === "008") entry.custom = { ...entry.custom, fishCount: 2 };
     }
   }
   for (const claim of claims) resetVaultAfterClaim(state, claim, now);
@@ -2734,7 +2740,7 @@ export function applyPackOpenToBook({
       }
     }
     const ex = s.exclusiveSpec || {};
-    if (ex.encore && !isFreeVoucher && roll() * 100 < Math.min(100, ex.encore * chanceMult)) {
+    if (!isV6State && ex.encore && !isFreeVoucher && roll() * 100 < Math.min(100, ex.encore * chanceMult)) {
       if (grant(packId) > 0) {
         instantEvents.push({ type: "free_pack", cardId: s.cardId, packId, label: `${nameOf(s.cardId)} · ${packName(packId)}券` });
         trig(s.cardId, "instant", { deltaText: rawPackId === packId ? "赠同款券" : "赠全幅包券" });
@@ -2746,7 +2752,7 @@ export function applyPackOpenToBook({
   for (const s of active) {
     const ex = s.exclusiveSpec || {};
     const id = s.cardId;
-    if (ex.rareEvery && !isFreeVoucher) {
+    if (!isV6State && ex.rareEvery && !isFreeVoucher) {
       state.counters[id] = (Number(state.counters[id]) || 0) + effectiveWeight;
       if (state.counters[id] >= ex.rareEvery) {
         const procs = Math.floor(state.counters[id] / ex.rareEvery);
@@ -2770,7 +2776,7 @@ export function applyPackOpenToBook({
         }
       }
     }
-    if (ex.repairEvery && !isFreeVoucher) {
+    if (!isV6State && ex.repairEvery && !isFreeVoucher) {
       state.counters[id] = Math.min(ex.repairEvery, (Number(state.counters[id]) || 0) + effectiveWeight);
       if (state.counters[id] >= ex.repairEvery && state.shatteredLog.length > 0) {
         const fixed = repairShattered(state, { altCardIds });
@@ -2795,7 +2801,7 @@ export function applyPackOpenToBook({
         trig(id, "instant", { deltaText: "珍珠孕育中", progress: { value: state.counters[id], max: pearlSpec.every, text: `${state.counters[id]}/${pearlSpec.every}` } });
       }
     }
-    if (ex.consolation && !isFreeVoucher && a.allItems) {
+    if (!isV6State && ex.consolation && !isFreeVoucher && a.allItems) {
       // Cap consolation strictly below paid pack cost (40% rebate max) so cheap packs can never turn an infinite profit.
       const refund = chargeCost > 0
         ? Math.min(ex.consolation, Math.max(2, Math.floor(chargeCost * 0.4)))
@@ -2820,7 +2826,7 @@ export function applyPackOpenToBook({
     const inst = EXCLUSIVE_CARD_EFFECTS[cid]?.instant;
     if (!inst) continue;
     if (inst.coins) coins(cid, inst.coins, `${nameOf(cid)} · 立得金币`);
-    if (inst.voucher) {
+    if (!isV6State && inst.voucher) {
       if (grant(inst.voucher) > 0) {
         instantEvents.push({ type: "free_pack", cardId: cid, packId: inst.voucher, label: `${nameOf(cid)} · ${packName(inst.voucher)}券` });
       }

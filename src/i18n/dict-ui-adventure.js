@@ -877,15 +877,16 @@ registerDict({
   "偷窃": { ja: "強奪", en: "Steal" },
   "看牌": { ja: "透視", en: "Peek" },
   "防壁": { ja: "防壁", en: "Shield" },
+  "防御": { ja: "防御", en: "Guard" },
   "反射": { ja: "反射", en: "Reflect" },
   "脱身": { ja: "離脱", en: "Escape" },
   "干扰": { ja: "妨害", en: "Disrupt" },
   "双用 · 脱身": { ja: "兼用・離脱", en: "Dual · Escape" },
   "对决": { ja: "対決", en: "Duel" },
   "查看全部": { ja: "すべて見る", en: "View All" },
-  "发动方式：使用「磁力 / 碰面 / 追踪」或在岛屿旅途遭遇猎人后，即可在对决回合内点选施放。": {
-    ja: "発動方法：「磁力 / 接触 / 追跡」を使うか島の旅でハンターに遭遇した際、対決ターン中に選んで発動できます。",
-    en: "How to cast: Start a Hunter Duel via Magnet / Contact / Trace or an island encounter, then pick it from your hand during the duel.",
+  "发动方式：使用「磁力 / 冲突 / 追踪」或在岛屿旅途遭遇猎人后，即可在对决回合内点选施放。": {
+    ja: "発動方法：「磁力 / 衝突 / 追跡」を使うか島の旅でハンターに遭遇した際、対決ターン中に選んで発動できます。",
+    en: "How to cast: Start a Hunter Duel via Magnet / Clash / Trace or an island encounter, then pick it from your hand during the duel.",
   },
   "084 超页未生效": { ja: "084 ページ超過で無効", en: "084 Overflowed (Inactive)" },
   "已在 Book! 但超页未生效 · 请调整出战页": {

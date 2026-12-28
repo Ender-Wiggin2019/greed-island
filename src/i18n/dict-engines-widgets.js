@@ -187,9 +187,14 @@ registerDict({
   },
   "千年凤蝶": { ja: "千年アゲハ", en: "Millennium Butterfly" },
   "撒鳞粉": { ja: "鱗粉散布", en: "Scatter Dust" },
-  "更易出副词条；攒满鳞粉下一包必出 S 级以上": {
-    ja: "サブ効果の覚醒率上昇。鱗粉を貯め切ると次のパックで S 以上が確定",
+  "更易出副词条；攒满鳞粉下一包必出 S/SS 副词条": {
+    ja: "サブ効果の覚醒率上昇。鱗粉を貯め切ると次のパックで S/SS サブ効果が確定",
     en: "Boosts Sub-Affix odds; full powder guarantees an S/SS Sub-Affix next pack",
+  },
+  "绿球藻": { ja: "マリモッチ", en: "Hyper Puffball" },
+  "不占页（0 页）的免费【生物】伙伴，每 5 分钟微产金币": {
+    ja: "ページ消費 0 の無料【生物】パートナー。5 分ごとに少しずつコインを産出",
+    en: "A free 0-page [Creature] partner that steadily yields coins every 5 minutes",
   },
   "千里眼之蛇": { ja: "千里眼の蛇", en: "Clairvoyant Snake" },
   "千里眼蛇": { ja: "千里眼の蛇", en: "Clairvoyant Snake" },

@@ -742,11 +742,13 @@ export default function BookStage({
   );
   const growthOf = useCallback(
     (slot) => {
-      if (!slot?.growth) return null;
+      const v6Growth = entryById.get(String(slot?.cardId || ""))?.growth;
+      if (Number(bookState?.schemaVersion) >= 6 && v6Growth) return v6Growth;
+      if (!slot?.growth) return v6Growth || null;
       if (bookState?.cardExp) return slot.growth;
       return advGrowth.get(slot.cardId) || slot.growth;
     },
-    [advGrowth, bookState?.cardExp],
+    [advGrowth, bookState?.cardExp, bookState?.schemaVersion, entryById],
   );
   const harvestPreview = deckEval.harvestPreview || { base: 0, multiplier: 1, expectedCoins: 0, ready: false };
   const hasVaultInBook = (deckEval.vaults || []).some((v) => v.active);
@@ -795,8 +797,9 @@ export default function BookStage({
         catalogUnlocked: bookState?.catalogUnlocked || [],
         catalogAltUnlocked: bookState?.catalogAltUnlocked || [],
         consumables: bookState?.consumables || {},
+        widgets: bookState?.widgets || {},
       }),
-    [altPrimaryBoost, bookState?.affixStacks, bookState?.cardExp, bookState?.catalogAltUnlocked, bookState?.catalogUnlocked, bookState?.consumables, bookState?.gmUnlocked, cardAffixes, cards, deck, owned, v5Affixes],
+    [altPrimaryBoost, bookState?.affixStacks, bookState?.cardExp, bookState?.catalogAltUnlocked, bookState?.catalogUnlocked, bookState?.consumables, bookState?.gmUnlocked, bookState?.widgets, cardAffixes, cards, deck, owned, v5Affixes],
   );
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const unreadBookCardIds = useMemo(
@@ -2475,7 +2478,7 @@ export default function BookStage({
               <div className="gb-cushion">
                 <small>{t("愿望软垫垫给")}</small>
                 {deckCreatures.length === 0 ? (
-                  <span className="gb-cushion-hint">{t("放入一张生物卡，就能垫给它翻倍")}</span>
+                  <span className="gb-cushion-hint">{t("放入一张生物卡，就能垫给它增强")}</span>
                 ) : (
                   deckCreatures.map((cr) => {
                     const bound = bookState?.cushionTargetId === cr.id;
@@ -2491,7 +2494,7 @@ export default function BookStage({
                         }}
                       >
                         {cr.name}
-                        {bound ? " ×2" : ""}
+                        {bound ? " +20%～30%" : ""}
                       </button>
                     );
                   })

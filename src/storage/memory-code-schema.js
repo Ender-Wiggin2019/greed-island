@@ -593,8 +593,23 @@ export const CODEC_SCHEMA_V4 = Object.freeze({
   TRADE_ITEM_INDEX: indexMap(TRADE_ITEM_IDS_V4),
 });
 
-export const LATEST_CODEC_SCHEMA = CODEC_SCHEMA_V4;
+export const FROZEN_SCHEMA_V4_SHA256 =
+  "a5c4f570e939b198ff0de96a89d10d0dc9d0fce4ac4aad0d92f17734eff3860f";
 export const CODEC_SCHEMA_V4_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V4);
+
+/* ---------- CODEC_SCHEMA_V5 (subVersion = 5: appends 673 Hyper Puffball timed widget) ---------- */
+
+const WIDGET_IDS_V5 = Object.freeze([...WIDGET_IDS, "673"]);
+
+export const CODEC_SCHEMA_V5 = Object.freeze({
+  ...CODEC_SCHEMA_V4,
+  subVersion: 5,
+  WIDGET_IDS: WIDGET_IDS_V5,
+  WIDGET_INDEX: indexMap(WIDGET_IDS_V5),
+});
+
+export const LATEST_CODEC_SCHEMA = CODEC_SCHEMA_V5;
+export const CODEC_SCHEMA_V5_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V5);
 
 /**
  * Audits live game domain registries and runtime `bookState` keys against the

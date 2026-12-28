@@ -46,7 +46,7 @@ export interface TilePresentation {
   dormant: boolean;
 }
 
-const VAULT_IDS = new Set(["022", "046", "009", "069", "093", "078"]);
+const VAULT_IDS = new Set(["022", "046", "009", "069", "093", "078", "673"]);
 const EGG_IDS = new Set(["037", "038", "039", "040", "041", "042", "043", "044", "045", "007"]);
 const SANCTUARY_IDS = new Set(["005", "012", "017", "031"]);
 const CELL_GOALS: Record<string, { max: number; unit: string }> = {
@@ -180,7 +180,10 @@ export function presentTile(
       const goal = CELL_GOALS[id];
       max = goal.max;
       unit = goal.unit;
-      value = id === "102" && view.progressLabel === "可加速" ? max : Math.min(max, num(view.progressLabel));
+      value =
+        id === "102" && (view.progressLabel === "可加速" || view.progressLabel === "圣息共鸣")
+          ? max
+          : Math.min(max, num(view.progressLabel));
       break;
     }
     case "gauge": {

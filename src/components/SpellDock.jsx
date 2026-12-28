@@ -35,6 +35,7 @@ const BATTLE_GROUP_LABEL = {
   steal: "偷窃",
   peek: "看牌",
   shield: "防壁",
+  guard: "防御",
   reflect: "反射",
   escape: "脱身",
   disrupt: "干扰",
@@ -802,7 +803,8 @@ export default function SpellDock({
 
   const startLocked = activeTrip;
   const spellTotal = spells.reduce((sum, s) => sum + (Number(s.count) || 0), 0);
-  const showLamp = wishes > 0 && !genieInWorkbench;
+  const isV6Book = Number(book?.schemaVersion) >= 6;
+  const showLamp = !isV6Book && wishes > 0 && !genieInWorkbench;
 
   // Nothing to show yet (new players): no empty boxes, no explanations.
   if (spells.length === 0 && relics.length === 0 && !showLamp && !activeTrip && !sheet && !toast) return null;
@@ -947,7 +949,7 @@ export default function SpellDock({
                                     <em className="sd-hand-item-tag">{t(groupLabel)}</em>
                                     <b className="sd-hand-item-cnt">×{s.count}</b>
                                   </span>
-                                  <small><CoinText text={tx(def.text || s.text || "")} /></small>
+                                  <small><CoinText text={tx(def.battleText || def.text || s.text || "")} /></small>
                                 </span>
                               </button>
                             </li>
@@ -955,7 +957,7 @@ export default function SpellDock({
                         })}
                       </ul>
                       <p className="sd-hand-hint">
-                        {t("发动方式：使用「磁力 / 碰面 / 追踪」或在岛屿旅途遭遇猎人后，即可在对决回合内点选施放。")}
+                        {t("发动方式：使用「磁力 / 冲突 / 追踪」或在岛屿旅途遭遇猎人后，即可在对决回合内点选施放。")}
                       </p>
                     </div>
                   )}
