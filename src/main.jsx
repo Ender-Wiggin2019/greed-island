@@ -1230,8 +1230,16 @@ function Game({ fromTitle }) {
   );
   const selectDuelPreset = useCallback((presetId) => adventureCall("battle/preset", { presetId }), [adventureCall]);
   const chooseEvent = useCallback(
-    (choiceId, from, targetCardId = null) =>
-      adventureCall("event/choose", { choiceId, ...(targetCardId ? { targetCardId } : {}) }, from),
+    (choiceId, from, targetCardId = null, extraPayload = null) =>
+      adventureCall(
+        "event/choose",
+        {
+          choiceId,
+          ...(targetCardId ? { targetCardId } : {}),
+          ...(extraPayload && typeof extraPayload === "object" ? extraPayload : {}),
+        },
+        from,
+      ),
     [adventureCall],
   );
   const mapCall = useCallback(
@@ -2323,14 +2331,14 @@ function Game({ fromTitle }) {
                     hasSkullXray={Boolean(session?.book?.hasSkullXray || (session?.book?.deck || []).includes("021"))}
                     revealReady={!opening}
                     stageOpen={stageOverlayOpen}
-                    guidedBuy={["pack1_bubble", "pack2_voucher", "pack3_dragon", "pack4_marimo"].includes(tutorialStage)}
+                    guidedBuy={["pack1_voucher", "pack2_dragon", "pack3_marimo"].includes(tutorialStage)}
                     coinHint={
                       tutorialStage === "harvest_022"
                         ? { label: t("工作台 022 脱拉A梦已就绪 · 去领 +16 金币"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
                         : tutorialStage === "play_bubble"
-                          ? { label: t("去工作台戳 585 泡泡马赢 +24 金币"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
+                          ? { label: t("去工作台吹 585 泡泡马气球撒金币"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
                           : tutorialStage === "combo_refresh"
-                            ? { label: t("去工作台发动 051 掌上飞龙刷新冷却"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
+                            ? { label: t("去工作台发动 051 掌上飞龙刷新并淬成红泡"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
                             : journeyReady
                               ? { label: t("顶部热气球已满 · 出发奇遇赚金币"), onClick: () => scrollToShopAnchor("[data-event-target]") }
                               : session?.starterClaimed && (session?.book?.deck || []).length > 0

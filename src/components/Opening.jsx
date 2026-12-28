@@ -2678,15 +2678,15 @@ export default function Opening({
     ? null
     : hasCardId(TORAEMON_CARD_ID) && (tutorialStage === "open_starter" || tutorialStage === "place_022" || tutorialStep === "open" || tutorialStep === "place")
       ? { cardId: TORAEMON_CARD_ID, hint: t("把它放进 Book!，定时为你攒金币"), cta: t("放入 Book!") }
-      : hasCardId("585") && (tutorialStage === "pack1_bubble" || tutorialStage === "place_bubble") && !bookDeck.includes("585")
-        ? { cardId: "585", hint: t("放进第 2 格，立刻戳泡泡赚金币"), cta: t("放入 Book!") }
-        : hasCardId("051") && (tutorialStage === "pack3_dragon" || tutorialStage === "place_dragon") && !bookDeck.includes("051")
-          ? { cardId: "051", hint: t("S 级秘宝！放进第 3 格刷新冷却"), cta: t("放入第 3 格") }
-          : hasCardId("673") && (tutorialStage === "pack4_marimo" || tutorialStage === "place_marimo") && !bookDeck.includes("673")
+      : hasCardId("585") && tutorialStage === "place_bubble" && !bookDeck.includes("585")
+        ? { cardId: "585", hint: t("放进第 2 格，随时吹红白气球撒金币"), cta: t("放入 Book!") }
+        : hasCardId("051") && tutorialStage === "place_dragon" && !bookDeck.includes("051")
+          ? { cardId: "051", hint: t("S 级秘宝！放进第 3 格龙息刷新冷却"), cta: t("放入第 3 格") }
+          : hasCardId("673") && (tutorialStage === "pack3_marimo" || tutorialStage === "place_marimo") && !bookDeck.includes("673")
             ? { cardId: "673", hint: t("0 页不占槽！免费放进第 4 格"), cta: t("0 页放入 Book!") }
             : null;
   const tutorialActive = Boolean(guidedOpeningSpec);
-  const guidedBuyAgain = finalDock && !tutorialActive && (tutorialStage === "pack3_dragon" || tutorialStage === "pack4_marimo");
+  const guidedBuyAgain = finalDock && !tutorialActive && (tutorialStage === "pack2_dragon" || tutorialStage === "pack3_marimo");
   const milestoneHint = isMilestonePassbook
     ? t("放进 Book!，在工作台随时翻看奇运积蓄与底运")
     : isMilestoneDice

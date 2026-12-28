@@ -59,7 +59,11 @@ import {
 } from "./consumables.ts";
 import { hasCardTag, PAUSE_PRESERVE_CARD_IDS } from "./card-tags.ts";
 import { isSingleBottleConsumable } from "./book-limits.ts";
-import { EGG_WIDGET_IDS } from "./widgets-engine.ts";
+import {
+  EGG_WIDGET_IDS,
+  computeBubbleBalloonPayout,
+  type BubbleBalloonColor,
+} from "./widgets-engine.ts";
 import {
   ANTOKIBA_TRADE_UNLOCK_CARDS,
   DORIAS_CASINO_UNLOCK_CARDS,
@@ -69,7 +73,10 @@ import {
   shouldGuaranteeAntokibaTrade,
   shouldGuaranteeDoriasDice,
 } from "./event-engine.ts";
-import { ONBOARDING_AFFIX_EVENT_ID } from "./onboarding-script.ts";
+import {
+  ONBOARDING_AFFIX_EVENT_ID,
+  ONBOARDING_BUBBLE_EVENT_ID,
+} from "./onboarding-script.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import {
   RESERVED_EVENT_CARD_IDS,
@@ -244,6 +251,22 @@ export interface JourneyEventState {
   } | null;
 }
 
+export interface JourneyEventMinigameView {
+  kind: "bubble_balloon";
+  choiceId: string;
+  bubbleColor: BubbleBalloonColor;
+  minCoins: number;
+  maxCoins: number;
+  popCoins: number;
+  captureCardId?: string | null;
+}
+
+export interface JourneyMinigameInput {
+  pressure?: number | null;
+  popped?: boolean | null;
+  bubbleColor?: BubbleBalloonColor | null;
+}
+
 export interface JourneyEventView {
   engine: "journey";
   id: string;
@@ -267,6 +290,8 @@ export interface JourneyEventView {
   mode: string;
   resonances: Array<{ cardId: string; name: string; note: string }>;
   choices: JourneyChoiceView[];
+  /** Optional inline interactive minigame rendered in the event decision area. */
+  minigame?: JourneyEventMinigameView | null;
   /** The resolved chapter reward, including compensation for an already unlocked pack. */
   storyRewardText?: string;
 }
@@ -1088,6 +1113,7 @@ interface JourneyEventMeta {
   renderNode: (state: JourneyEventState, ctx: JourneyEventCtx) => {
     narration: string;
     choices: JourneyChoiceView[];
+    minigame?: JourneyEventMinigameView | null;
   };
   resolveChoice: (
     state: JourneyEventState,
@@ -1095,6 +1121,7 @@ interface JourneyEventMeta {
     targetCardId: string | null,
     ctx: JourneyEventCtx,
     delta: JourneyChoiceDelta,
+    minigameInput?: JourneyMinigameInput | null,
   ) => {
     won: boolean | null;
     stamp?: string | null;
@@ -1240,7 +1267,97 @@ function rotateChoicesBySeed(choices: JourneyChoiceView[], seed: number): Journe
   return [...choices.slice(offset), ...choices.slice(0, offset)];
 }
 
-/* 新手首遇事件 · 林间的星光刻铭台（二幕式：亲手选卡打首条副词条 + 体验 A→S 合成升阶） */
+/* 新手首遇事件 · 林间遇马 · 泡泡马的气球试炼（互动充念吹大红白气球，撒落金币并收服 585 泡泡马） */
+const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
+  id: ONBOARDING_BUBBLE_EVENT_ID,
+  title: "林间遇马 · 泡泡马的气球试炼",
+  subtitle: "玛莎多拉林间 · 气球蓄力互动奇遇",
+  tier: "story",
+  nature: "fortune",
+  mood: "gold",
+  cardId: "585",
+  useParallax: false,
+  steps: 1,
+  weight: () => 0, // Only invoked explicitly on onboarding Encounter #1
+  pickFeatured: () => "585",
+  renderNode(state) {
+    const bubbleColor: BubbleBalloonColor = Math.abs(int(state.seed)) % 10 < 3 ? "red" : "white";
+    const minCoins = bubbleColor === "red" ? 16 : 12;
+    const maxCoins = bubbleColor === "red" ? 42 : 30;
+    const popCoins = bubbleColor === "red" ? 14 : 10;
+    const bubbleIntro =
+      bubbleColor === "red"
+        ? "罕见的【红念泡】（更耐久、撒金更高）"
+        : "一颗轻盈的【白念泡】（进 Book! 静置 2 分钟可蓄成更耐久红泡）";
+    return {
+      narration: `刚出玛莎多拉城门，野生「585 泡泡马」朝你吐出${bubbleIntro}！按住按钮或气球充念，在下方进度条泛红爆炸前松手撒落金币，即可收服它！`,
+      minigame: {
+        kind: "bubble_balloon",
+        choiceId: "balloon_finish",
+        bubbleColor,
+        minCoins,
+        maxCoins,
+        popCoins,
+        captureCardId: "585",
+      },
+      choices: [
+        {
+          id: "balloon_finish",
+          label: "充念停手 · 撒落金币并收服「585 泡泡马」",
+          sublabel: `${bubbleColor === "red" ? "红念泡 · 更耐久" : "白念泡 · 轻盈"} · 停手可得 +${minCoins}–${maxCoins} 金币（爆裂保底 +${popCoins}），必获 585 泡泡马`,
+          costs: [],
+          rewards: [
+            { kind: "coins", amount: maxCoins, label: `至高 +${maxCoins} 金币` },
+            { kind: "card", cardId: "585", label: "收服 585 泡泡马" },
+          ],
+          chance: null,
+          continues: false,
+          enabled: true,
+          reason: null,
+          recommended: true,
+          tone: "exciting",
+        },
+      ],
+    };
+  },
+  resolveChoice(state, _choiceId, _targetCardId, ctx, delta, minigameInput) {
+    const bubbleColor: BubbleBalloonColor = Math.abs(int(state.seed)) % 10 < 3 ? "red" : "white";
+    const payout = computeBubbleBalloonPayout({
+      bubbleColor,
+      pressure: minigameInput?.pressure,
+      popped: minigameInput?.popped,
+    });
+    delta.coins += payout.baseCoins;
+    // Grant clean 585 泡泡马 (no sub-affix yet so Event #2 Starlight Shrine can inscribe & fuse it!)
+    applyGrantCard(ctx, delta, "585", "normal");
+    const colorName = payout.bubbleColor === "red" ? "红念泡" : "白念泡";
+    const pct = Math.round(payout.pressure * 100);
+    delta.highlights.push({
+      kind: "unlock",
+      cardId: "585",
+      label: "收服新卡 · 585 泡泡马 [C]",
+      detail: "放进 Book! 后随时能吹气球撒金币，静置 2 分钟白泡还会蓄成更耐久的红泡",
+      accent: "coral",
+    });
+    delta.highlights.push({
+      kind: "buff",
+      label: payout.popped
+        ? `${colorName}爆裂抢收 · 撒落金币 +${payout.baseCoins}`
+        : `${payout.tierLabel}（${pct}%）· 撒落金币 +${payout.baseCoins}`,
+      accent: "sun",
+    });
+    delta.text = payout.popped
+      ? `啪的一声，${colorName}充念过头在半空炸开，漫天碎泡震落 +${payout.baseCoins} 金币！逗得泡泡马欢快地围着你打转，乖乖化作卡片「585 泡泡马」落进你的收藏！`
+      : `停手时机恰到好处！${colorName}膨胀到 ${pct}% 瞬间化作金雨撒落 +${payout.baseCoins} 金币！野生泡泡马心服口服地低头贴近，化作卡片「585 泡泡马」加入你的队伍！`;
+    return {
+      won: true,
+      stamp: payout.popped ? "爆泡收服" : "满泡收服",
+      nextNode: null,
+    };
+  },
+};
+
+/* 新手二遇事件 · 林间的星光刻铭台（二幕式：亲手选卡打首条副词条 + 体验 A→S 合成升阶） */
 const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
   id: ONBOARDING_AFFIX_EVENT_ID,
     title: "林间的星光刻铭台",
@@ -1251,7 +1368,7 @@ const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
     cardId: "005",
     useParallax: false,
     steps: 2,
-    weight: () => 0, // Only invoked explicitly on the first scripted onboarding journey
+    weight: () => 0, // Only invoked explicitly on onboarding Encounter #2
     pickFeatured: (ctx) => (ctx.owned.has("022") ? "022" : pickRandomBookCard(ctx)),
     renderNode(state, ctx) {
       if (state.node === "fuse_upgrade") {
@@ -1312,7 +1429,7 @@ const ONBOARDING_AFFIX_SHRINE_EVENT: JourneyEventMeta = {
           {
             id: "inscribe_amplify",
             label: "铭刻【增幅 A】· 强化产金收益",
-            sublabel: "多赚钱 · 所选卡产出 +10%（022 变 18 金 / 泡泡马变 26 金）",
+            sublabel: "多赚钱 · 所选卡产出 +10%（022 涨至 18 金 / 泡泡马撒金再涨一截）",
             disclosedAffix: ampDesc || null,
             costs: [],
             rewards: [],
@@ -4314,7 +4431,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
 ];
 
 const DYNAMIC_BY_ID: ReadonlyMap<string, JourneyEventMeta> = new Map(
-  [...DYNAMIC_EVENTS, ONBOARDING_AFFIX_SHRINE_EVENT].map((e) => [e.id, e]),
+  [...DYNAMIC_EVENTS, ONBOARDING_BUBBLE_HORSE_EVENT, ONBOARDING_AFFIX_SHRINE_EVENT].map((e) => [e.id, e]),
 );
 
 export const JOURNEY_STORY_EVENT_IDS: readonly string[] = Object.freeze(
@@ -4746,13 +4863,14 @@ export function buildJourneyEventView(
     mode: "journey",
     resonances: collectResonances(ctx, state),
     choices: rendered.choices.slice(0, MAX_JOURNEY_CHOICES),
+    ...(rendered.minigame ? { minigame: rendered.minigame } : {}),
   };
 }
 
 /** Resolves a player decision on an active Journey Story Event. */
 export function resolveJourneyEventChoice(
   bookState: JourneyBookStateLike,
-  input: { choiceId: string; targetCardId?: string | null },
+  input: { choiceId: string; targetCardId?: string | null; minigameInput?: JourneyMinigameInput | null },
   ctx: JourneyEventCtx,
 ): ChooseJourneyEventResult {
   const raw = bookState.adventure?.event;
@@ -4859,7 +4977,7 @@ export function resolveJourneyEventChoice(
       : resolveMainStoryChoice(raw, choice.id, target, ctx, delta);
   } else {
     const meta = DYNAMIC_BY_ID.get(raw.id)!;
-    res = meta.resolveChoice(raw, choice.id, input.targetCardId ?? null, ctx, delta);
+    res = meta.resolveChoice(raw, choice.id, input.targetCardId ?? null, ctx, delta, input.minigameInput ?? null);
   }
 
   let ended = false;

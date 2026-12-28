@@ -30,8 +30,10 @@ import {
 } from "./island-map.ts";
 import {
   ONBOARDING_AFFIX_EVENT_ID,
+  ONBOARDING_BUBBLE_EVENT_ID,
   ONBOARDING_FIRST_JOURNEY_MAX,
   isOnboardingFirstJourney,
+  pendingOnboardingJourneyKind,
   type OnboardingBookLike,
 } from "./onboarding-script.ts";
 
@@ -415,7 +417,7 @@ export function journeyGaugeMax(
   thresholdMult = 1,
   opts?: { firstJourneyShort?: boolean },
 ): number {
-  let base = opts?.firstJourneyShort && eventsDone === 0 ? ONBOARDING_FIRST_JOURNEY_MAX : EVENT_GAUGE_MAX;
+  let base = opts?.firstJourneyShort && eventsDone <= 1 ? ONBOARDING_FIRST_JOURNEY_MAX : EVENT_GAUGE_MAX;
   if (eventsDone >= 45) base = 220;
   else if (eventsDone >= 25) base = 170;
   else if (eventsDone >= 10) base = 130;
@@ -903,10 +905,32 @@ export function triggerJourneyEvent(
   if (!intro && !confirmingPreview && bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gate.allowed)
     return meeting("collector", "clash");
 
-  // Opening onboarding Beat 4: immediately launch the 2-step Starlight Affix Shrine
-  // so brand-new players learn sub-affixes and A -> S fusion on their very first voyage!
-  if (firstJourneyShort && opts.interactive && !confirmingPreview && !intro && storyFacts.uniqueOwned < 12) {
-    gauge.max = journeyGaugeMax(1, mods.eventGaugeThresholdMult);
+  // Opening onboarding encounters (two short 30-pt journeys):
+  //   1) Encounter #1: Interactive Bubble Horse Balloon Trial -> teaches balloon mechanic & awards 585!
+  //   2) Encounter #2: 2-step Starlight Affix Shrine -> teaches sub-affixes & A -> S synthesis!
+  const onboardingKind = pendingOnboardingJourneyKind(bookState);
+  if (onboardingKind && opts.interactive && !confirmingPreview && !intro && storyFacts.uniqueOwned < 12) {
+    if (onboardingKind === "bubble") {
+      gauge.max = ONBOARDING_FIRST_JOURNEY_MAX;
+      gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
+      bookState.eventGauge = gauge;
+      return {
+        kind: "interactive_event",
+        nature: "fortune",
+        eventId: ONBOARDING_BUBBLE_EVENT_ID,
+        title: "林间遇马 · 泡泡马的气球试炼",
+        subtitle: "玛莎多拉林间 · 气球蓄力互动奇遇",
+        narration: "刚踏出玛莎多拉城门，一匹吐着红白念泡的野生泡泡马拦住了去路！",
+        rewardText: "按住充念吹大红白气球，爆前松手撒金币并收服 585 泡泡马",
+        coinsDelta: 0,
+        luckDelta: 0,
+        freePacks: {},
+        grantedCards: [],
+        gate,
+        gauge,
+      };
+    }
+    gauge.max = journeyGaugeMax(2, mods.eventGaugeThresholdMult);
     gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
     return {
@@ -915,7 +939,7 @@ export function triggerJourneyEvent(
       eventId: ONBOARDING_AFFIX_EVENT_ID,
       title: "林间的星光刻铭台",
       subtitle: "初遇奇遇 · 副词条构筑启蒙",
-      narration: "刚踏出玛莎多拉城门，一座浮现星光纹路的古老念力石碑便与你手中的秘宝产生共鸣。",
+      narration: "再度踏出玛莎多拉城门，一座浮现星光纹路的古老念力石碑便与你手中的秘宝产生共鸣。",
       rewardText: "为一张秘宝卡铭刻你的第一条副词条，并可体验同名词条合成升阶（A → S）",
       coinsDelta: 0,
       luckDelta: 0,

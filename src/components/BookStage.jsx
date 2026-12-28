@@ -1846,9 +1846,9 @@ export default function BookStage({
     tutorialStage === "harvest_022" || (tutorialStage === "done" && tutorialStep === "harvest")
       ? { text: t("脱拉A梦已上岗！回商店领第一份启动金"), cta: t("回商店领金币") }
       : tutorialStage === "play_bubble"
-        ? { text: t("泡泡马已就位！回商店亲手戳泡泡赢金币"), cta: t("回商店戳泡泡") }
+        ? { text: t("泡泡马已就位！回商店按住吹气球撒金币"), cta: t("回商店吹气球") }
         : tutorialStage === "combo_refresh"
-          ? { text: t("S 卡掌上飞龙就位！回商店触发【刷新冷却】连招"), cta: t("回商店打连招") }
+          ? { text: t("S 卡掌上飞龙就位！回商店龙息刷新并淬成红泡"), cta: t("回商店打连招") }
           : marimoGraduatedRef.current && deck.includes("673")
             ? { text: t("0 页绿球藻免费入驻！4 卡同场生效，新手指引完成"), cta: t("回商店继续冒险") }
             : null;

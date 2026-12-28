@@ -115,33 +115,35 @@
 <body>
   <div class="wrap">
     <header class="hero">
-      <h1>贪婪之岛 · 新手前期演出截录 Demo</h1>
+      <h1>贪婪之岛 · 红白气球蓄力 × 事件前置新手引导 Demo</h1>
       <p>
-        分支 <code>feat/onboarding-script-demo</code> 实机录制：0 金币起手 → 022 脱拉A梦领第一桶金 → 585 泡泡马戳泡泡冲满 45/45 短旅途 →
-        首遇《林间的星光刻铭台》亲手铭刻副词条并体验 A → S 合成升阶 → 607 万金礼券现钞爆发 → S 卡 051 掌上飞龙刷新连招 → 0 页 673 绿球藻满编入槽毕业。
+        分支 <code>feat/onboarding-script-demo</code> 实机录制：0 金币起手 → 022 脱拉A梦领 +16 启动金 → 第 1 包 607 万金礼券（+15 现钞，热气球直冲 30/30）→
+        首遇《林间遇马 · 泡泡马的气球试炼》（红/白双色气球按住充念、进度条变色、爆前松手撒落金币，亲手收服 585 泡泡马）→
+        工作台体验白泡 2 分钟静置转红泡蓄力 → 第 2 包 S 级 051 掌上飞龙 → 二遇《林间的星光刻铭台》铭刻并合成 A → S 副词条 →
+        051 龙息刷新冷却并把泡泡马直接淬成超耐久红泡（单次撒落 +45 金币）→ 第 3 包 0 页 673 绿球藻满编入槽毕业。
       </p>
       <div class="meta-pills">
-        <span class="pill">0 金币起手 · 建立明确金币短缺</span>
-        <span class="pill sea">接待员 · 伊妲 8 步轻指引</span>
-        <span class="pill coral">星光刻铭台 · 副词条 + A→S 合成</span>
-        <span class="pill leaf">051 飞龙 × 585 泡泡马 × 0 页绿球藻</span>
+        <span class="pill">事件前置教学 · 先玩再得 585 泡泡马</span>
+        <span class="pill coral">红白双色气球 · 进度条变色 · 爆前松手撒金币</span>
+        <span class="pill sea">白泡静置 2 分钟转红泡 / 051 龙息直淬红泡</span>
+        <span class="pill leaf">星光刻铭台 A→S 合成 × 0 页绿球藻毕业</span>
       </div>
     </header>
 
     <section class="card">
-      <h2>全流程演出串烧视频（1440 × 900 · 实机帧串烧）</h2>
-      <video controls playsinline preload="metadata" poster="./frames/01-arrival-welcome.png">
+      <h2>全流程演出串烧视频（1280 × 860 · 实机帧串烧）</h2>
+      <video controls playsinline preload="metadata" poster="./frames/05-event1-balloon-red-idle.png">
         <source src="./onboarding-walkthrough.mp4" type="video/mp4" />
       </video>
     </section>
 
     <section class="card">
-      <h2>逐幕交互式分镜（支持键盘 ← / → 切换，共 21 幕实机截录）</h2>
+      <h2>逐幕交互式分镜（支持键盘 ← / → 切换，共 20 幕实机截录）</h2>
       <div class="stage-box">
-        <img id="stageImg" class="stage-frame" src="./frames/01-arrival-welcome.png" alt="" />
+        <img id="stageImg" class="stage-frame" src="./frames/01-starter-022.png" alt="" />
         <div class="stage-bar">
           <div class="stage-caption">
-            <span id="stageKicker" class="kicker">Beat 1 / 21</span>
+            <span id="stageKicker" class="kicker">Beat 1 / 20</span>
             <span id="stageWallet" class="kicker" style="background:#8ff5e8">钱包 0 金币</span>
             <h3 id="stageTitle"></h3>
             <p id="stageDesc"></p>
@@ -158,27 +160,26 @@
 
   <script>
     const SLIDES = [
-      { file: "01-arrival-welcome.png", beat: "幕 0 · 初次登岛", wallet: "0 金币", title: "接待员 · 伊妲 2 句话立住核心目标", desc: "用原著入场接待员伊妲替代空泛寒暄，首屏即点明「拆卡包 → 放进 Book! 攒金币 → 踏上奇遇」三步循环。" },
-      { file: "02-arrival-pass.png", beat: "幕 0 · 签发通行证", wallet: "0 金币", title: "0 金币起手 + 免费初遇包预告", desc: "签发猎人通行证后明确预告：虽然身无分文，但玛莎多拉已备好免费初遇卡包，自然建立第一笔金币需求。" },
-      { file: "03-starter-022-reveal.png", beat: "幕 1 · 免费初遇包", wallet: "0 金币", title: "空白 022 脱拉A梦 · 卡面直接读懂玩法", desc: "卡面新增【产金】角色标签与清晰玩法文案「四次元口袋定时攒金币，基础容量 3 份」；刻意留空副词条为首遇刻铭台埋伏笔。" },
-      { file: "04-book-place-022.png", beat: "幕 2 · 放入 Book!", wallet: "0 金币", title: "Book! 第 1 格呼吸聚焦，一键自动生效", desc: "点击「放入 Book!」自动翻至 022 所在页，空格高亮引导，放入即自动提交（不再被草稿确认栏卡住）。" },
-      { file: "05-shop-workbench-022.png", beat: "幕 2 · 第一桶金就绪", wallet: "0 金币 · 旅途 0/45", title: "022 落地立刻可领 +16 金币 + 短缺引导", desc: "修复原版 live widget 未预充 Bug：022 放进 Book! 立刻 1/3 份就绪；基础包同步显示「还差 10 金币」及一键跳转工作台提示。" },
-      { file: "06-shop-after-claim-16.png", beat: "幕 2 → 3 · 启动金到手", wallet: "16 金币 · 旅途 15/45", title: "第一笔 +16 金币到手，基础包立刻亮起", desc: "领完 022 后钱包 0 → 16 金币，短途首次旅途推进至 15/45，伊妲推进到 3/8 指引玩家购买人生第一包基础包（10 金币）。" },
-      { file: "07-pack1-585-reveal.png", beat: "幕 3 · 付费第 1 包", wallet: "6 金币 · 旅途 30/45", title: "585 泡泡马（C · 互动）零等待手操赚金", desc: "按需求先给 585 泡泡马再给 673 绿球藻：不靠等 CD，放进 Book! 第 2 格立刻可以亲手戳红白泡泡赚钱，也为首遇事件备齐 2 张可选目标卡。" },
-      { file: "08-pack1-shortfall-hint.png", beat: "幕 3 · 金币短缺闭环", wallet: "6 金币 · 旅途 30/45", title: "「还差 4 金币」+ 一键指向泡泡马工作台", desc: "买完第 1 包正好剩 6 金币不够再抽——柜台不再冷冰冰灰掉，而是给出可点击黄条「→ 去工作台戳 585 泡泡马赢 +24 金币」。" },
-      { file: "09-bubble-drawer.png", beat: "幕 3 · 亲手戳念泡", wallet: "6 金币", title: "585 泡泡马互动抽屉（1→4 红白念泡）", desc: "原著贪婪之岛名场面「红泡/白泡」做成轻量手操小游戏，3 秒戳完立赚 +24 金币并推进 +15 旅途。" },
-      { file: "10-journey-ready-45.png", beat: "幕 4 · 首次旅途就绪", wallet: "30 金币 · 旅途 45/45", title: "15 + 15 + 15 = 45/45 热气球瞬间飞满！", desc: "将新手首趟旅途从 100 缩短至 45，领 022 + 拆第 1 包 + 戳泡泡刚好填满，伊妲 4/8 与金色旅途条同步点亮《林间的星光刻铭台》。" },
-      { file: "11-event1-step1-affixes.png", beat: "幕 4 · 首遇第一幕", wallet: "30 金币", title: "《林间的星光刻铭台》· 三选一明牌副词条", desc: "清晰展示增幅 A（+10% 产金）/ 扩容 A（0.5 页）/ 旅运 A（+5 旅途），玩家可自由选择给 022 或 585 泡泡马铭刻，立刻建立构筑乐趣。" },
-      { file: "12-event1-step2-fuse-s.png", beat: "幕 4 · 首遇第二幕", wallet: "30 金币", title: "真抉择：花 10 金币当场合成 A→S，还是拿 +20 现钱？", desc: "引入副词条「同名合成升阶（A→S→SS）」核心爽点，并让玩家在「投资 10 金升级核心卡」与「拿 20 金多拆两包」间做策略取舍。" },
-      { file: "13-event1-s-result.png", beat: "幕 4 · S 阶合成达成", wallet: "20 金币", title: "泡泡马副词条跃升【增幅 S · 效果强度 +18%】", desc: "演示选择 A→S 合成路线：泡泡马当场从 A 跃升 S 阶（后续每次戳泡泡都能吃到 +18% 产金加成）。" },
-      { file: "14-pack2-607-voucher.png", beat: "幕 5 · 付费第 2 包", wallet: "25 金币", title: "607 万金礼券（H · 现钞）花 10 赚 15", desc: "抽到当场兑付 +15 金币现钞，给非指定杂卡赋予鲜明的「以小博大现金红包」记忆点。" },
-      { file: "15-pack3-051-s-dragon.png", beat: "幕 6 · 付费第 3 包", wallet: "15 金币", title: "基础包爆出 S 级指定卡 051 掌上飞龙！", desc: "情绪价值爆点：在第 3 包迎来金光 S 级演出，同时实力克制——主打【刷新冷却】功能联动，不破坏中后期数值成长曲线。" },
-      { file: "16-combo-051-ready.png", beat: "幕 7 · 3 卡小连招", wallet: "15 金币", title: "051 掌上飞龙点亮，一键复活冷却中的泡泡马！", desc: "585 泡泡马还剩 3 分多钟冷却，点击 051【刷新冷却】当场复活 585 再戳一波，三卡构筑爽感瞬间闭环。" },
-      { file: "17-pack4-673-zero-page.png", beat: "幕 8 · 付费第 4 包", wallet: "5 金币", title: "673 绿球藻（D · 0页）压轴登场", desc: "在 Book! 3/3 页已满的节点开出 0 页绿球藻，卡面直接标明【0页】标签与「不占页的免费生物伙伴」。" },
-      { file: "18-book-673-4th-slot.png", beat: "幕 8 · 0 页突破上限", wallet: "5 金币 · 页数 3/3", title: "3/3 页已满，依然免费腾出第 4 格迎入绿球藻！", desc: "左侧出战页明确显示「页数 3/3」（其中 585 顶着刚才合成的 +18% 增幅 S 徽章），同时自动亮起第 4 格给 0 页绿球藻免费入驻。" },
-      { file: "19-graduated-top.png", beat: "毕业 · 长线衔接", wallet: "5 金币 · 旅途 60/100", title: "伊妲体面退场，无痛切换为「下一目标」轻量条", desc: "4 卡同场后新手引导自动毕业，顶部切换为 1 行可关闭目标条：「收录 5/10 种卡牌 → 解锁 3 连抽咒语包并开启首次念力对决」。" },
-      { file: "20-graduated-workbench.png", beat: "毕业 · 4 卡工作台", wallet: "5 金币", title: "022 + 585（增幅S就绪）+ 051 + 673 四卡同场运作", desc: "刚刚被 051 刷新的 585 泡泡马正亮着等玩家再戳一轮（增幅 S 加成），随后第 5–9 包进入新手温和卡池护航。" },
-      { file: "21-mobile-shop-check.png", beat: "移动端适配检验", wallet: "390 × 844", title: "手机竖屏零横向溢出、信息层级完整", desc: "实机检验 390×844 移动端视图：顶栏、旅途条、下一目标条与卡包柜台排版紧凑无裁切。" },
+      { file: "01-starter-022.png", beat: "幕 1 · 免费初遇包", wallet: "0 金币", title: "0 金币起手 · 开出空白 022 脱拉A梦", desc: "卡面自带【产金】角色徽章与直白效果说明，刻意留空副词条，一键「放入 Book!」自动入驻第 1 格并预充 1/3 份可领。" },
+      { file: "02-claim-022-16coins.png", beat: "幕 2 · 第一桶金", wallet: "16 金币 · 旅途 15/30", title: "领取 022 获得 +16 金币，短旅途过半", desc: "钱包 0 → 16 金币，刚好足够买第一包 10 金币的基础包；伊妲 3/8 同步指引去拆第 1 包，顺手把 30 格首趟旅途冲满。" },
+      { file: "03-pack1-607-voucher.png", beat: "幕 3 · 付费第 1 包", wallet: "21 金币 · 旅途 30/30", title: "607 万金礼券（H · 现钞）花 10 赚 15", desc: "第 1 包开出当场兑现 +15 金币的现钞卡，钱袋立刻涨到 21 金币，同时热气球推进 +15 直达 30/30 满格。" },
+      { file: "04-event1-ready-30.png", beat: "幕 4 · 林间奇遇就绪", wallet: "21 金币 · 旅途 30/30", title: "顶部热气球亮起：《林间遇马 · 气球蓄力赢 585 泡泡马》", desc: "事件前置设计：先让玩家在奇遇里亲手玩懂泡泡马的气球蓄力玩法，再把它收服成自己的卡牌！" },
+      { file: "05-event1-balloon-red-idle.png", beat: "幕 4 · 互动事件（红泡）", wallet: "21 金币", title: "《林间遇马 · 泡泡马的气球试炼》· 随机刷出红念泡", desc: "每次随机出现白色或更耐久的红色念泡；下方配有颜色随压力渐变的进度条（海蓝 → 金黄 → 橙警 → 危红），1280×860 视口一屏完整无裁切。" },
+      { file: "06-event1-balloon-red-inflating.png", beat: "幕 4 · 充念变色（红泡）", wallet: "21 金币", title: "持续充念至 72%：红泡膨胀、进度条转橙警（+32 金币）", desc: "支持长按蓄力松手即停，也支持点按步进充气 +「见好停手」双操；红泡上限高达 +42 金币、容错区间比白泡明显更宽。" },
+      { file: "07-event1-balloon-white-inflating.png", beat: "幕 4 · 互动事件（白泡对照）", wallet: "21 金币", title: "另一局随机刷出轻盈白念泡（+12–30 金币）", desc: "白泡更轻盈、更早进入警戒色区；松手过晚爆裂也会抢收保底撒落金币（白 +10 / 红 +14），好玩刺激且绝不卡死新手。" },
+      { file: "08-event1-outcome-585.png", beat: "幕 4 · 撒落金币 + 收服卡牌", wallet: "41 金币", title: "爆前松手漫天撒金，亲手收服「585 泡泡马 [C]」！", desc: "先玩懂机制再拿到卡牌——585 泡泡马以干净无副词条状态进入收藏，为后续星光刻铭台构筑做好铺垫。" },
+      { file: "09-book-place-585.png", beat: "幕 5 · 放入 Book! 第 2 格", wallet: "41 金币", title: "将收服的 585 泡泡马放进 Book! 第 2 格", desc: "伊妲 5/8 指引打开 Book!，放入后自动保存生效，泡泡马立刻携带白泡静置蓄力计时器入驻商店工作台。" },
+      { file: "10-workbench-585-white-ripen.png", beat: "幕 5 · 工作台白泡蓄力", wallet: "41 金币", title: "白泡静置 2 分钟自动转红泡（实时蓄力条）", desc: "工作台抽屉顶部直接展示白泡转红泡倒计时进度条：可以选择等 2 分钟蓄成更耐久高金的红泡，也可以立刻按住开吹！" },
+      { file: "11-workbench-585-white-danger.png", beat: "幕 5 · 白泡高压警戒", wallet: "41 金币", title: "充念至 72% 进入危险红条「快爆了！立刻松手撒金币！」", desc: "气球放大并高频震颤，进度条染成警示深红；及时停手落袋 +23 金币，钱包升至 64 金币，旅途推进至 15/30。" },
+      { file: "12-pack2-051-s-dragon.png", beat: "幕 6 · 付费第 2 包", wallet: "54 金币 · 旅途 30/30", title: "基础包爆出 S 级指定卡「051 掌上飞龙」！", desc: "高情绪价值 S 级金光登场，同时第二趟 30/30 短旅途再度蓄满，立刻开启副词条构筑事件。" },
+      { file: "13-event2-affix-shrine.png", beat: "幕 7 · 二遇第一幕", wallet: "54 金币", title: "《林间的星光刻铭台》· 三选一明牌副词条", desc: "022、585、051 三张卡全部可选；玩家亲手挑一条 A 阶副词条（增幅 / 扩容 / 旅运）铭刻进核心卡。" },
+      { file: "14-event2-fuse-to-s.png", beat: "幕 7 · 二遇第二幕", wallet: "54 金币", title: "真抉择：花 10 金币当场合成 A→S，还是拿 +20 现钱？", desc: "把 585 泡泡马的【增幅 A (+10%)】合成升阶至【增幅 S (+18%)】，直接拉高后续每次吹气球的撒金上限！" },
+      { file: "15-event2-s-result.png", beat: "幕 7 · S 阶合成达成", wallet: "44 金币", title: "585 泡泡马晋升【增幅 S · 效果强度 +18%】", desc: "随后热气球恢复常规 100 格节奏，进入三卡联动高潮幕。" },
+      { file: "16-combo-051-ready.png", beat: "幕 8 · 龙息连招就位", wallet: "44 金币", title: "S 卡 051 上场：一键「龙息刷新 + 淬成红泡！」", desc: "泡泡马仍在 2 分 58 秒冷却中——发动 051 不仅立刻清零冷却，还用龙息当场把泡泡马淬炼成最高档的红念泡！" },
+      { file: "17-workbench-585-red-tempered.png", beat: "幕 8 · 龙息红泡 × 增幅 S 爆发", wallet: "44 → 89 金币", title: "龙息红念泡冲到 88% 极限悬停，单次撒落 +45 金币！", desc: "051 淬红泡 × 星光刻铭台增幅 S（+18%）双重叠加，上限涨至 +50 金币，88% 极限停手一口气撒出 +45 金币！" },
+      { file: "18-pack3-673-zero-page.png", beat: "幕 9 · 付费第 3 包", wallet: "79 金币", title: "673 绿球藻（D · 0页）压轴登场", desc: "3/3 页已满时开出 0 页绿球藻，直观点明「0 页不占槽，免费入驻第 4 格」规则。" },
+      { file: "19-graduated-4cards.png", beat: "毕业 · 4 卡同场生效", wallet: "79 金币 · 旅途 45/100", title: "022 + 585（增幅S）+ 051 + 673 四卡同场，伊妲优雅退场", desc: "零弹窗干扰自然衔接「下一目标：收录 5/10 种卡牌解锁咒语包与念力对决」，后续 4–8 包由新手温和池护航。" },
+      { file: "20-mobile-check.png", beat: "移动端适配检验", wallet: "390 × 844", title: "手机竖屏气球抽屉零横向溢出、排版紧凑清晰", desc: "390×844 实机验证：气球画布、进度条、冷却状态与底部提示均完整对齐，无任何裁切或遮挡。" },
     ];
 
     let idx = 0;

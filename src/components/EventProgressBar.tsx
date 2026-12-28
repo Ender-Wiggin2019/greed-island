@@ -281,7 +281,15 @@ export default function EventProgressBar({
     : null;
 
   const isFirstShortVoyage = safe.max === ONBOARDING_FIRST_JOURNEY_MAX;
-  const isGuidedAffix = ready && (tutorialStage === "event1_affix" || isFirstShortVoyage);
+  const isGuidedBubble =
+    ready &&
+    (tutorialStage === "event1_bubble" ||
+      (isFirstShortVoyage &&
+        (tutorialStage === "harvest_022" || tutorialStage === "pack1_voucher")));
+  const isGuidedAffix =
+    ready &&
+    !isGuidedBubble &&
+    (tutorialStage === "event2_affix" || isFirstShortVoyage);
 
   let tone = "idle";
   let eyebrow = safe.chapter7Journeys != null && !safe.nextMainStoryId
@@ -292,7 +300,7 @@ export default function EventProgressBar({
   let title = safe.waitingSince != null
     ? t("满 {mins} 分钟，收获秘宝可补满", { mins: ECONOMY.journeyCatchUpMinutes })
     : isFirstShortVoyage
-      ? t("领取金币、拆包、戳泡泡可加速出发")
+      ? t("领取金币、拆包、吹念泡可加速出发")
       : t("付费拆包、照料秘宝可推进旅途");
   let cta = "";
   let isleKind = safe.lockedNextType || "any";
@@ -305,10 +313,16 @@ export default function EventProgressBar({
       : t("未知之地");
     cta = t("继续");
     isleKind = activeTrip.kind === "trial" ? "story" : "fortune";
+  } else if (isGuidedBubble) {
+    tone = "ready";
+    eyebrow = t("抵达 · 林间奇遇");
+    title = t("林间遇马 · 气球蓄力赢 585 泡泡马");
+    cta = t("出发");
+    isleKind = "story";
   } else if (isGuidedAffix) {
     tone = "ready";
-    eyebrow = t("抵达 · 初遇奇遇");
-    title = t("林间的星光刻铭台 · 铭刻第一条副词条");
+    eyebrow = t("抵达 · 星光奇遇");
+    title = t("林间的星光刻铭台 · 铭刻与合成副词条");
     cta = t("出发");
     isleKind = "story";
   } else if (ready && nextStory && (biskyTrialPending || !isSpotlight)) {

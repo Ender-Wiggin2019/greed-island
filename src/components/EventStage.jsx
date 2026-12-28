@@ -5,6 +5,7 @@ import { CoinText } from "./CoinText";
 import { useI18n } from "../i18n/react.jsx";
 import "../i18n/dict-event-rewards.js";
 import CardPickerGrid from "./CardPickerGrid.tsx";
+import BubbleBalloonGame from "./BubbleBalloonGame.jsx";
 import { SubAffixCodex } from "./SubAffixUI";
 import { SUB_AFFIX_DEFS, describeSubAffix, upgradeSubAffixRank } from "../domain/sub-affixes.ts";
 import { acquireScrollLock } from "../utils/scroll-lock";
@@ -1112,7 +1113,7 @@ export default function EventStage({
 
   if (!view) return null;
 
-  async function executeChoice(choice, targetCardId, el) {
+  async function executeChoice(choice, targetCardId, el, extraPayload = null) {
     if (phase !== "choose" || choice.enabled === false || !onChoose) return;
     const origin = anchorPointOf(el);
     const reduced = prefersReducedMotion();
@@ -1123,14 +1124,14 @@ export default function EventStage({
     setPhase("committing");
 
     // Tactile lock-in beat so the player feels their decision stamp before outcome unfolds
-    if (!reduced) {
+    if (!reduced && !extraPayload) {
       await new Promise((resolve) => scheduleTimer(resolve, 240));
       if (!mountedRef.current) return;
     }
 
     setPhase("resolving");
     try {
-      const res = await onChoose(choice.id, origin, targetCardId || null);
+      const res = await onChoose(choice.id, origin, targetCardId || null, extraPayload);
       if (!mountedRef.current) return;
       const outcome = res?.outcome || null;
       const ended = Boolean(res?.ended);
@@ -1294,6 +1295,29 @@ export default function EventStage({
                 onConfirm={(c, tid, el) => executeChoice(c, tid, el)}
                 onInspectAffix={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
               />
+            ) : view.minigame?.kind === "bubble_balloon" ? (
+              <div className="evm-minigame-wrap">
+                <div className="evm-decision-head">
+                  <span className="gi-eyebrow">{t("互动试炼 · 按住充念吹大红白气球")}</span>
+                </div>
+                <BubbleBalloonGame
+                  mode="event"
+                  bubbleColor={view.minigame.bubbleColor === "red" ? "red" : "white"}
+                  ready={phase === "choose"}
+                  busy={phase !== "choose"}
+                  coinMult={1}
+                  onComplete={(res, el) => {
+                    const targetChoice = choices.find((c) => c.id === view.minigame?.choiceId) || choices[0];
+                    if (targetChoice) {
+                      void executeChoice(targetChoice, null, el, {
+                        pressure: res.pressure,
+                        popped: res.popped,
+                        bubbleColor: res.bubbleColor,
+                      });
+                    }
+                  }}
+                />
+              </div>
             ) : (
               <>
                 {view.storyRewardText && (

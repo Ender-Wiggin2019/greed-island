@@ -14,9 +14,11 @@ async function setup(factory, random = () => 0.25) {
   const { user } = await api("auth/guest", post);
   await api("starter/open", post);
   if (factory === bookApi) {
-    // V2 newcomers start at 0 coins; seed 100 coins for checkout pricing assertions.
+    // V2 newcomers start at 0 coins with scripted Pack #1 (607 +15g); seed 100 coins
+    // and mark onboarding done so checkout pricing assertions use unscripted draws.
     const snap = await store.get();
     snap.profiles[user.id].coins = 100;
+    snap.profiles[user.id].bookState.tutorial = { step: "done" };
     await store.put(snap);
   }
   const tab = createFakeLocalStorage();

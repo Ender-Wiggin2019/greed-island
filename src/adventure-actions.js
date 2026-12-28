@@ -184,6 +184,7 @@ import {
   isOnboardingActive,
   isOnboardingFirstJourney,
   ONBOARDING_AFFIX_EVENT_ID,
+  ONBOARDING_BUBBLE_EVENT_ID,
   resolveOnboardingPackOverride,
   resolveOnboardingStage,
 } from "./domain/onboarding-script.ts";
@@ -296,6 +297,7 @@ function compactOnboardingTutorial(bookState, stage) {
     step: prev.step || "done",
     stage,
     ...(int(prev.scriptedPacksOpened) > 0 ? { scriptedPacksOpened: int(prev.scriptedPacksOpened) } : {}),
+    ...(prev.bubbleEventDone ? { bubbleEventDone: true } : {}),
     ...(prev.affixEventDone ? { affixEventDone: true } : {}),
     ...(prev.bubblePlayed ? { bubblePlayed: true } : {}),
     ...(prev.comboRefreshed ? { comboRefreshed: true } : {}),
@@ -2489,7 +2491,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         );
       }
       if (cardId === "022" && bookState.tutorial?.step === "harvest") {
-        bookState.tutorial = { ...(bookState.tutorial || {}), step: "done", stage: "pack1_bubble" };
+        bookState.tutorial = { ...(bookState.tutorial || {}), step: "done", stage: "pack1_voucher" };
       }
       if (cardId === "585" && isOnboardingActive(bookState)) {
         bookState.tutorial = { ...(bookState.tutorial || {}), bubblePlayed: true };
@@ -3166,7 +3168,18 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         const factsNow = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
         const res = resolveJourneyEventChoice(
           bookState,
-          { choiceId: input.choiceId, targetCardId: input.targetCardId ?? null },
+          {
+            choiceId: input.choiceId,
+            targetCardId: input.targetCardId ?? null,
+            minigameInput:
+              input.pressure != null || input.popped != null || input.bubbleColor != null
+                ? {
+                    pressure: input.pressure,
+                    popped: input.popped,
+                    bubbleColor: input.bubbleColor,
+                  }
+                : null,
+          },
           {
             bookState,
             collection,
@@ -3264,10 +3277,18 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           };
           const afterCol = applyCollectionDelta(collection, d.collection);
           const afterSets = collectionSets(afterCol, byId);
+          if (evIdBefore === ONBOARDING_BUBBLE_EVENT_ID) {
+            bookState.tutorial = { ...(bookState.tutorial || {}), bubbleEventDone: true };
+            syncOnboardingTutorial(bookState, { ownedCardIds: afterSets.owned, paidPacksCount: ctx.paidPacksCount });
+          } else if (evIdBefore === ONBOARDING_AFFIX_EVENT_ID || isOnboardingActive(bookState)) {
+            bookState.tutorial = { ...(bookState.tutorial || {}), affixEventDone: true };
+            syncOnboardingTutorial(bookState, { ownedCardIds: afterSets.owned, paidPacksCount: ctx.paidPacksCount });
+          }
           const gauge = journeyGaugeForPhase(
             bookState.eventGauge,
             bookState.stats.eventsDone,
             cBuffs.eventGaugeThresholdMult,
+            { firstJourneyShort: isOnboardingFirstJourney(bookState) },
           );
           if (bookState.stats.eventsDone >= ECONOMY.journeyCatchUpAfter) gauge.waitingSince = now;
           gauge.nextMainStoryId = findNextMainStory(
@@ -3281,10 +3302,6 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
             }),
           )?.id ?? null;
           bookState.eventGauge = gauge;
-          if (evIdBefore === ONBOARDING_AFFIX_EVENT_ID || isOnboardingActive(bookState)) {
-            bookState.tutorial = { ...(bookState.tutorial || {}), affixEventDone: true };
-            syncOnboardingTutorial(bookState, { ownedCardIds: afterSets.owned, paidPacksCount: ctx.paidPacksCount });
-          }
         }
         mergeInto(total, d);
         if (int(d.coins) > 0) {
@@ -4045,6 +4062,25 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
         accrualAt: now,
       },
     };
+  }
+  // Seed 585 泡泡马's initial White Bubble ripening anchor on first placement so the 2-min timer persists cleanly.
+  if (!editOnly && deck.includes("585")) {
+    const prev585 = bookState.widgets?.["585"];
+    if (!prev585 || !prev585.custom?.readySince) {
+      bookState.widgets = {
+        ...(bookState.widgets || {}),
+        "585": {
+          ...(prev585 || { cardId: "585", progress: 0, charges: 0, accrualAt: now, cooldownUntil: 0, lastTriggeredAt: 0, hatched: false, custom: {} }),
+          cardId: "585",
+          accrualAt: prev585?.accrualAt || now,
+          custom: {
+            ...(prev585?.custom || {}),
+            bubbleSeedColor: prev585?.custom?.bubbleSeedColor || "white",
+            readySince: prev585?.custom?.readySince || now,
+          },
+        },
+      };
+    }
   }
   if (!editOnly && isOnboardingActive(bookState)) {
     syncOnboardingTutorial(bookState, { ownedCardIds: owned });

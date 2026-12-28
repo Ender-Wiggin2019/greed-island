@@ -367,9 +367,9 @@ export default function LiveWorkbench({
     guidedCardId === "022"
       ? t("领取第一桶金")
       : guidedCardId === "585"
-        ? t("戳破 4 颗念泡赚金币")
+        ? t("按住吹气球撒金币")
         : guidedCardId === "051"
-          ? t("刷新泡泡马冷却！")
+          ? t("龙息刷新 + 淬成红泡！")
           : "";
 
   const canOpenStage = Boolean(onOpenDiceStage);

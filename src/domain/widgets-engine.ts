@@ -139,6 +139,109 @@ function manifest(m: WidgetManifest): WidgetManifest {
   return Object.freeze(m);
 }
 
+export type BubbleBalloonColor = "white" | "red";
+
+/** Ready white bubbles sitting in Book! ripen into tougher red bubbles after 2 minutes. */
+export const BUBBLE_RIPEN_MS = 2 * MIN_MS;
+
+export interface BubbleBalloonPayout {
+  bubbleColor: BubbleBalloonColor;
+  pressure: number;
+  popped: boolean;
+  baseCoins: number;
+  tierLabel: string;
+}
+
+export function computeBubbleBalloonPayout(input: {
+  bubbleColor: BubbleBalloonColor;
+  pressure?: number | null;
+  popped?: boolean | null;
+}): BubbleBalloonPayout {
+  const bubbleColor: BubbleBalloonColor = input.bubbleColor === "red" ? "red" : "white";
+  const hasExplicitInput = input.pressure != null || input.popped != null;
+  const popped = Boolean(input.popped);
+  const rawPressure = hasExplicitInput ? Number(input.pressure) : 0.75;
+  const pressure = Number.isFinite(rawPressure)
+    ? Math.max(0.05, Math.min(1, rawPressure))
+    : 0.75;
+
+  if (popped) {
+    return {
+      bubbleColor,
+      pressure,
+      popped: true,
+      baseCoins: bubbleColor === "red" ? 14 : 10,
+      tierLabel: "爆裂抢收",
+    };
+  }
+  const baseCoins =
+    bubbleColor === "red"
+      ? Math.round(15 + Math.pow(pressure, 1.4) * 27)
+      : Math.round(11 + Math.pow(pressure, 1.35) * 19);
+  const tierLabel =
+    pressure >= 0.78 ? "极限悬停" : pressure >= 0.5 ? "饱满撒金" : "稳健落袋";
+  return {
+    bubbleColor,
+    pressure,
+    popped: false,
+    baseCoins,
+    tierLabel,
+  };
+}
+
+export interface BubbleHorseLiveState {
+  bubbleColor: BubbleBalloonColor;
+  seedColor: BubbleBalloonColor;
+  ripenRemainingMs: number;
+  ripenProgress: number;
+  minCoins: number;
+  maxCoins: number;
+  popCoins: number;
+  dragonTempered: boolean;
+}
+
+export function resolveBubbleHorseState(
+  entry: WidgetStateEntry | null | undefined,
+  now: number,
+  ready: boolean,
+  coinMult = 1,
+): BubbleHorseLiveState {
+  const seedColor: BubbleBalloonColor = entry?.custom?.bubbleSeedColor === "red" ? "red" : "white";
+  const readySince =
+    Number(entry?.custom?.readySince) ||
+    Number(entry?.cooldownUntil) ||
+    Number(entry?.accrualAt) ||
+    now;
+  const elapsedReadyMs = ready ? Math.max(0, now - readySince) : 0;
+  const ripened = ready && seedColor === "white" && elapsedReadyMs >= BUBBLE_RIPEN_MS;
+  const bubbleColor: BubbleBalloonColor = seedColor === "red" || ripened ? "red" : "white";
+  const ripenRemainingMs =
+    !ready || bubbleColor === "red" ? 0 : Math.max(0, BUBBLE_RIPEN_MS - elapsedReadyMs);
+  const ripenProgress =
+    bubbleColor === "red" ? 1 : !ready ? 0 : Math.max(0, Math.min(1, elapsedReadyMs / BUBBLE_RIPEN_MS));
+  const safeMult = Math.max(0.5, Number(coinMult) || 1);
+  const baseMin = bubbleColor === "red" ? 16 : 12;
+  const baseMax = bubbleColor === "red" ? 42 : 30;
+  const basePop = bubbleColor === "red" ? 14 : 10;
+  return {
+    bubbleColor,
+    seedColor,
+    ripenRemainingMs,
+    ripenProgress: Number(ripenProgress.toFixed(3)),
+    minCoins: Math.round(baseMin * safeMult),
+    maxCoins: Math.round(baseMax * safeMult),
+    popCoins: Math.round(basePop * safeMult),
+    dragonTempered: Boolean(entry?.custom?.dragonTempered && ready && bubbleColor === "red"),
+  };
+}
+
+function formatRipenCountdown(ms: number): string {
+  const sec = Math.max(1, Math.ceil(ms / 1000));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 /**
  * Interactive Workbench Widgets (every half_tile renders real card artwork!).
  * Zero redundant stance toggles; passive event/duel cards stay cleanly out of the widget clutter.
@@ -154,7 +257,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "096": manifest({ cardId: "096", title: "千里眼之蛇", shortTitle: "千里眼蛇", category: "creature", mode: "drawer", maxLevel: 5, accent: "leaf", icon: "snake", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "喂蛇", effectLine: "喂给它多余的重复卡，吐出实用咒语卡" }),
   "098": manifest({ cardId: "098", title: "银犬", shortTitle: "炼银银犬", category: "creature", mode: "drawer", maxLevel: 5, accent: "sky", icon: "silver_bowl", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑换", effectLine: "重复卡炼成白银，换半价券或经验" }),
   "099": manifest({ cardId: "099", title: "佣人熊猫", shortTitle: "佣人熊猫", category: "creature", mode: "half_tile", maxLevel: 3, accent: "sun", icon: "bell", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "代领", effectLine: "一键代领产金并温养奇蛋，定时产出存量上限 +2" }),
-  "585": manifest({ cardId: "585", title: "泡泡马", shortTitle: "泡泡马", category: "creature", mode: "drawer", maxLevel: 3, accent: "coral", icon: "bubble", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "戳泡泡", effectLine: "按顺序戳破 4 个念泡，赢小奖励" }),
+  "585": manifest({ cardId: "585", title: "泡泡马", shortTitle: "泡泡马", category: "creature", mode: "drawer", maxLevel: 3, accent: "coral", icon: "bubble", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "吹念泡", effectLine: "按住充念吹大红白气球，爆前松手撒金币（红泡更耐久）" }),
 
   /* ---------- Burst Windows, Real-Time Clock, Fate & Forge ---------- */
   "003": manifest({ cardId: "003", title: "涌水之壶", shortTitle: "涌水之壶", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sea", icon: "jar", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "倾倒", effectLine: "蓄满后倾倒，全书短周期秘宝冷却时间减半" }),
@@ -1992,6 +2095,42 @@ export function evaluateWidgetViews(
           statusLine = "暂无待领产出，可直接领管家小费";
         }
       }
+    } else if (cardId === "585") {
+      ready = cooldownRemainingMs <= 0;
+      const bubbleCoinMult = viewEffMult * buffEval.treasuryCoinMult * previewProcMult;
+      const bInfo = resolveBubbleHorseState(entry, now, ready, bubbleCoinMult);
+      status = ready ? "ready" : "cooldown";
+      progressRatio = ready ? 1 : Math.max(0, 1 - cooldownRemainingMs / Math.max(1, manifestItem.cooldownMs));
+      progressLabel = !ready
+        ? "冷却"
+        : bInfo.bubbleColor === "red"
+          ? "红泡蓄满"
+          : "白泡就绪";
+      actionLabel = !ready
+        ? "冷却中"
+        : bInfo.bubbleColor === "red"
+          ? "吹红泡"
+          : "吹白泡";
+      statusLine = !ready
+        ? "泡泡马蓄气冷却中"
+        : bInfo.dragonTempered
+          ? `龙息淬成红泡 · 更耐久，至高撒落 +${bInfo.maxCoins} 金币`
+          : bInfo.bubbleColor === "red"
+            ? `红泡蓄满 · 更耐久，至高撒落 +${bInfo.maxCoins} 金币`
+            : `白泡就绪 · 静置 ${formatRipenCountdown(bInfo.ripenRemainingMs)} 蓄成红泡，也可直接充念`;
+      previewCoins = bInfo.maxCoins;
+      rawPreviewCoins = bInfo.maxCoins;
+      entry.custom = {
+        ...(entry.custom || {}),
+        bubbleColor: bInfo.bubbleColor,
+        ripenRemainingMs: bInfo.ripenRemainingMs,
+        ripenProgress: bInfo.ripenProgress,
+        minCoins: bInfo.minCoins,
+        maxCoins: bInfo.maxCoins,
+        popCoins: bInfo.popCoins,
+        coinMult: Number(bubbleCoinMult.toFixed(3)),
+        dragonTempered: bInfo.dragonTempered,
+      };
     } else if (cardId === "072" && entry.custom?.broken) {
       ready = false;
       status = "cooldown";
@@ -1999,7 +2138,7 @@ export function evaluateWidgetViews(
       progressLabel = "已损坏";
       statusLine = "机器已损坏，请使用「1034 净化」修复";
     } else {
-      // Standard cooldown-ready widgets (051, 096, 585, 072, 097, 063, 061)
+      // Standard cooldown-ready widgets (051, 096, 072, 097, 063, 061)
       ready = cooldownRemainingMs <= 0;
       status = ready ? "ready" : "cooldown";
       progressRatio = ready ? 1 : Math.max(0, 1 - cooldownRemainingMs / Math.max(1, manifestItem.cooldownMs));
@@ -2266,6 +2405,11 @@ function dragonRefreshPriority(
     const grown = Math.min(24, fishCount + Math.floor(Math.max(0, now - (Number(w?.accrualAt) || now)) / interval) * 2);
     if (grown >= 24) return 0;
     return grown <= ECONOMY.pondSeed ? 2 : 3;
+  }
+
+  if (cid === "585") {
+    const liveBubble = resolveBubbleHorseState(w, now, true, 1);
+    return liveBubble.bubbleColor === "white" ? 3 : 0;
   }
 
   return 0;
@@ -2845,12 +2989,21 @@ export function interactWithWidget(
       if (pickedTargets.length >= refreshCount) break;
       if (!pickedTargets.includes(cid)) pickedTargets.push(cid);
     }
+    let temperedBubbleHorse = false;
     for (const tid of pickedTargets) {
       const tw = ensureWidgetEntry(bookState, tid, now);
       tw.cooldownUntil = 0;
       if (tid === "004") {
         const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
         bookState.altMeter = { ...meter, value: Math.min(meter.max, Math.floor(meter.value) + 35), lastAccrualAt: meter.lastAccrualAt || now };
+      } else if (tid === "585") {
+        temperedBubbleHorse = true;
+        tw.custom = {
+          ...(tw.custom || {}),
+          bubbleSeedColor: "red",
+          readySince: now,
+          dragonTempered: true,
+        };
       } else {
         const stepMs = effectiveShortAccrualIntervalMs(tid, bookState, buffEval, altSet);
         const cm = getWidgetManifest(tid);
@@ -2867,9 +3020,15 @@ export function interactWithWidget(
     result.soundCue = "buff";
     result.statusText =
       pickedTargets.length > 0
-        ? `掌上飞龙喷吐龙息，立刻刷新 ${pickedTargets.map((t) => `「${getCatalogCard(t)?.name}」`).join("、")} 冷却！`
+        ? temperedBubbleHorse
+          ? `掌上飞龙喷吐龙息，立刻刷新 ${pickedTargets.map((t) => `「${getCatalogCard(t)?.name}」`).join("、")}，并把念泡淬炼成更耐久的红泡！`
+          : `掌上飞龙喷吐龙息，立刻刷新 ${pickedTargets.map((t) => `「${getCatalogCard(t)?.name}」`).join("、")} 冷却！`
         : "掌上飞龙巡空振翅，当前暂无冷却中的短周期卡片。";
-    result.rewards.push({ kind: "buff", amount: pickedTargets.length || 1, label: `刷新 ${pickedTargets.length || 1} 张卡` });
+    result.rewards.push({
+      kind: "buff",
+      amount: pickedTargets.length || 1,
+      label: temperedBubbleHorse ? "刷新 + 淬成红泡" : `刷新 ${pickedTargets.length || 1} 张卡`,
+    });
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
   }
@@ -3431,12 +3590,40 @@ export function interactWithWidget(
   }
 
   if (cardId === "585") {
-    entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
-    const coins = Math.round(24 * effMult * buffEval.treasuryCoinMult * procMult);
+    const liveBubble = resolveBubbleHorseState(entry, now, true, 1);
+    const payout = computeBubbleBalloonPayout({
+      bubbleColor: liveBubble.bubbleColor,
+      pressure: payload.pressure,
+      popped: payload.popped,
+    });
+    const nextCd = nextCooldown(manifestItem.cooldownMs);
+    entry.cooldownUntil = nextCd;
+    const nextSeedColor: BubbleBalloonColor = random() < 0.3 ? "red" : "white";
+    entry.custom = {
+      ...(entry.custom || {}),
+      bubbleSeedColor: nextSeedColor,
+      readySince: nextCd,
+      dragonTempered: false,
+    };
+    const coins = Math.round(payout.baseCoins * effMult * buffEval.treasuryCoinMult * procMult);
+    const colorName = payout.bubbleColor === "red" ? "红念泡" : "白念泡";
+    const pct = Math.round(payout.pressure * 100);
     result.coinsDelta = coins;
     result.soundCue = "bubble";
-    result.statusText = `啪啪啪戳破 4 颗红白念泡！赢得 +${coins} 金币${doubleProc ? "（双倍触发！）" : ""}与轻快旅途！`;
-    result.rewards.push({ kind: "coins", amount: coins, label: `+${coins} 金币` });
+    result.statusText = payout.popped
+      ? `啪的一声！${colorName}充念过头炸裂，抢收撒落金币 +${coins}${doubleProc ? "（双倍触发！）" : ""}！`
+      : `${payout.tierLabel}（${pct}%）！${colorName}漫天撒落 +${coins} 金币${doubleProc ? "（双倍触发！）" : ""}！`;
+    result.rewards.push({
+      kind: "coins",
+      amount: coins,
+      label: payout.popped ? `爆裂抢收 +${coins}` : `撒落金币 +${coins}`,
+    });
+    result.meta = {
+      bubbleColor: payout.bubbleColor,
+      pressure: payout.pressure,
+      popped: payout.popped,
+      nextBubbleSeedColor: nextSeedColor,
+    };
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
   }

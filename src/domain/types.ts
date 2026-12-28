@@ -345,6 +345,9 @@ export interface WidgetInteractionPayload {
   menu?: { starter?: string; main?: string; dessert?: string };
   channel?: number;
   sweepRatio?: number;
+  pressure?: number;
+  popped?: boolean;
+  bubbleColor?: "white" | "red";
 }
 
 export interface WidgetFlyReward {

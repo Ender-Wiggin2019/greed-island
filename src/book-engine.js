@@ -1429,6 +1429,7 @@ export function normalizeBookState(raw, {
         step,
         stage: rawStage,
         ...(clampInt(raw.tutorial?.scriptedPacksOpened, 0, 99) > 0 ? { scriptedPacksOpened: clampInt(raw.tutorial.scriptedPacksOpened, 0, 99) } : {}),
+        ...(raw.tutorial?.bubbleEventDone ? { bubbleEventDone: true } : {}),
         ...(raw.tutorial?.affixEventDone ? { affixEventDone: true } : {}),
         ...(raw.tutorial?.bubblePlayed ? { bubblePlayed: true } : {}),
         ...(raw.tutorial?.comboRefreshed ? { comboRefreshed: true } : {}),
@@ -2433,7 +2434,7 @@ export function applyHarvestToBookState(bookState, harvest) {
   if (state.tutorial.step !== "done") {
     state.tutorial = {
       step: "done",
-      stage: "pack1_bubble",
+      stage: "pack1_voucher",
     };
   }
   return levelUps;
