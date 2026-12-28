@@ -33,6 +33,7 @@ import type {
 import { PASSIVE_DECK_CARD_IDS, PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./card-tags.ts";
 import { computeCardLevelFromExp, getCatalogCard } from "./cards-catalog.ts";
 import { evaluateCardSubAffixMods } from "./sub-affixes.ts";
+import { cardRegistry, sanctuaryBoostMs } from "../cards/index.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 import {
@@ -703,13 +704,8 @@ export function useConsumableCard(
         statusText = "撕下影武者套票，「美肌温泉」热气蓄满 +50！";
       } else if (PAUSE_PRESERVE_CARD_IDS.has(targetId)) {
         const custom = { ...(w.custom || {}) };
-        // Advance long sanctuary/egg by 30% (exact duration resolved per card)
-        const boostMs =
-          targetId === "017" ? 7.2 * HOUR_MS
-            : targetId === "007" ? 3.6 * HOUR_MS
-              : targetId === "012" ? 2.4 * HOUR_MS
-                : targetId === "031" ? 9 * MIN_MS
-                  : 1.8 * HOUR_MS;
+        // Advance long sanctuary/egg by 30% (derived from single canonical SANCTUARY_DURATIONS_MS table)
+        const boostMs = sanctuaryBoostMs(targetId, 0.3);
         custom.pausedElapsedMs = (Number(custom.pausedElapsedMs) || 0) + boostMs;
         if (targetId >= "037" && targetId <= "045") {
           w.progress = Math.min(12, (Number(w.progress) || 0) + 4);
@@ -720,9 +716,8 @@ export function useConsumableCard(
       } else {
         w.cooldownUntil = 0;
         const shortCycleMs: Record<string, number> = {
-          "022": 5 * MIN_MS, "046": 6 * MIN_MS, "009": 5 * MIN_MS, "069": 5 * MIN_MS,
-          "078": 5 * MIN_MS, "093": 6 * MIN_MS, "673": 5 * MIN_MS, "006": 4 * MIN_MS,
-          "008": 4 * MIN_MS, "003": 6 * MIN_MS, "023": 8 * MIN_MS, "059": 10 * MIN_MS,
+          ...cardRegistry.deriveShortAccrualIntervals(),
+          "006": 4 * MIN_MS, "008": 4 * MIN_MS, "003": 6 * MIN_MS, "023": 8 * MIN_MS, "059": 10 * MIN_MS,
         };
         if (shortCycleMs[targetId]) {
           w.accrualAt = Math.min(Number(w.accrualAt) || now, now) - shortCycleMs[targetId];

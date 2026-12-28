@@ -1,5 +1,6 @@
 import type { WidgetRuntimeView } from "../domain/types.ts";
 import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
+import { cardRegistry } from "../cards/index.ts";
 
 /**
  * Pure presentation layer for the Book! workbench tiles.
@@ -46,9 +47,9 @@ export interface TilePresentation {
   dormant: boolean;
 }
 
-const VAULT_IDS = new Set(["022", "046", "009", "069", "093", "078", "673"]);
-const EGG_IDS = new Set(["037", "038", "039", "040", "041", "042", "043", "044", "045", "007"]);
-const SANCTUARY_IDS = new Set(["005", "012", "017", "031"]);
+const VAULT_IDS = new Set(cardRegistry.deriveVaultIds());
+const EGG_IDS = new Set(cardRegistry.deriveEggIds());
+const SANCTUARY_IDS = new Set(cardRegistry.deriveSanctuaryDialIds());
 const CELL_GOALS: Record<string, { max: number; unit: string }> = {
   "027": { max: 16, unit: "章" },
   "055": { max: 5, unit: "层" },
