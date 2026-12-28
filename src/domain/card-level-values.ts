@@ -14,6 +14,7 @@ export const LEVEL_STATS: Readonly<Record<string, { label: string; min: number; 
     "008": { label: "鱼价", min: 7, max: 11, unit: "coin" },
     "056": { label: "复刻比例", min: 50, max: 90, unit: "pct" },
     "006": { label: "酒价倍率", min: 1, max: 1.36, unit: "mult" },
+    "673": { label: "每份产金", min: 6, max: 10, unit: "coin" },
   });
 
 export function levelValue(id: string, level: number): number {

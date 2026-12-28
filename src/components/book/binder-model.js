@@ -147,6 +147,7 @@ export function buildBinderEntries({
   catalogUnlocked = [],
   catalogAltUnlocked = [],
   consumables = {},
+  widgets = {},
 }) {
   void cardAffixes;
   const deckSet = new Set(deck.map(String));
@@ -196,8 +197,50 @@ export function buildBinderEntries({
         .map((a) => describeSubAffix(a))
         .filter(Boolean);
       expand = v5Entry.equipped.includes("expand");
-      growth = deckCard ? growthView(id, exp) : null;
-      primary = getPrimaryAffixView(card, { exp, hasAltArt: hasAlt, altBoost: altPrimaryBoost });
+      const isMasterEgg = hasCardTag(id, "egg") && id !== "007";
+      const eggProgress = isMasterEgg ? Math.max(exp, Math.floor(Number(widgets?.[id]?.progress) || 0)) : exp;
+      const eggHatched = isMasterEgg && Boolean(widgets?.[id]?.hatched || eggProgress >= 12);
+      primary = getPrimaryAffixView(card, {
+        exp: eggProgress,
+        hasAltArt: hasAlt,
+        hatched: eggHatched,
+        altBoost: altPrimaryBoost,
+      });
+      if (deckCard) {
+        if (isMasterEgg) {
+          growth = {
+            cardId: id,
+            level: eggHatched ? 2 : 1,
+            maxLevel: 2,
+            exp: eggHatched ? 12 : Math.min(12, eggProgress),
+            nextExp: eggHatched ? null : 12,
+            stepCopies: eggHatched ? 12 : Math.min(12, eggProgress),
+            stepNeed: eggHatched ? null : 12,
+            progress: eggHatched ? 1 : Math.max(0, Math.min(1, eggProgress / 12)),
+            awakened: eggHatched,
+            maxed: eggHatched,
+            egg: true,
+            label: "孵化",
+          };
+        } else if (primary && primary.maxLevel > 1) {
+          growth = {
+            cardId: id,
+            level: primary.level,
+            maxLevel: primary.maxLevel,
+            exp: primary.exp,
+            nextExp: primary.nextExp,
+            stepCopies: primary.stepCopies,
+            stepNeed: primary.stepNeed,
+            progress: primary.progress,
+            awakened: primary.maxed,
+            maxed: primary.maxed,
+            egg: false,
+            label: "",
+          };
+        } else {
+          growth = growthView(id, exp);
+        }
+      }
     }
     const widgetManifest = deckCard ? getWidgetManifest(id) : null;
     const spec = deckCard ? getExclusiveSpec(card, { exp }) : null;

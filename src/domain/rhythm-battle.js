@@ -248,7 +248,7 @@ export function prepareRhythm(state, action, { now, random, mods, count, activeA
         !Number.isInteger(index) ||
         !card ||
         (!card.revealed && !mods.stealChooseCard && !(r.rule === "nen-v2" && r.sneak && sid === "1007")) ||
-        !["1007", "1021", "1018", "1011", "1008"].includes(sid)
+        !((mods.stealChooseCard ? TAKE.has(sid) : ["1007", "1021", "1018", "1011", "1008"].includes(sid)))
       )
         invalid("请选择可见的口袋卡。", "RHYTHM_TARGET");
     }

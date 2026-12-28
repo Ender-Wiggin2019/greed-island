@@ -42,9 +42,11 @@ import {
   CODEC_SCHEMA_V2,
   CODEC_SCHEMA_V3,
   CODEC_SCHEMA_V4,
+  CODEC_SCHEMA_V5,
   computeSchemaFingerprint,
   FROZEN_SCHEMA_V2_SHA256,
   FROZEN_SCHEMA_V3_SHA256,
+  FROZEN_SCHEMA_V4_SHA256,
 } from "./memory-code-schema.js";
 import { applyResidualPatch, computeResidualPatch } from "./memory-code-codec.js";
 import { decodeMemoryCode, encodeFullMemoryCode } from "./memory-code.js";
@@ -72,6 +74,12 @@ test("[Gate 1] Frozen CODEC_SCHEMA_V2 & CODEC_SCHEMA_V3 dictionary tables remain
     actualV3,
     FROZEN_SCHEMA_V3_SHA256,
     "CODEC_SCHEMA_V3 tables were mutated! NEVER edit existing v3 dictionary entries (this breaks old player memory codes). Create CODEC_SCHEMA_V4 (subVersion=4) with appended entries instead.",
+  );
+  const actualV4 = computeSchemaFingerprint(CODEC_SCHEMA_V4);
+  assert.equal(
+    actualV4,
+    FROZEN_SCHEMA_V4_SHA256,
+    "CODEC_SCHEMA_V4 tables were mutated! NEVER edit existing v4 dictionary entries (this breaks old player memory codes). Create CODEC_SCHEMA_V5 (subVersion=5) with appended entries instead.",
   );
 });
 
@@ -128,7 +136,7 @@ test("[Gate 2] Live game domain registries and runtime bookState keys are 100% c
       ownerReleaseIds: ownerReleases.map((r) => r.id),
       bookStateKeys: [...new Set([...Object.keys(createEmptyBookState()), ...Object.keys(preparedSample)])],
     },
-    CODEC_SCHEMA_V4,
+    CODEC_SCHEMA_V5,
   );
 
   assert.equal(
@@ -470,7 +478,7 @@ test("[Gate 4 & Gate 7] Live saves produce ZERO overflow, stay within strict len
 
   // Millisecond-exact lossless round-trip verification!
   const decoded = decodeMemoryCode(endV2);
-  assert.equal(decoded.progress.subVersion, 4);
+  assert.equal(decoded.progress.subVersion, 5);
   assert.equal(decoded.progress.coinAccrualAt, now - 300_444);
   assert.equal(decoded.progress.diceAccrualAt, now - 60_555);
   assert.equal(decoded.progress.legacyJoin.joinedAt, now - 999_888);
@@ -627,7 +635,7 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
   const ed2Api = createLocalGameApi({ store: createMemorySnapshotStore(), now: () => now, random: () => 0.4 });
   await ed2Api.importMemoryCard(FROZEN_GI1_ED2);
   const ed2ReExp = await ed2Api.exportMemoryCard();
-  assert.equal(decodeMemoryCode(ed2ReExp.memoryCode).progress.subVersion, 4);
+  assert.equal(decodeMemoryCode(ed2ReExp.memoryCode).progress.subVersion, 5);
 
   // 3. Frozen legacy GI2 (subVersion=1): decodes, imports all Book! state, and re-exports far shorter in subVersion=2
   const dSubV1 = decodeMemoryCode(FROZEN_GI2_SUBV1);
@@ -656,10 +664,10 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
   assert.deepEqual(subV1Me.bookState.catalogStereoUnlocked, ["017", "083"]);
 
   const subV1ReExp = await subV1Api.exportMemoryCard();
-  assert.equal(decodeMemoryCode(subV1ReExp.memoryCode).progress.subVersion, 4);
+  assert.equal(decodeMemoryCode(subV1ReExp.memoryCode).progress.subVersion, 5);
   assert.ok(
     subV1ReExp.memoryCode.length < FROZEN_GI2_SUBV1.length * 0.4,
-    `Re-exported subVersion=4 (${subV1ReExp.memoryCode.length}) should crush frozen subVersion=1 (${FROZEN_GI2_SUBV1.length})`,
+    `Re-exported subVersion=5 (${subV1ReExp.memoryCode.length}) should crush frozen subVersion=1 (${FROZEN_GI2_SUBV1.length})`,
   );
 
   // 4. Direct subVersion=1 vs subVersion=2 vs subVersion=3 vs subVersion=4 parity (plus rich nenArena & S03 zero-overflow!)
@@ -684,18 +692,22 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
   const v1Code = encodeFullMemoryCode(payload, { subVersion: 1 });
   const v2Code = encodeFullMemoryCode(payload, { subVersion: 2 });
   const v3Code = encodeFullMemoryCode(payload, { subVersion: 3 });
-  const v4Code = encodeFullMemoryCode(payload);
+  const v4Code = encodeFullMemoryCode(payload, { subVersion: 4 });
+  const v5Code = encodeFullMemoryCode(payload);
   assert.ok(v2Code.length < v1Code.length);
   assert.ok(v3Code.length < v1Code.length);
   assert.ok(v4Code.length < v1Code.length);
+  assert.ok(v5Code.length < v1Code.length);
   const d1 = decodeMemoryCode(v1Code);
   const d2 = decodeMemoryCode(v2Code);
   const d3 = decodeMemoryCode(v3Code);
   const d4 = decodeMemoryCode(v4Code);
+  const d5 = decodeMemoryCode(v5Code);
   assert.equal(d2.progress.subVersion, 2);
   assert.equal(d3.progress.subVersion, 3);
   assert.equal(d4.progress.subVersion, 4);
-  for (const dx of [d2, d3, d4]) {
+  assert.equal(d5.progress.subVersion, 5);
+  for (const dx of [d2, d3, d4, d5]) {
     assert.equal(d1.progress.coins, dx.progress.coins);
     assert.deepEqual(d1.progress.collection, dx.progress.collection);
     assert.deepEqual(d1.progress.bookState.cardExp, dx.progress.bookState.cardExp);
@@ -704,18 +716,30 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
     assert.deepEqual(d1.progress.bookState.gmUnlocked, dx.progress.bookState.gmUnlocked);
   }
 
-  // SubVersion=2 and SubVersion=3 imports upgrade smoothly to subVersion=4 on re-export!
+  // SubVersion=2/3/4 imports upgrade smoothly to subVersion=5 on re-export!
   const subV2Api = createLocalGameApi({ store: createMemorySnapshotStore(), now: () => now, random: () => 0.4 });
   await subV2Api.importMemoryCard(v2Code);
   const subV2ReExp = await subV2Api.exportMemoryCard();
-  assert.equal(decodeMemoryCode(subV2ReExp.memoryCode).progress.subVersion, 4);
+  assert.equal(decodeMemoryCode(subV2ReExp.memoryCode).progress.subVersion, 5);
 
-  // Rich Nen Arena + S03 Dream Mirror state round-trips natively in subVersion=4 with ZERO overflow!
+  // Rich Nen Arena + S03 Dream Mirror + 673 widget state round-trips natively in subVersion=5 with ZERO overflow!
   let nenDiag = null;
   const nenPayload = {
     ...payload,
     bookState: {
       ...payload.bookState,
+      widgets: {
+        "673": {
+          cardId: "673",
+          charges: 2,
+          progress: 0,
+          accrualAt: now - 120_000,
+          cooldownUntil: 0,
+          lastTriggeredAt: 0,
+          hatched: false,
+          custom: {},
+        },
+      },
       tradeShop: {
         day: "2026-12-25",
         revision: 3,
@@ -750,10 +774,11 @@ test("[Gate 6] Backward compatibility: frozen GI1 (ed1/ed2), GI2 subVersion=1/2/
       },
     },
   };
-  const nenV4Code = encodeFullMemoryCode(nenPayload, { onDiagnostics: (d) => { nenDiag = d; } });
-  assert.equal(nenDiag.hasOverflow, false, `Rich nenArena+S03 save must have 0 overflow: ${JSON.stringify(nenDiag)}`);
-  const dNen = decodeMemoryCode(nenV4Code);
-  assert.equal(dNen.progress.subVersion, 4);
+  const nenV5Code = encodeFullMemoryCode(nenPayload, { onDiagnostics: (d) => { nenDiag = d; } });
+  assert.equal(nenDiag.hasOverflow, false, `Rich nenArena+S03+673 save must have 0 overflow: ${JSON.stringify(nenDiag)}`);
+  const dNen = decodeMemoryCode(nenV5Code);
+  assert.equal(dNen.progress.subVersion, 5);
   assert.deepEqual(dNen.progress.bookState.nenArena, nenPayload.bookState.nenArena);
   assert.deepEqual(dNen.progress.bookState.tradeShop, nenPayload.bookState.tradeShop);
+  assert.deepEqual(dNen.progress.bookState.widgets["673"], nenPayload.bookState.widgets["673"]);
 });

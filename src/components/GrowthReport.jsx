@@ -191,8 +191,8 @@ function RuleIcon({ kind }) {
 const LADDER = [
   { from: 1, need: 1 },
   { from: 2, need: 2 },
-  { from: 3, need: 4 },
-  { from: 4, need: 8 },
+  { from: 3, need: 5 },
+  { from: 4, need: 10 },
 ];
 
 export function GrowthRules({ compact = false }) {

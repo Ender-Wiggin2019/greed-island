@@ -318,7 +318,8 @@ export default class RhythmApp extends React.Component {
     if (!this.live || this.busy || !this.active) return;
     const view = this.state.view;
     if (!view?.rhythm || !(Number(view?.player?.bowArrows) > 0)) return;
-    if (this.state.screen !== "choice" && !(this.state.screen === "play" && this.state.paused)) return;
+    if (!["choice", "play", "impact"].includes(this.state.screen)) return;
+    if (this.state.screen === "play" && !this.nen && !this.state.paused) return;
     this.music.unlock();
     this.sound("flip");
     this.send(

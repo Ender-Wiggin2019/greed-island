@@ -27,8 +27,8 @@ export const CARD_TAG_META: Readonly<Record<CardTagId, CardTagDescriptor>> = Obj
  * broadest yield filter.
  */
 export const SHORT_YIELD_CARD_IDS: ReadonlySet<string> = new Set([
-  "003", "006", "008", "009", "015", "022", "023", "046", "051", "056", "060", "061",
-  "063", "069", "072", "078", "093", "096", "097", "099", "585",
+  "003", "006", "008", "009", "015", "022", "023", "046", "051", "056", "059", "060", "061",
+  "063", "069", "072", "078", "093", "096", "097", "099", "585", "673",
 ]);
 
 export const LONG_YIELD_CARD_IDS: ReadonlySet<string> = new Set([
@@ -208,7 +208,6 @@ export const PASSIVE_DECK_CARD_IDS: ReadonlySet<string> = new Set([
   "263",
   "266",
   "598",
-  "673",
   "7018",
   "unnumbered-antique-clock",
   "unnumbered-cursed-statue-of-lady-luck",

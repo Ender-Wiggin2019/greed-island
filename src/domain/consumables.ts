@@ -30,10 +30,11 @@ import type {
   ConsumableStockEntry,
   WidgetStateEntry,
 } from "./types.ts";
-import { PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./card-tags.ts";
+import { PASSIVE_DECK_CARD_IDS, PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./card-tags.ts";
 import { computeCardLevelFromExp, getCatalogCard } from "./cards-catalog.ts";
 import { evaluateCardSubAffixMods } from "./sub-affixes.ts";
 import { isGameDeckCard } from "../book-engine.js";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 import {
   canSlimCard,
   isSingleBottleConsumable,
@@ -242,7 +243,9 @@ export function ensureConsumableStock(
       existing.max = max;
       existing.remaining = Math.max(0, Math.min(max, Math.floor(Number(existing.remaining) || 0)));
     } else {
-      existing.max = Math.max(max, Math.floor(Number(existing.max) || max));
+      // When the caller passes the live capacityBonus, reflect equip/unequip immediately;
+      // when omitted (e.g., repair claim / generic shape check), preserve existing cap.
+      existing.max = opts.capacityBonus !== undefined ? max : Math.max(max, Math.floor(Number(existing.max) || max));
       existing.remaining = Math.max(0, Math.min(existing.max, Math.floor(Number(existing.remaining) || 0)));
     }
     recordPermanentCatalog(bookState, id, Boolean(opts.hasAltArt));
@@ -272,15 +275,20 @@ export function onConsumableCardDrawn(
     bookState.consumables = {};
   }
   const prev = bookState.consumables[id];
+  const effectiveMax = isSingleBottleConsumable(id)
+    ? max
+    : opts.capacityBonus !== undefined
+      ? max
+      : Math.max(max, Math.floor(Number(prev?.max) || max));
   // If currently locked in 036 Repair Shop, do not unlock prematurely; refill cleanly once claimed or immediately if unlocked
   if (prev?.lockedByRepair) {
-    prev.max = isSingleBottleConsumable(id) ? max : Math.max(max, Math.floor(Number(prev.max) || max));
+    prev.max = effectiveMax;
     recordPermanentCatalog(bookState, id, opts.variant === "alt");
     return prev;
   }
   const entry: ConsumableStockEntry = {
-    remaining: max,
-    max,
+    remaining: effectiveMax,
+    max: effectiveMax,
     lockedByRepair: false,
   };
   bookState.consumables[id] = entry;
@@ -462,11 +470,23 @@ export function useConsumableCard(
       if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
       const prev = Math.max(0, Math.floor(Number(bookState.cardExp[targetId]) || 0));
       const targetIsEgg = hasCardTag(targetId, "egg");
-      const targetMaxLv = targetIsEgg ? (targetId === "007" ? 1 : 2) : 5;
+      const oneTierIds = new Set(["007", "015", "017", "102"]);
+      const threeTierIds = new Set([
+        "005", "012", "035", "055", "060", "061", "063", "072", "091", "099", "585",
+        "032", "033", "064", "065", "066", "067", "068", "070", "071", "086", "092",
+      ]);
+      const targetMaxLv = oneTierIds.has(targetId) ? 1 : targetIsEgg ? 2 : threeTierIds.has(targetId) ? 3 : 5;
       const beforeLv = computeCardLevelFromExp(prev, targetMaxLv, targetIsEgg).level;
       const next = prev + gain;
       const afterLv = computeCardLevelFromExp(next, targetMaxLv, targetIsEgg).level;
       bookState.cardExp[targetId] = next;
+      if (targetIsEgg && targetId !== "007") {
+        if (!bookState.widgets) bookState.widgets = {};
+        const eggWidget = bookState.widgets[targetId] || { cardId: targetId, progress: 0, accrualAt: now, cooldownUntil: 0 };
+        eggWidget.progress = Math.min(12, Math.max(Number(eggWidget.progress) || 0, Math.min(12, (Number(eggWidget.progress) || 0) + gain)));
+        if (eggWidget.progress >= 12) eggWidget.cooldownUntil = 0;
+        bookState.widgets[targetId] = eggWidget;
+      }
       expAwards.push({ cardId: targetId, amount: gain, leveledUp: afterLv > beforeLv, newLevel: afterLv });
       const tName = getCatalogCard(targetId)?.name || targetId;
       statusText = `喂食黄莺糖，「${tName}」经验 +${gain}${afterLv > beforeLv ? `，升至 Lv.${afterLv}！` : ""}`;
@@ -496,7 +516,7 @@ export function useConsumableCard(
         throw Object.assign(new Error("请选择一张常规非 SS 心愿卡牌"), { code: "INVALID_TARGET", status: 400 });
       }
       const cat = getCatalogCard(targetId);
-      if (!cat || cat.type === "gm" || cat.type === "spell" || cat.rank === "SS") {
+      if (!cat || cat.type === "gm" || cat.type === "spell" || cat.rank === "SS" || RESERVED_EVENT_CARD_IDS.has(targetId)) {
         throw Object.assign(new Error("魔女的媚药只能锁定常规非 SS 卡牌"), { code: "INVALID_TARGET", status: 400 });
       }
       pushOverlay(bookState, {
@@ -522,6 +542,7 @@ export function useConsumableCard(
         "069": 5 * MIN_MS,
         "078": 5 * MIN_MS,
         "093": 6 * MIN_MS,
+        "673": 5 * MIN_MS,
         "006": 4 * MIN_MS,
         "008": 4 * MIN_MS,
         "003": 6 * MIN_MS,
@@ -646,8 +667,8 @@ export function useConsumableCard(
       break;
     }
     case "092": {
-      if (!targetId) {
-        throw Object.assign(new Error("请选择一张正在蓄力或冷却的集卡册卡片"), {
+      if (!targetId || PASSIVE_DECK_CARD_IDS.has(targetId) || isConsumableCard(targetId)) {
+        throw Object.assign(new Error("请选择一张正在蓄力或冷却的集卡册主动秘宝卡"), {
           code: "INVALID_TARGET",
           status: 400,
         });
@@ -683,7 +704,12 @@ export function useConsumableCard(
       } else if (PAUSE_PRESERVE_CARD_IDS.has(targetId)) {
         const custom = { ...(w.custom || {}) };
         // Advance long sanctuary/egg by 30% (exact duration resolved per card)
-        const boostMs = targetId === "017" ? 7.2 * HOUR_MS : targetId === "007" ? 3.6 * HOUR_MS : targetId === "012" ? 2.4 * HOUR_MS : 1.8 * HOUR_MS;
+        const boostMs =
+          targetId === "017" ? 7.2 * HOUR_MS
+            : targetId === "007" ? 3.6 * HOUR_MS
+              : targetId === "012" ? 2.4 * HOUR_MS
+                : targetId === "031" ? 9 * MIN_MS
+                  : 1.8 * HOUR_MS;
         custom.pausedElapsedMs = (Number(custom.pausedElapsedMs) || 0) + boostMs;
         if (targetId >= "037" && targetId <= "045") {
           w.progress = Math.min(12, (Number(w.progress) || 0) + 4);
@@ -695,7 +721,7 @@ export function useConsumableCard(
         w.cooldownUntil = 0;
         const shortCycleMs: Record<string, number> = {
           "022": 5 * MIN_MS, "046": 6 * MIN_MS, "009": 5 * MIN_MS, "069": 5 * MIN_MS,
-          "078": 5 * MIN_MS, "093": 6 * MIN_MS, "006": 4 * MIN_MS,
+          "078": 5 * MIN_MS, "093": 6 * MIN_MS, "673": 5 * MIN_MS, "006": 4 * MIN_MS,
           "008": 4 * MIN_MS, "003": 6 * MIN_MS, "023": 8 * MIN_MS, "059": 10 * MIN_MS,
         };
         if (shortCycleMs[targetId]) {

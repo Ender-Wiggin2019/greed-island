@@ -168,7 +168,7 @@ registerDict({
   "再收": { ja: "あと", en: "Need" },
   "种": { ja: "種", en: "more" },
   "愿望软垫垫给": { ja: "コネクッションの対象", en: "Favor Cushion Target" },
-  "放入一张生物卡，就能垫给它翻倍": { ja: "【生物】カードを1枚配置すると効果を強化できます", en: "Place a Creature card to boost it underneath" },
+  "放入一张生物卡，就能垫给它增强": { ja: "【生物】カードを1枚配置すると効果を強化できます", en: "Place a Creature card to boost it underneath" },
   "Book! 当前空置": { ja: "Book! は現在空です", en: "Book! is currently empty" },
   "拖入产金卡、奇蛋或对决武装，在商店与对决中实时生效": {
     ja: "コイン生成カードや奇卵、デュエル武装を配置するとショップや対決で発動します",
@@ -1302,9 +1302,9 @@ registerDict({
   "将「{name}」放入神隐之洞": { ja: "「{name}」を神隠しの洞へ入れる", en: "Send \"{name}\" into Spirited Away Hollow" },
   "神隐之洞还在蓄力": { ja: "神隠しの洞はチャージ中", en: "Spirited Away Hollow charging" },
   "点化为全幅异画": { ja: "フルアートへ昇華", en: "Ascend to Full Art" },
-  "选一张普通卡牌点化成全幅异画（解锁第 2 副词条槽与 +20% 强度）": {
-    ja: "通常カードをフルアートへ昇華（サブ効果枠+1・効果強度+20%）",
-    en: "Ascend a Normal card to Full Art (unlocks 2nd sub-affix slot & +20% power)",
+  "选一张普通卡牌点化成全幅异画（解锁第 2 副词条槽与 +15% 强度）": {
+    ja: "通常カードをフルアートへ昇華（サブ効果枠+1・効果強度+15%）",
+    en: "Ascend a Normal card to Full Art (unlocks 2nd sub-affix slot & +15% power)",
   },
   "所有已收录卡牌均已解锁全幅异画！": {
     ja: "収録済みのカードはすべてフルアート解放済みです！",

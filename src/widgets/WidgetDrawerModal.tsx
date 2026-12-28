@@ -409,7 +409,7 @@ export default function WidgetDrawerModal({
     const items = regularNonAltOwned.map((c) => toPickerItem(c, { meta: t("点化为全幅异画") }));
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
-        <span className="gi-eyebrow">{t("选一张普通卡牌点化成全幅异画（解锁第 2 副词条槽与 +20% 强度）")}</span>
+        <span className="gi-eyebrow">{t("选一张普通卡牌点化成全幅异画（解锁第 2 副词条槽与 +15% 强度）")}</span>
         <CardPickerGrid
           items={items}
           selectedId={effTarget}
@@ -1343,17 +1343,14 @@ export default function WidgetDrawerModal({
       const isSlimming = cardId === SLIMMING_POTION_ID;
       const candidates =
         spec.needsTarget === "widget_card"
-          ? [
-              ...otherDeck.map((d) => ({
-                cardId: d.cardId,
-                name: d.manifest.title,
-                rank: getCatalogCard(d.cardId)?.rank,
-                number: getCatalogCard(d.cardId)?.number,
-                hasAltArt: d.hasAltArt,
-                subAffixes: d.subAffixes,
-              })),
-              ...deckOwnedCards.filter((c) => c.cardId !== cardId && !otherDeck.some((d) => d.cardId === c.cardId)),
-            ]
+          ? otherDeck.map((d) => ({
+              cardId: d.cardId,
+              name: d.manifest.title,
+              rank: getCatalogCard(d.cardId)?.rank,
+              number: getCatalogCard(d.cardId)?.number,
+              hasAltArt: d.hasAltArt,
+              subAffixes: d.subAffixes,
+            }))
           : deckOwnedCards.filter((c) => (
             c.cardId !== cardId && (!isSlimming || (canSlimCard(c.cardId) && !slimmedCardIds.includes(c.cardId)))
           ));

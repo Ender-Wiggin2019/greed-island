@@ -19,7 +19,7 @@ export function bestPackCoupon(buffs, packId, now = Date.now()) {
 export function effectiveRateForPack(packId, discountRate = 0, streakDiscount = null, activeTempBuffs = null, now = Date.now()) {
   const base = Math.max(0, Number(discountRate) || 0);
   const streak = streakDiscount?.packId === packId
-    ? streakDiscount.deckRate ?? Math.min(0.3, base + (Number(streakDiscount.pct) || 0) / 100)
+    ? streakDiscount.deckRate ?? Math.min(0.5, base + (Number(streakDiscount.pct) || 0) / 100)
     : 0;
   return Math.min(0.8, Math.max(base, streak, bestPackCoupon(activeTempBuffs, packId, now).pct / 100));
 }
@@ -35,6 +35,6 @@ export function deckPricing(evaluation, buffs) {
   }, 0);
   return {
     discountRate,
-    streakDiscount: { ...streak, pct, deckRate: Math.min(0.3, (buffs.cardDiscountPct + pct) / 100) },
+    streakDiscount: { ...streak, pct, deckRate: Math.min(0.5, (buffs.cardDiscountPct + pct) / 100) },
   };
 }

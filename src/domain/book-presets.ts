@@ -66,10 +66,13 @@ export const TIMED_OUTPUT_CARD_IDS: ReadonlySet<string> = new Set([
   "097",
   "099",
   "003",
+  "015",
   "023",
+  "059",
   "060",
   "063",
   "585",
+  "673",
 ]);
 
 /** Base wall-clock intervals used only when the caller cannot provide the
@@ -83,8 +86,11 @@ export const SHORT_ACCRUAL_INTERVAL_MS: Readonly<Record<string, number>> = Objec
   "069": 5 * 60_000,
   "078": 5 * 60_000,
   "093": 6 * 60_000,
+  "673": 5 * 60_000,
   "006": 4 * 60_000,
   "008": 4 * 60_000,
+  "003": 6 * 60_000,
+  "023": 8 * 60_000,
 });
 
 export function createDefaultPresets(initialDeck: string[] = []): Record<BookPresetId, BookPreset> {
@@ -444,12 +450,17 @@ export function commitBookPresetDraft(
         const grown = Math.min(maxFish, fishCount + Math.floor(elapsed / interval) * growth);
         nextCustom.fishCount = grown;
       }
+    } else if (item.cardId === "059") {
+      if (item.reason === "removed") {
+        const prevMin = Math.max(0, Math.floor(Number(nextCustom.storedMin) || 0));
+        nextCustom.storedMin = Math.min(20, prevMin + Math.floor(elapsed / (2 * 60_000)));
+      }
     } else if (interval && item.reason === "removed") {
       const maxBank = Math.max(accrual?.maxCharges ?? defaultShortCycleMax(item.cardId), Math.min(baseCharges, Number(nextCustom.offlineCharges) || 0));
       const earned = Math.floor(elapsed / interval);
       preservedCharges = Math.min(maxBank, baseCharges + earned);
     }
-    if (interval && item.cardId !== "008") {
+    if (interval && item.reason === "removed" && item.cardId !== "008" && item.cardId !== "059") {
       preservedCharges = Math.min(Math.max(accrual?.maxCharges ?? defaultShortCycleMax(item.cardId), Number(nextCustom.offlineCharges) || 0), preservedCharges);
     }
     bookState.widgets[item.cardId] = {
@@ -460,7 +471,7 @@ export function commitBookPresetDraft(
       progress: 0,
       charges: preservedCharges,
       accrualAt: now,
-      cooldownUntil: 0,
+      cooldownUntil: Math.max(0, Number(prev?.cooldownUntil) || 0),
       lastTriggeredAt: prev?.lastTriggeredAt ?? 0,
       custom: nextCustom,
     };
