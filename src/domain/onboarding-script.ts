@@ -3,26 +3,29 @@
  *
  * Pure domain module (zero React/DOM imports; Local / Node / D1 isomorphic).
  *
- * Curated Opening Arc (0-coin start, event-first playable tutorial, choice-rich):
+ * Curated Opening Arc (0-coin start, 2-pack launch -> Event #1 trial w/ retry):
  *   0. First Arrival (0 coins) -> 伊妲 introduces the 3-step loop
  *   1. Starter Pack (free)     -> 022 脱拉A梦 [A · slot · blank, no sub-affix]
- *   2. Place 022 & Claim       -> primed 1/3 ready (+16 coins, gauge 15/30)
+ *   2. Place 022 & Claim       -> primed 1/3 ready (+16 coins, gauge 15/45)
  *   3. Paid Pack #1 (-10)      -> 607 万金礼券 [H · item] instant +15 coins!
- *                                 (wallet 21, gauge 30/30 READY immediately!)
- *   4. Event #1 (Interactive)  -> 《林间遇马 · 泡泡马的气球试炼》:
+ *                                 (wallet 21, gauge 30/45)
+ *   4. Paid Pack #2 (-10)      -> 051 掌上飞龙 [S · slot] S-rank reveal burst!
+ *                                 (wallet 11, gauge 45/45 READY immediately!)
+ *   5. Event #1 (Interactive)  -> 《林间遇马 · 泡泡马的气球试炼》:
  *                                 Play the live White/Red Balloon Inflation
- *                                 mini-game FIRST -> scatter coins (+10..38)
- *                                 -> capture & earn 585 泡泡马 [C · blank]!
- *   5. Place 585 & Play        -> Place 585 into Book! #2 -> inflate on
+ *                                 trial -> stop before pop to scatter coins &
+ *                                 capture 585 泡泡马 [C · blank]; if popped,
+ *                                 spend 3 coins to retry right inside the event!
+ *   6. Place 585 & Play        -> Place 585 into Book! #2 -> inflate on
  *                                 workbench (+15 gauge -> 15/30)
- *   6. Paid Pack #2 (-10)      -> 051 掌上飞龙 [S · slot] S-rank reveal burst!
- *                                 (gauge 30/30 READY!)
- *   7. Event #2 (Choice)       -> 《林间的星光刻铭台》: pick 1 of 3 affixes
+ *   7. Place 051 & Combo       -> Place S-rank 051 into Book! #3 (3/3 full!)
+ *                                 -> trigger 051 Dragon Breath: refreshes 585
+ *                                 AND tempers it into a durable Red Bubble!
+ *                                 (+15 gauge -> 30/30 READY for Event #2!)
+ *   8. Event #2 (Choice)       -> 《林间的星光刻铭台》: pick 1 of 3 affixes
  *                                 (增幅/扩容/旅运 A) + pick target card
  *                                 (022 / 585 / 051) -> Step 2: spend 10 coins
  *                                 to fuse A -> S, OR take +20 coins!
- *   8. Place 051 & Combo       -> 3/3 full deck -> 051 refreshes 585 AND dragon
- *                                 breath tempers 585 into a durable Red Bubble!
  *   9. Paid Pack #3 (-10)      -> 673 绿球藻 [D · item · 0 page!] fits into full
  *                                 3/3 deck as a free 4th card -> graduation!
  *  10. Paid Packs #4-#8        -> Newcomer-friendly gentle pool + 1 full-art highlight
@@ -35,13 +38,13 @@ export type OnboardingStage =
   | "place_022"
   | "harvest_022"
   | "pack1_voucher"
+  | "pack2_dragon"
   | "event1_bubble"
   | "place_bubble"
   | "play_bubble"
-  | "pack2_dragon"
-  | "event2_affix"
   | "place_dragon"
   | "combo_refresh"
+  | "event2_affix"
   | "pack3_marimo"
   | "place_marimo"
   | "done";
@@ -51,13 +54,13 @@ export const ONBOARDING_STAGES: readonly OnboardingStage[] = Object.freeze([
   "place_022",
   "harvest_022",
   "pack1_voucher",
+  "pack2_dragon",
   "event1_bubble",
   "place_bubble",
   "play_bubble",
-  "pack2_dragon",
-  "event2_affix",
   "place_dragon",
   "combo_refresh",
+  "event2_affix",
   "pack3_marimo",
   "place_marimo",
   "done",
@@ -65,8 +68,17 @@ export const ONBOARDING_STAGES: readonly OnboardingStage[] = Object.freeze([
 
 export const ONBOARDING_STAGE_SET: ReadonlySet<string> = new Set(ONBOARDING_STAGES);
 
-/** Short onboarding journey threshold so 2 actions (15 + 15 = 30) launch each encounter smoothly. */
-export const ONBOARDING_FIRST_JOURNEY_MAX = 30;
+/** Short journey threshold for Encounter #1: Claim 022 (+15) + Pack #1 (+15) + Pack #2 (+15) = 45. */
+export const ONBOARDING_EVENT1_MAX = 45;
+
+/** Short journey threshold for Encounter #2: Play 585 (+15) + Trigger 051 (+15) = 30. */
+export const ONBOARDING_EVENT2_MAX = 30;
+
+/** Back-compat alias for the initial onboarding journey threshold. */
+export const ONBOARDING_FIRST_JOURNEY_MAX = ONBOARDING_EVENT1_MAX;
+
+/** Retry fee when popping a balloon during Event #1 (falls back to free if wallet < 3). */
+export const ONBOARDING_BUBBLE_RETRY_COST = 3;
 
 /** Event ID for Encounter #1: playable Bubble Horse balloon-inflation trial that awards 585. */
 export const ONBOARDING_BUBBLE_EVENT_ID = "onboarding_bubble_horse";
@@ -169,20 +181,20 @@ export function pendingOnboardingJourneyKind(
 
   if (!tut.bubbleEventDone && eventsDone === 0) {
     if (stage) {
-      if (["harvest_022", "pack1_voucher", "event1_bubble"].includes(stage)) return "bubble";
+      if (["harvest_022", "pack1_voucher", "pack2_dragon", "event1_bubble"].includes(stage)) return "bubble";
     } else if (tut.step === "harvest") {
       return "bubble";
     }
   }
   if (!tut.affixEventDone && eventsDone <= 1) {
-    if (stage && ["place_bubble", "play_bubble", "pack2_dragon", "event2_affix"].includes(stage)) {
+    if (stage && ["place_bubble", "play_bubble", "place_dragon", "combo_refresh", "event2_affix"].includes(stage)) {
       return "affix";
     }
   }
   return null;
 }
 
-/** True while waiting for either of the two short-route onboarding encounters (30-pt max). */
+/** True while waiting for either of the two short-route onboarding encounters (45-pt then 30-pt). */
 export function isOnboardingFirstJourney(bookState: OnboardingBookLike | null | undefined): boolean {
   return pendingOnboardingJourneyKind(bookState) !== null;
 }
@@ -214,15 +226,18 @@ export function resolveOnboardingStage(
   if (!deck.has("022") && tut.step === "place") return "place_022";
   if (tut.step === "harvest" && widgetActions === 0) return "harvest_022";
 
-  // Beat 2: Pack #1 -> 607 万金礼券 (+15 coins cash burst, gauge -> 30/30!)
+  // Beat 2: Pack #1 -> 607 万金礼券 (+15 coins cash burst -> 21 coins, gauge 30/45)
   if (scriptedOpened < 1 && !owned.has("607")) return "pack1_voucher";
 
-  // Beat 3: Event #1 -> Interactive Bubble Horse Balloon Trial -> awards 585 泡泡马!
+  // Beat 3: Pack #2 -> S-rank 051 掌上飞龙! (-10 -> 11 coins, gauge 45/45 READY!)
+  if (scriptedOpened < 2 && !owned.has("051")) return "pack2_dragon";
+
+  // Beat 4: Event #1 -> Interactive Bubble Horse Balloon Trial -> awards 585 泡泡马!
   if (!tut.bubbleEventDone && !owned.has("585") && eventsDone === 0) {
     return "event1_bubble";
   }
 
-  // Beat 4: Place earned 585 泡泡马 into Book! #2 & play it once on workbench (+15 gauge)
+  // Beat 5: Place earned 585 泡泡马 into Book! #2 & play it once on workbench (+15 gauge -> 15/30)
   if (owned.has("585") && !deck.has("585") && !tut.bubblePlayed && !tut.affixEventDone) {
     return "place_bubble";
   }
@@ -230,17 +245,14 @@ export function resolveOnboardingStage(
     return "play_bubble";
   }
 
-  // Beat 5: Pack #2 -> S-rank 051 掌上飞龙! (+15 gauge -> 30/30 READY!)
-  if (scriptedOpened < 2 && !owned.has("051")) return "pack2_dragon";
+  // Beat 6: Place S-rank 051 into Book! #3 & trigger Dragon-Breath refresh -> Red Bubble! (+15 gauge -> 30/30 READY!)
+  if (owned.has("051") && !deck.has("051") && !tut.comboRefreshed) return "place_dragon";
+  if (deck.has("051") && !tut.comboRefreshed) return "combo_refresh";
 
-  // Beat 6: Event #2 -> 《林间的星光刻铭台》 (Sub-affix + A->S synthesis)
+  // Beat 7: Event #2 -> 《林间的星光刻铭台》 (Sub-affix + A->S synthesis with 022/585/051 all in Book!)
   if (!tut.affixEventDone && eventsDone < 2) {
     return "event2_affix";
   }
-
-  // Beat 7: Place S-rank 051 into Book! #3 & trigger Dragon-Breath refresh -> Red Bubble!
-  if (owned.has("051") && !deck.has("051") && !tut.comboRefreshed) return "place_dragon";
-  if (deck.has("051") && !tut.comboRefreshed) return "combo_refresh";
 
   // Beat 8: Pack #3 -> 0-page 673 绿球藻 fits right into full 3/3 deck!
   if (scriptedOpened < 3 && !owned.has("673")) return "pack3_marimo";
@@ -329,81 +341,81 @@ export function getAttendantGuidance(
   switch (stage) {
     case "open_starter":
       return {
-        stage, stepNum: 1, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 1/8",
+        stage, stepNum: 1, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 1/9",
         line: "身上现在是 0 金币——先拆开免费初遇卡包，领取你的第一张伙伴卡！",
         actionHint: "点击撕开免费初遇卡包", targetPage: "shop", focusAnchor: "starter", targetCardId: "022", ctaLabel: "打开初遇包",
       };
     case "place_022":
       return {
-        stage, stepNum: 1, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 1/8",
+        stage, stepNum: 1, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 1/9",
         line: "022 脱拉A梦能定时攒金币，但放在图鉴里不会干活，快把它放进 Book! 第 1 格！",
         actionHint: "打开 Book! 放入 022 脱拉A梦", targetPage: "book", focusAnchor: "book_card", targetCardId: "022", ctaLabel: "放入 Book!",
       };
     case "harvest_022":
       return {
-        stage, stepNum: 2, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 2/8",
+        stage, stepNum: 2, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 2/9",
         line: "上岗成功！脱拉A梦已经为你攒好第一份启动金，点工作台【领取】装进钱包！",
         actionHint: "在商店工作台点击 022【领取】", targetPage: "shop", focusAnchor: "workbench_card", targetCardId: "022", ctaLabel: "去领第一桶金",
       };
     case "pack1_voucher":
       return {
-        stage, stepNum: 3, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 3/8",
+        stage, stepNum: 3, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 3/9",
         line: coins >= 10
-          ? "第一桶金到手！现在够买 10 金币的基础包了，去拆开第 1 包，顺便把首趟热气球冲满！"
+          ? "第一桶金到手！现在够买 10 金币的基础包了，去拆开第 1 包推进热气球！"
           : "攒够 10 金币就能买基础包，在工作台领一次脱拉A梦即可出发。",
-        actionHint: "购买并撕开第 1 包基础包（10 金币）", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "去拆基础包",
+        actionHint: "购买并撕开第 1 包基础包（10 金币）", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "去拆第 1 包",
+      };
+    case "pack2_dragon":
+      return {
+        stage, stepNum: 4, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 4/9",
+        line: "万金礼券当场兑付 +15 金币！趁热再拆第 2 包基础包，顶部热气球就能冲满 45/45 触发奇遇啦！",
+        actionHint: "购买并撕开第 2 包基础包冲满旅途", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "去拆第 2 包",
       };
     case "event1_bubble":
       return {
-        stage, stepNum: 4, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 4/8",
-        line: "万金礼券当场兑付 +15 金币，顶部热气球也飞满啦！快点【出发】去林间挑战野生泡泡马赢新卡！",
+        stage, stepNum: 5, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 5/9",
+        line: "竟然爆出 S 级 051 掌上飞龙，热气球也冲满 45/45 了！点【出发】挑战野生泡泡马——稳住松手就能撒金并收服它！",
         actionHint: "点击顶部旅途条【出发】体验气球试炼", targetPage: "shop", focusAnchor: "journey_bar", targetCardId: null, ctaLabel: "出发遇泡泡马",
       };
     case "place_bubble":
       return {
-        stage, stepNum: 5, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 5/8",
+        stage, stepNum: 6, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 6/9",
         line: "太厉害了，你成功收服了 585 泡泡马！快放进 Book! 第 2 格，以后随时能在商店吹气球撒金币！",
         actionHint: "打开 Book! 放入 585 泡泡马", targetPage: "book", focusAnchor: "book_card", targetCardId: "585", ctaLabel: "放入 Book!",
       };
     case "play_bubble":
       return {
-        stage, stepNum: 5, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 5/8",
-        line: "泡泡马已入驻工作台！点它再吹一次红白念泡——趁爆裂前松手撒金币（静置还会蓄成更耐久的红泡）！",
+        stage, stepNum: 6, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 6/9",
+        line: "泡泡马已入驻工作台！点它再吹一次红白念泡——趁爆裂前松手撒金币（静置 2 分钟还会蓄成更耐久的红泡）！",
         actionHint: "点击工作台 585 吹念泡撒金币", targetPage: "shop", focusAnchor: "workbench_card", targetCardId: "585", ctaLabel: "去吹红白念泡",
-      };
-    case "pack2_dragon":
-      return {
-        stage, stepNum: 6, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 6/8",
-        line: "金币鼓起来啦！趁热再去拆一包基础包，不仅有机会出稀有秘宝，还能再填满一趟奇遇旅途！",
-        actionHint: "购买并撕开第 2 包基础包", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "去拆第 2 包",
-      };
-    case "event2_affix":
-      return {
-        stage, stepNum: 6, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 6/8",
-        line: "竟然爆出 S 级 051 掌上飞龙，热气球也再次飞满！快点【出发】前往星光刻铭台，亲手铭刻并合成 S 阶副词条！",
-        actionHint: "点击顶部旅途条【出发】进入星光刻铭台", targetPage: "shop", focusAnchor: "journey_bar", targetCardId: null, ctaLabel: "出发进刻铭台",
       };
     case "place_dragon":
       return {
-        stage, stepNum: 7, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 7/8",
-        line: "副词条装好啦！现在把 S 卡 051 掌上飞龙放进 Book! 第 3 格，看看它怎么和泡泡马打出龙息连招！",
+        stage, stepNum: 7, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 7/9",
+        line: "刚刚开出的 S 卡 051 掌上飞龙还没上场呢！快放进 Book! 第 3 格，看看它怎么和泡泡马打出龙息连招！",
         actionHint: "打开 Book! 放入 051 掌上飞龙", targetPage: "book", focusAnchor: "book_card", targetCardId: "051", ctaLabel: "放入第 3 格",
       };
     case "combo_refresh":
       return {
-        stage, stepNum: 7, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 7/8",
-        line: "泡泡马还在冷却？点工作台 S 卡 051【刷新冷却】，龙息不仅立刻复活它，还会把念泡淬成更耐久的红泡！",
+        stage, stepNum: 7, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 7/9",
+        line: "泡泡马还在冷却？点工作台 S 卡 051【刷新冷却】，龙息不仅立刻复活它并淬成红泡，还能把下一趟奇遇冲满！",
         actionHint: "点击 051【刷新冷却】触发龙息红泡连招", targetPage: "shop", focusAnchor: "workbench_card", targetCardId: "051", ctaLabel: "发动飞龙连招",
+      };
+    case "event2_affix":
+      return {
+        stage, stepNum: 8, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 8/9",
+        line: "龙息把泡泡马淬成超耐久红泡，热气球也冲满 30/30 啦！点【出发】前往星光刻铭台，给心仪卡牌铭刻并合成 S 阶副词条！",
+        actionHint: "点击顶部旅途条【出发】进入星光刻铭台", targetPage: "shop", focusAnchor: "journey_bar", targetCardId: null, ctaLabel: "出发进刻铭台",
       };
     case "pack3_marimo":
       return {
-        stage, stepNum: 8, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 8/8",
-        line: "红泡连招太帅了！Book! 的 3 页已经满编，再去开一包基础包，给你看个 0 页不占槽的惊喜伙伴！",
-        actionHint: "购买并撕开第 3 包基础包", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "去开第 3 包",
+        stage, stepNum: 9, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 9/9",
+        line: "副词条装好、Book! 3 页也已满编！再去拆第 3 包基础包，给你看个 0 页不占槽的惊喜伙伴（别忘了顺手吹掉红泡）！",
+        actionHint: "购买并撕开第 3 包基础包", targetPage: "shop", focusAnchor: "pack_counter", targetCardId: null, ctaLabel: "去拆第 3 包",
       };
     case "place_marimo":
       return {
-        stage, stepNum: 8, totalSteps: 8, speaker: "接待员 · 伊妲", badge: "新手指引 8/8",
+        stage, stepNum: 9, totalSteps: 9, speaker: "接待员 · 伊妲", badge: "新手指引 9/9",
         line: "就算 Book! 页数紧巴巴，673 绿球藻也只占 0 页！快把它放进第 4 格，4 张卡同场一起干活！",
         actionHint: "打开 Book! 免费塞入 0 页绿球藻", targetPage: "book", focusAnchor: "book_card", targetCardId: "673", ctaLabel: "0 页放进 Book!",
       };

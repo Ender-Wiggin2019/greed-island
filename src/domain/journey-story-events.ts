@@ -76,6 +76,7 @@ import {
 import {
   ONBOARDING_AFFIX_EVENT_ID,
   ONBOARDING_BUBBLE_EVENT_ID,
+  ONBOARDING_BUBBLE_RETRY_COST,
 } from "./onboarding-script.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import {
@@ -259,6 +260,8 @@ export interface JourneyEventMinigameView {
   maxCoins: number;
   popCoins: number;
   captureCardId?: string | null;
+  attempt?: number;
+  retryCost?: number;
 }
 
 export interface JourneyMinigameInput {
@@ -285,6 +288,7 @@ export interface JourneyEventView {
   featuredCardId: string | null;
   featuredCardName: string | null;
   narration: string;
+  node?: string;
   step: number;
   steps: number;
   mode: string;
@@ -1267,7 +1271,19 @@ function rotateChoicesBySeed(choices: JourneyChoiceView[], seed: number): Journe
   return [...choices.slice(offset), ...choices.slice(0, offset)];
 }
 
-/* 新手首遇事件 · 林间遇马 · 泡泡马的气球试炼（互动充念吹大红白气球，撒落金币并收服 585 泡泡马） */
+function bubbleTrialAttemptOf(state: JourneyEventState): number {
+  const flag = state.flags.find((f) => f.startsWith("attempt:"));
+  return Math.max(1, int(flag ? flag.slice(8) : 1, 1));
+}
+
+function bubbleTrialColorOf(state: JourneyEventState, attempt: number): BubbleBalloonColor {
+  const roll = Math.abs(int(state.seed) + (attempt - 1) * 7) % 10;
+  // First attempt: 30% Red / 70% White; Retries: 50% Red / 50% White for rewarding mastery!
+  const redThreshold = attempt >= 2 ? 5 : 3;
+  return roll < redThreshold ? "red" : "white";
+}
+
+/* 新手首遇事件 · 林间遇马 · 泡泡马的气球试炼（爆前松手撒金并收服 585；充爆失败可花 3 金币重吹） */
 const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
   id: ONBOARDING_BUBBLE_EVENT_ID,
   title: "林间遇马 · 泡泡马的气球试炼",
@@ -1280,31 +1296,69 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
   steps: 1,
   weight: () => 0, // Only invoked explicitly on onboarding Encounter #1
   pickFeatured: () => "585",
-  renderNode(state) {
-    const bubbleColor: BubbleBalloonColor = Math.abs(int(state.seed)) % 10 < 3 ? "red" : "white";
+  renderNode(state, ctx) {
+    const attempt = bubbleTrialAttemptOf(state);
+    if (state.node === "retry_failed") {
+      const popFlag = state.flags.find((f) => f.startsWith("popPct:"));
+      const prevColorFlag = state.flags.find((f) => f.startsWith("prevColor:"));
+      const lastPopPct = Math.max(50, Math.min(100, int(popFlag ? popFlag.slice(7) : 82, 82)));
+      const prevColorName = prevColorFlag?.slice(10) === "red" ? "红念泡" : "白念泡";
+      const retryCost = ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST ? ONBOARDING_BUBBLE_RETRY_COST : 0;
+      return {
+        narration: `啪的一声，${prevColorName}充到 ${lastPopPct}% 炸开了！受惊的野生泡泡马退回林间草丛——${
+          retryCost > 0
+            ? `只需花 ${retryCost} 金币补足念力就能再引它出来重吹一次；下次盯着进度条，变橙红前松手就能稳稳撒金并收服它！`
+            : "伊妲顺手替你垫付了念力，免费再来一次！这次盯着进度条，变橙红前松手就能稳稳撒金并收服它！"
+        }`,
+        minigame: null,
+        choices: [
+          {
+            id: "retry_balloon",
+            label: retryCost > 0
+              ? `花 ${retryCost} 金币再试一次 · 重新引出泡泡马`
+              : "免费再试一次 · 重新引出泡泡马",
+            sublabel: "爆裂前及时松手即可撒落金币并收服「585 泡泡马」（重试刷出耐久红泡概率更高！）",
+            costs: retryCost > 0 ? [{ kind: "coins", amount: retryCost }] : [],
+            rewards: [{ kind: "card", cardId: "585", label: "成功收服 585 泡泡马" }],
+            chance: null,
+            continues: true,
+            enabled: true,
+            reason: null,
+            recommended: true,
+            tone: "exciting",
+          },
+        ],
+      };
+    }
+
+    const bubbleColor = bubbleTrialColorOf(state, attempt);
     const minCoins = bubbleColor === "red" ? 16 : 12;
     const maxCoins = bubbleColor === "red" ? 42 : 30;
-    const popCoins = bubbleColor === "red" ? 14 : 10;
     const bubbleIntro =
       bubbleColor === "red"
         ? "罕见的【红念泡】（更耐久、撒金更高）"
         : "一颗轻盈的【白念泡】（进 Book! 静置 2 分钟可蓄成更耐久红泡）";
+    const retryNote = attempt > 1
+      ? `第 ${attempt} 次挑战！`
+      : "刚出玛莎多拉城门，";
     return {
-      narration: `刚出玛莎多拉城门，野生「585 泡泡马」朝你吐出${bubbleIntro}！按住按钮或气球充念，在下方进度条泛红爆炸前松手撒落金币，即可收服它！`,
+      narration: `${retryNote}野生「585 泡泡马」朝你吐出${bubbleIntro}！按住按钮或气球充念，在进度条泛红爆裂前松手撒金就能收服它（充爆可花 ${ONBOARDING_BUBBLE_RETRY_COST} 金币重吹）！`,
       minigame: {
         kind: "bubble_balloon",
         choiceId: "balloon_finish",
         bubbleColor,
         minCoins,
         maxCoins,
-        popCoins,
+        popCoins: 0,
         captureCardId: "585",
+        attempt,
+        retryCost: ONBOARDING_BUBBLE_RETRY_COST,
       },
       choices: [
         {
           id: "balloon_finish",
           label: "充念停手 · 撒落金币并收服「585 泡泡马」",
-          sublabel: `${bubbleColor === "red" ? "红念泡 · 更耐久" : "白念泡 · 轻盈"} · 停手可得 +${minCoins}–${maxCoins} 金币（爆裂保底 +${popCoins}），必获 585 泡泡马`,
+          sublabel: `${bubbleColor === "red" ? "红念泡 · 更耐久" : "白念泡 · 轻盈"} · 停手可得 +${minCoins}–${maxCoins} 金币并收服 585 泡泡马`,
           costs: [],
           rewards: [
             { kind: "coins", amount: maxCoins, label: `至高 +${maxCoins} 金币` },
@@ -1320,12 +1374,41 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
       ],
     };
   },
-  resolveChoice(state, _choiceId, _targetCardId, ctx, delta, minigameInput) {
-    const bubbleColor: BubbleBalloonColor = Math.abs(int(state.seed)) % 10 < 3 ? "red" : "white";
+  resolveChoice(state, choiceId, _targetCardId, ctx, delta, minigameInput) {
+    const attempt = bubbleTrialAttemptOf(state);
+    if (choiceId === "retry_balloon") {
+      const retryCost = ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST ? ONBOARDING_BUBBLE_RETRY_COST : 0;
+      if (retryCost > 0) delta.coins -= retryCost;
+      const nextAttempt = attempt + 1;
+      state.flags = [
+        ...state.flags.filter((f) => !f.startsWith("attempt:")),
+        `attempt:${nextAttempt}`,
+      ];
+      delta.text = retryCost > 0
+        ? `你投出 ${retryCost} 金币重聚念力，林间草丛微动——泡泡马探出脑袋，又吐出了一颗全新的念泡！`
+        : "念力重新汇聚，林间草丛微动——泡泡马探出脑袋，又吐出了一颗全新的念泡！";
+      return { won: null, stamp: "再度挑战", nextNode: "play" };
+    }
+
+    const bubbleColor = bubbleTrialColorOf(state, attempt);
+    const popped = Boolean(minigameInput?.popped);
+    if (popped) {
+      const rawP = Number(minigameInput?.pressure);
+      const pct = Number.isFinite(rawP) ? Math.max(55, Math.min(100, Math.round(rawP * 100))) : 82;
+      state.flags = [
+        ...state.flags.filter((f) => !f.startsWith("popPct:") && !f.startsWith("prevColor:")),
+        `popPct:${pct}`,
+        `prevColor:${bubbleColor}`,
+      ];
+      const colorName = bubbleColor === "red" ? "红念泡" : "白念泡";
+      delta.text = `啪的一声，${colorName}充到 ${pct}% 爆裂了！野生泡泡马吓得躲回草丛，花 ${ONBOARDING_BUBBLE_RETRY_COST} 金币就能再试一次！`;
+      return { won: false, stamp: "充爆失败", nextNode: "retry_failed" };
+    }
+
     const payout = computeBubbleBalloonPayout({
       bubbleColor,
       pressure: minigameInput?.pressure,
-      popped: minigameInput?.popped,
+      popped: false,
     });
     delta.coins += payout.baseCoins;
     // Grant clean 585 泡泡马 (no sub-affix yet so Event #2 Starlight Shrine can inscribe & fuse it!)
@@ -1341,17 +1424,13 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
     });
     delta.highlights.push({
       kind: "buff",
-      label: payout.popped
-        ? `${colorName}爆裂抢收 · 撒落金币 +${payout.baseCoins}`
-        : `${payout.tierLabel}（${pct}%）· 撒落金币 +${payout.baseCoins}`,
+      label: `${payout.tierLabel}（${pct}%）· 撒落金币 +${payout.baseCoins}`,
       accent: "sun",
     });
-    delta.text = payout.popped
-      ? `啪的一声，${colorName}充念过头在半空炸开，漫天碎泡震落 +${payout.baseCoins} 金币！逗得泡泡马欢快地围着你打转，乖乖化作卡片「585 泡泡马」落进你的收藏！`
-      : `停手时机恰到好处！${colorName}膨胀到 ${pct}% 瞬间化作金雨撒落 +${payout.baseCoins} 金币！野生泡泡马心服口服地低头贴近，化作卡片「585 泡泡马」加入你的队伍！`;
+    delta.text = `停手时机恰到好处！${colorName}膨胀到 ${pct}% 瞬间化作金雨撒落 +${payout.baseCoins} 金币！野生泡泡马心服口服地低头贴近，化作卡片「585 泡泡马」加入你的队伍！`;
     return {
       won: true,
-      stamp: payout.popped ? "爆泡收服" : "满泡收服",
+      stamp: attempt > 1 ? "重战收服" : "满泡收服",
       nextNode: null,
     };
   },
@@ -4858,6 +4937,7 @@ export function buildJourneyEventView(
     featuredCardId: state.featuredCardId,
     featuredCardName: state.featuredCardId ? cardName(state.featuredCardId) : null,
     narration: rendered.narration,
+    node: state.node,
     step: state.step,
     steps: state.steps,
     mode: "journey",

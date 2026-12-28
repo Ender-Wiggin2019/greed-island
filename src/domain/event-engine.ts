@@ -31,7 +31,8 @@ import {
 import {
   ONBOARDING_AFFIX_EVENT_ID,
   ONBOARDING_BUBBLE_EVENT_ID,
-  ONBOARDING_FIRST_JOURNEY_MAX,
+  ONBOARDING_EVENT1_MAX,
+  ONBOARDING_EVENT2_MAX,
   isOnboardingFirstJourney,
   pendingOnboardingJourneyKind,
   type OnboardingBookLike,
@@ -417,7 +418,11 @@ export function journeyGaugeMax(
   thresholdMult = 1,
   opts?: { firstJourneyShort?: boolean },
 ): number {
-  let base = opts?.firstJourneyShort && eventsDone <= 1 ? ONBOARDING_FIRST_JOURNEY_MAX : EVENT_GAUGE_MAX;
+  let base = EVENT_GAUGE_MAX;
+  if (opts?.firstJourneyShort) {
+    if (eventsDone === 0) base = ONBOARDING_EVENT1_MAX;
+    else if (eventsDone === 1) base = ONBOARDING_EVENT2_MAX;
+  }
   if (eventsDone >= 45) base = 220;
   else if (eventsDone >= 25) base = 170;
   else if (eventsDone >= 10) base = 130;
@@ -905,13 +910,13 @@ export function triggerJourneyEvent(
   if (!intro && !confirmingPreview && bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gate.allowed)
     return meeting("collector", "clash");
 
-  // Opening onboarding encounters (two short 30-pt journeys):
-  //   1) Encounter #1: Interactive Bubble Horse Balloon Trial -> teaches balloon mechanic & awards 585!
+  // Opening onboarding encounters (45-pt Event #1 after 2 paid packs, then 30-pt Event #2):
+  //   1) Encounter #1: Interactive Bubble Horse Balloon Trial -> win 585 (or retry for 3 coins on pop!)
   //   2) Encounter #2: 2-step Starlight Affix Shrine -> teaches sub-affixes & A -> S synthesis!
   const onboardingKind = pendingOnboardingJourneyKind(bookState);
   if (onboardingKind && opts.interactive && !confirmingPreview && !intro && storyFacts.uniqueOwned < 12) {
     if (onboardingKind === "bubble") {
-      gauge.max = ONBOARDING_FIRST_JOURNEY_MAX;
+      gauge.max = ONBOARDING_EVENT2_MAX;
       gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
       bookState.eventGauge = gauge;
       return {
@@ -921,7 +926,7 @@ export function triggerJourneyEvent(
         title: "林间遇马 · 泡泡马的气球试炼",
         subtitle: "玛莎多拉林间 · 气球蓄力互动奇遇",
         narration: "刚踏出玛莎多拉城门，一匹吐着红白念泡的野生泡泡马拦住了去路！",
-        rewardText: "按住充念吹大红白气球，爆前松手撒金币并收服 585 泡泡马",
+        rewardText: "爆前松手撒金币并收服 585 泡泡马（充爆可花 3 金币重吹）",
         coinsDelta: 0,
         luckDelta: 0,
         freePacks: {},

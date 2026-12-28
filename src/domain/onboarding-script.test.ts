@@ -7,7 +7,9 @@ import {
   GENTLE_ONBOARDING_POOL_IDS,
   ONBOARDING_AFFIX_EVENT_ID,
   ONBOARDING_BUBBLE_EVENT_ID,
-  ONBOARDING_FIRST_JOURNEY_MAX,
+  ONBOARDING_BUBBLE_RETRY_COST,
+  ONBOARDING_EVENT1_MAX,
+  ONBOARDING_EVENT2_MAX,
   getCardRoleBadge,
   resolveOnboardingStage,
 } from "./onboarding-script.ts";
@@ -40,7 +42,7 @@ function createOnboardingApi(seed = 2026) {
 
 async function runFullOpeningArc(opts: {
   seed: number;
-  bubblePopped: boolean;
+  failOnceBeforeWinning: boolean;
   eventBranch: "fuse_to_s" | "take_coins";
   chosenAffixChoice: string;
   targetCardId: "022" | "585" | "051";
@@ -67,61 +69,104 @@ async function runFullOpeningArc(opts: {
     (err: { code?: string }) => err.code === "INSUFFICIENT_COINS",
   );
 
-  // Beat 2: Place 022 in Book! -> primed live widget immediately claimable (+16 coins, gauge 15/30)
+  // Beat 2: Place 022 in Book! -> primed live widget immediately claimable (+16 coins, gauge 15/45)
   const placed022 = await api("book/deck", { method: "POST", body: { deck: ["022"] } });
   assert.equal(placed022.adventure.tutorial.stage, "harvest_022");
   assert.equal(placed022.bookState.widgets?.["022"]?.charges, 1, "live widget 022 is primed immediately");
-  assert.equal(placed022.adventure.eventGauge.max, ONBOARDING_FIRST_JOURNEY_MAX);
+  assert.equal(placed022.adventure.eventGauge.max, ONBOARDING_EVENT1_MAX);
 
   const claim022 = await api("widgets/interact", { method: "POST", body: { cardId: "022", action: "primary" } });
   assert.equal(claim022.widget.coinsDelta, 16);
   assert.equal(claim022.coins, 16);
   assert.equal(claim022.session.adventure.eventGauge.current, 15);
-  assert.equal(claim022.session.adventure.eventGauge.max, 30);
+  assert.equal(claim022.session.adventure.eventGauge.max, 45);
   assert.equal(claim022.session.adventure.tutorial.stage, "pack1_voucher");
 
-  // Beat 3: Pack #1 (-10 -> 6 coins) = 607 万金礼券 (+15 -> 21 coins, gauge 30/30 READY!)
+  // Beat 3: Paid Pack #1 (-10 -> 6) = 607 万金礼券 (+15 -> 21 coins, gauge 30/45!)
   const pack1 = await api("packs/relic/open", { method: "POST" });
   assert.equal(pack1.cards[0].id, "607");
   assert.equal(pack1.instantCoins, 15);
   assert.equal(pack1.coins, 21);
   assert.equal(pack1.session.adventure.eventGauge.current, 30);
-  assert.equal(pack1.session.adventure.eventGauge.ready, true, "Event #1 reaches 30/30 right after Pack #1");
-  assert.equal(pack1.session.adventure.tutorial.stage, "event1_bubble");
+  assert.equal(pack1.session.adventure.eventGauge.ready, false, "still needs Pack #2 to reach 45/45");
+  assert.equal(pack1.session.adventure.tutorial.stage, "pack2_dragon");
 
-  // Beat 4: Event #1 -> Interactive 《林间遇马 · 泡泡马的气球试炼》 -> scatters coins & awards clean 585!
+  // Beat 4: Paid Pack #2 (-10 -> 11 coins) = S-rank 051 掌上飞龙! (gauge 45/45 READY!)
+  const pack2 = await api("packs/relic/open", { method: "POST" });
+  assert.equal(pack2.cards[0].id, "051");
+  assert.equal(pack2.coins, 11);
+  assert.equal(pack2.session.adventure.eventGauge.current, 45);
+  assert.equal(pack2.session.adventure.eventGauge.ready, true, "Event #1 reaches 45/45 right after Pack #2");
+  assert.equal(pack2.session.adventure.tutorial.stage, "event1_bubble");
+
+  // Beat 5: Event #1 -> Interactive 《林间遇马 · 泡泡马的气球试炼》
   const trig1 = await api("events/trigger", { method: "POST", body: { interactive: true } });
   assert.equal(trig1.event?.id, ONBOARDING_BUBBLE_EVENT_ID);
   assert.equal(trig1.event?.minigame?.kind, "bubble_balloon");
-  const ev1Color = trig1.event.minigame.bubbleColor as "white" | "red";
-  assert.ok(ev1Color === "white" || ev1Color === "red");
+  assert.equal(trig1.event?.minigame?.attempt, 1);
 
+  let activeEvent = trig1.event;
+  let walletBeforeWin = 11;
+
+  if (opts.failOnceBeforeWinning) {
+    // Attempt 1 pops -> stays in event at retry_failed, does NOT grant 585 yet!
+    const failed = await api("event/choose", {
+      method: "POST",
+      body: {
+        choiceId: activeEvent.minigame.choiceId,
+        pressure: 0.85,
+        popped: true,
+        bubbleColor: activeEvent.minigame.bubbleColor,
+      },
+    });
+    assert.equal(failed.ended, false, "popping in Event #1 stays in event for retry");
+    assert.equal(failed.event?.node, "retry_failed");
+    assert.equal(failed.coins, 11);
+    assert.equal(failed.outcome.delta.cards.length, 0, "failed attempt does not grant 585 yet");
+    assert.equal(failed.event.choices[0].id, "retry_balloon");
+    assert.equal(failed.event.choices[0].costs[0].amount, ONBOARDING_BUBBLE_RETRY_COST);
+
+    // Spend 3 coins to retry -> spawns fresh attempt 2!
+    const retried = await api("event/choose", {
+      method: "POST",
+      body: { choiceId: "retry_balloon" },
+    });
+    assert.equal(retried.ended, false);
+    assert.equal(retried.coins, 11 - ONBOARDING_BUBBLE_RETRY_COST);
+    assert.equal(retried.event?.minigame?.kind, "bubble_balloon");
+    assert.equal(retried.event?.minigame?.attempt, 2);
+    activeEvent = retried.event;
+    walletBeforeWin = retried.coins;
+  }
+
+  // Succeed on safe stop -> scatters coins & captures clean 585 泡泡马!
+  const winColor = activeEvent.minigame.bubbleColor as "white" | "red";
   const ev1Finish = await api("event/choose", {
     method: "POST",
     body: {
-      choiceId: trig1.event.minigame.choiceId,
-      pressure: opts.bubblePopped ? 0.84 : 0.8,
-      popped: opts.bubblePopped,
-      bubbleColor: ev1Color,
+      choiceId: activeEvent.minigame.choiceId,
+      pressure: 0.8,
+      popped: false,
+      bubbleColor: winColor,
     },
   });
   assert.equal(ev1Finish.ended, true);
   const expectedEv1Coins = computeBubbleBalloonPayout({
-    bubbleColor: ev1Color,
-    pressure: opts.bubblePopped ? 0.84 : 0.8,
-    popped: opts.bubblePopped,
+    bubbleColor: winColor,
+    pressure: 0.8,
+    popped: false,
   }).baseCoins;
   assert.equal(ev1Finish.outcome.delta.coins, expectedEv1Coins);
-  assert.equal(ev1Finish.coins, 21 + expectedEv1Coins);
+  assert.equal(ev1Finish.coins, walletBeforeWin + expectedEv1Coins);
   assert.ok(
     ev1Finish.outcome.delta.cards.some((c: { id: string }) => c.id === "585"),
-    "Event #1 grants 585 泡泡马 card",
+    "Event #1 win grants 585 泡泡马 card",
   );
   assert.equal(ev1Finish.session.bookState.v5Affixes?.["585"], undefined, "585 from Event #1 starts clean without sub-affix");
-  assert.equal(ev1Finish.session.adventure.eventGauge.max, 30, "Event #2 also uses short 30-pt onboarding gauge");
+  assert.equal(ev1Finish.session.adventure.eventGauge.max, ONBOARDING_EVENT2_MAX, "Event #2 uses short 30-pt gauge");
   assert.equal(ev1Finish.session.adventure.tutorial.stage, "place_bubble");
 
-  // Beat 5: Place earned 585 into Book! #2 -> starts White Bubble with live ripening anchor -> play once (+15 gauge)
+  // Beat 6: Place earned 585 into Book! #2 -> White Bubble ripening anchor -> play once (+15 -> 15/30)
   const placed585 = await api("book/deck", { method: "POST", body: { deck: ["022", "585"] } });
   assert.equal(placed585.adventure.tutorial.stage, "play_bubble");
   const initBubble = resolveBubbleHorseState(placed585.bookState.widgets?.["585"], getNow(), true, 1);
@@ -131,32 +176,33 @@ async function runFullOpeningArc(opts: {
   const coinsBeforeWb585 = placed585.coins;
   const play585 = await api("widgets/interact", {
     method: "POST",
-    body: {
-      cardId: "585",
-      action: "primary",
-      pressure: opts.bubblePopped ? 0.82 : 0.78,
-      popped: opts.bubblePopped,
-      bubbleColor: "white",
-    },
+    body: { cardId: "585", action: "primary", pressure: 0.78, popped: false, bubbleColor: "white" },
   });
   const expectedWbCoins = computeBubbleBalloonPayout({
     bubbleColor: "white",
-    pressure: opts.bubblePopped ? 0.82 : 0.78,
-    popped: opts.bubblePopped,
+    pressure: 0.78,
+    popped: false,
   }).baseCoins;
   assert.equal(play585.widget.coinsDelta, expectedWbCoins);
   assert.equal(play585.coins, coinsBeforeWb585 + expectedWbCoins);
   assert.equal(play585.session.adventure.eventGauge.current, 15);
-  assert.equal(play585.session.adventure.tutorial.stage, "pack2_dragon");
+  assert.equal(play585.session.adventure.tutorial.stage, "place_dragon");
 
-  // Beat 6: Pack #2 (-10) -> S-rank 051 掌上飞龙! (+15 gauge -> 30/30 READY for Event #2!)
-  const pack2 = await api("packs/relic/open", { method: "POST" });
-  assert.equal(pack2.cards[0].id, "051");
-  assert.equal(pack2.session.adventure.eventGauge.current, 30);
-  assert.equal(pack2.session.adventure.eventGauge.ready, true, "Event #2 reaches 30/30 right after Pack #2");
-  assert.equal(pack2.session.adventure.tutorial.stage, "event2_affix");
+  // Beat 7: Place S-rank 051 into Book! #3 -> Dragon Breath refreshes 585 into RED BUBBLE & fills 30/30!
+  const placed051 = await api("book/deck", { method: "POST", body: { deck: ["022", "585", "051"] } });
+  assert.equal(placed051.adventure.tutorial.stage, "combo_refresh");
 
-  // Beat 7: Event #2 -> 《林间的星光刻铭台》 (2-step Sub-Affix + A->S synthesis)
+  const refresh051 = await api("widgets/interact", { method: "POST", body: { cardId: "051", action: "primary" } });
+  assert.match(refresh051.widget.statusText, /泡泡马/);
+  assert.match(refresh051.widget.statusText, /红泡/);
+  assert.equal(refresh051.session.adventure.eventGauge.current, 30);
+  assert.equal(refresh051.session.adventure.eventGauge.ready, true, "Event #2 reaches 30/30 right after 051 combo");
+  assert.equal(refresh051.session.adventure.tutorial.stage, "event2_affix");
+  const temperedBubble = resolveBubbleHorseState(refresh051.session.bookState.widgets?.["585"], getNow(), true, 1);
+  assert.equal(temperedBubble.bubbleColor, "red", "051 dragon breath tempers 585 into a Red Bubble!");
+  assert.equal(temperedBubble.dragonTempered, true);
+
+  // Beat 8: Event #2 -> 《林间的星光刻铭台》 (2-step Sub-Affix + A->S synthesis)
   const trig2 = await api("events/trigger", { method: "POST", body: { interactive: true } });
   assert.equal(trig2.event?.id, ONBOARDING_AFFIX_EVENT_ID);
   assert.equal(trig2.event.choices.length, 3);
@@ -173,13 +219,11 @@ async function runFullOpeningArc(opts: {
   });
   assert.equal(step1.ended, false);
   assert.equal(step1.event?.choices.length, 2);
-  const aList = step1.session.bookState.v5Affixes?.[opts.targetCardId]?.unlocked || [];
-  assert.ok(aList.length >= 1);
 
   const coinsBeforeStep2 = step1.coins;
   const step2 = await api("event/choose", { method: "POST", body: { choiceId: opts.eventBranch } });
   assert.equal(step2.ended, true);
-  assert.equal(step2.session.adventure.tutorial.stage, "place_dragon");
+  assert.equal(step2.session.adventure.tutorial.stage, "pack3_marimo");
   assert.equal(step2.session.adventure.eventGauge.max, 100, "subsequent voyages return to normal 100 max");
   if (opts.eventBranch === "fuse_to_s") {
     assert.equal(step2.coins, coinsBeforeStep2 - 10);
@@ -191,19 +235,7 @@ async function runFullOpeningArc(opts: {
     assert.equal(step2.coins, coinsBeforeStep2 + 20);
   }
 
-  // Beat 8: Place S-rank 051 in Book! #3 -> Dragon-Breath refreshes 585 AND tempers it into a RED BUBBLE!
-  const placed051 = await api("book/deck", { method: "POST", body: { deck: ["022", "585", "051"] } });
-  assert.equal(placed051.adventure.tutorial.stage, "combo_refresh");
-
-  const refresh051 = await api("widgets/interact", { method: "POST", body: { cardId: "051", action: "primary" } });
-  assert.match(refresh051.widget.statusText, /泡泡马/);
-  assert.match(refresh051.widget.statusText, /红泡/);
-  assert.equal(refresh051.session.adventure.tutorial.stage, "pack3_marimo");
-  const temperedBubble = resolveBubbleHorseState(refresh051.session.bookState.widgets?.["585"], getNow(), true, 1);
-  assert.equal(temperedBubble.bubbleColor, "red", "051 dragon breath tempers 585 into a Red Bubble!");
-  assert.equal(temperedBubble.dragonTempered, true);
-
-  // Immediately play the dragon-tempered Red Bubble at high pressure (0.90) -> big scattered coins!
+  // Play the dragon-tempered Red Bubble at 90% -> huge payout!
   const redPlay = await api("widgets/interact", {
     method: "POST",
     body: { cardId: "585", action: "primary", pressure: 0.9, popped: false, bubbleColor: "red" },
@@ -211,7 +243,7 @@ async function runFullOpeningArc(opts: {
   assert.equal(redPlay.widget.meta?.bubbleColor, "red");
   assert.ok(redPlay.widget.coinsDelta >= 38, `Red Bubble at 90% pays >=38 coins (got ${redPlay.widget.coinsDelta})`);
 
-  // Beat 9: Pack #3 (-10) -> 0-page 673 绿球藻 fits right into full 3/3 deck!
+  // Beat 9: Paid Pack #3 (-10) -> 0-page 673 绿球藻 fits right into full 3/3 deck!
   const pack3 = await api("packs/relic/open", { method: "POST" });
   assert.equal(pack3.cards[0].id, "673");
   assert.equal(pack3.session.adventure.tutorial.stage, "place_marimo");
@@ -236,24 +268,58 @@ async function runFullOpeningArc(opts: {
   assert.equal(sawAlt, true, "Packs #4-#8 guarantee at least one full-art highlight");
 }
 
-test("event-first onboarding arc (Safe Balloon Stop + Fuse A->S on 585) plays from 0 coins through 4-card graduation + gentle pool", async () => {
+test("2-pack launch -> Event #1 fail & 3-coin retry -> win 585 -> 051 red-bubble combo -> Event #2 Fuse A->S -> 0-page graduation", async () => {
   await runFullOpeningArc({
     seed: 42,
-    bubblePopped: false,
+    failOnceBeforeWinning: true,
     eventBranch: "fuse_to_s",
     chosenAffixChoice: "inscribe_amplify",
     targetCardId: "585",
   });
 });
 
-test("event-first onboarding arc (Popped Balloon Consolation + Take +20 Coins on 022) completes with zero soft-lock", async () => {
+test("2-pack launch -> Event #1 first-try win -> Event #2 take +20 coins -> graduation with zero soft-lock", async () => {
   await runFullOpeningArc({
     seed: 99,
-    bubblePopped: true,
+    failOnceBeforeWinning: false,
     eventBranch: "take_coins",
     chosenAffixChoice: "inscribe_expand",
     targetCardId: "022",
   });
+});
+
+test("Event #1 falls back to free retry if player repeatedly pops below 3 coins (zero soft-lock)", async () => {
+  const { api } = createOnboardingApi(17);
+  await api("auth/guest", { method: "POST" });
+  await api("starter/open", { method: "POST" });
+  await api("book/deck", { method: "POST", body: { deck: ["022"] } });
+  await api("widgets/interact", { method: "POST", body: { cardId: "022", action: "primary" } });
+  await api("packs/relic/open", { method: "POST" });
+  await api("packs/relic/open", { method: "POST" }); // 11 coins, 45/45 ready
+  const trig = await api("events/trigger", { method: "POST", body: { interactive: true } });
+  let ev = trig.event;
+
+  // Pop & pay 3 coins three times: 11 -> 8 -> 5 -> 2 coins
+  for (let i = 0; i < 3; i += 1) {
+    const f = await api("event/choose", {
+      method: "POST",
+      body: { choiceId: ev.minigame.choiceId, pressure: 0.85, popped: true, bubbleColor: ev.minigame.bubbleColor },
+    });
+    assert.equal(f.event.choices[0].costs[0].amount, 3);
+    const r = await api("event/choose", { method: "POST", body: { choiceId: "retry_balloon" } });
+    ev = r.event;
+  }
+  assert.equal((await api("auth/me")).coins, 2);
+
+  // 4th pop with only 2 coins -> mercy free retry (0 coins)!
+  const f4 = await api("event/choose", {
+    method: "POST",
+    body: { choiceId: ev.minigame.choiceId, pressure: 0.85, popped: true, bubbleColor: ev.minigame.bubbleColor },
+  });
+  assert.equal(f4.event.choices[0].costs.length, 0, "falls back to free retry below 3 coins");
+  const r4 = await api("event/choose", { method: "POST", body: { choiceId: "retry_balloon" } });
+  assert.equal(r4.coins, 2);
+  assert.equal(r4.event.minigame.attempt, 5);
 });
 
 test("585 泡泡马 white bubble ripens into tougher higher-payout red bubble after 2 minutes", () => {

@@ -80,6 +80,8 @@ export default function BubbleBalloonGame({
   ripenTotalMs = 120_000,
   dragonTempered = false,
   cooldownText = "",
+  attempt = 1,
+  retryCost = 3,
   onComplete,
 }) {
   const { t } = useI18n();
@@ -166,31 +168,35 @@ export default function BubbleBalloonGame({
         pressure: clampedP,
         popped,
       });
-      const coins = Math.round(payout.baseCoins * safeMult);
+      const isEventFail = mode === "event" && popped;
+      const coins = isEventFail ? 0 : Math.round(payout.baseCoins * safeMult);
       setPressure(clampedP);
       setPhase(popped ? "popped" : "cashed_out");
       setResultStamp({
         popped,
         coins,
-        label: popped
-          ? t("啪！爆泡抢收")
-          : clampedP >= 0.78
-            ? t("极限悬停 · 撒落金币")
-            : clampedP >= 0.5
-              ? t("饱满停手 · 撒落金币")
-              : t("稳健落袋 · 撒落金币"),
+        isEventFail,
+        label: isEventFail
+          ? t("啪！充过头爆啦")
+          : popped
+            ? t("啪！爆泡抢收")
+            : clampedP >= 0.78
+              ? t("极限悬停 · 撒落金币")
+              : clampedP >= 0.5
+                ? t("饱满停手 · 撒落金币")
+                : t("稳健落袋 · 撒落金币"),
       });
 
       if (popped) {
         playReflectExplosion();
         playBubbleMistake();
-        playCoinScatter();
+        if (!isEventFail) playCoinScatter();
       } else {
         playBubblePop(liveColor, 2);
         playCoinScatter();
       }
 
-      const waitMs = prefersReducedMotion() ? 180 : popped ? 820 : 720;
+      const waitMs = prefersReducedMotion() ? 180 : popped ? 780 : 700;
       finishTimerRef.current = window.setTimeout(() => {
         onComplete?.(
           {
@@ -203,7 +209,7 @@ export default function BubbleBalloonGame({
         );
       }, waitMs);
     },
-    [liveColor, onComplete, safeMult, t],
+    [liveColor, mode, onComplete, safeMult, t],
   );
 
   const stepFrame = useCallback(
@@ -330,7 +336,9 @@ export default function BubbleBalloonGame({
 
   const zoneCopy =
     phase === "popped"
-      ? t("爆裂！抢收散落金币")
+      ? mode === "event"
+        ? t("充过头爆裂！可再试一次")
+        : t("爆裂！抢收散落金币")
       : phase === "cashed_out"
         ? t("停手成功！满场撒落金币")
         : !ready
@@ -354,6 +362,8 @@ export default function BubbleBalloonGame({
         ? Math.max(0, Math.min(1, 1 - ripenLeftMs / ripenTotalMs))
         : 0;
 
+  const preventContext = (e) => e.preventDefault();
+
   return (
     <div
       ref={stageRef}
@@ -364,22 +374,32 @@ export default function BubbleBalloonGame({
       data-bubble-game=""
       data-bubble-color={liveColor}
       data-bubble-phase={phase}
+      onContextMenu={preventContext}
     >
       {/* Header: Bubble Color Type + Payout Range */}
       <div className="gi-bbg-head">
-        <span className={`gi-bbg-kind is-${liveColor}`}>
-          <span className="gi-bbg-kind-dot" aria-hidden="true" />
-          {liveColor === "red"
-            ? dragonTempered
-              ? t("龙息红念泡 · 超耐久")
-              : t("红念泡 · 更加耐久")
-            : t("白念泡 · 轻盈易破")}
+        <span className="gi-bbg-head-left">
+          <span className={`gi-bbg-kind is-${liveColor}`}>
+            <span className="gi-bbg-kind-dot" aria-hidden="true" />
+            {liveColor === "red"
+              ? dragonTempered
+                ? t("龙息红念泡 · 超耐久")
+                : t("红念泡 · 更加耐久")
+              : t("白念泡 · 轻盈易破")}
+          </span>
+          {mode === "event" && attempt > 1 && (
+            <span className="gi-bbg-attempt">{t("第 {n} 次重战", { n: attempt })}</span>
+          )}
         </span>
         <span className="gi-bbg-range">
           <Coin size={13} />
           <span>{t("停手")} <b>+{minCoins}–{maxCoins}</b></span>
           <span>·</span>
-          <span>{t("爆裂保底")} +{popCoins}</span>
+          <span>
+            {mode === "event"
+              ? t("爆裂重吹 {n} 金", { n: retryCost })
+              : t("爆裂保底 +{n}", { n: popCoins })}
+          </span>
         </span>
       </div>
 
@@ -415,6 +435,7 @@ export default function BubbleBalloonGame({
             disabled={!ready || busy || finished}
             aria-label={liveColor === "red" ? t("按住为红念泡充念") : t("按住为白念泡充念")}
             onPointerDown={startHold}
+            onContextMenu={preventContext}
           >
             <span className="gi-bbg-orb-scaler" style={{ "--bbg-scale": orbScale }}>
               <span
@@ -424,7 +445,7 @@ export default function BubbleBalloonGame({
                   (finished ? " is-hidden" : "")
                 }
               >
-                <span className="gi-bbg-live-coins">
+                <span className="gi-bbg-live-coins" key={pressure > 0 ? livePayout.coins : minCoins}>
                   {ready ? `+${pressure > 0 ? livePayout.coins : minCoins}` : "--"}
                 </span>
                 <span className="gi-bbg-live-sub">
@@ -445,18 +466,19 @@ export default function BubbleBalloonGame({
           {finished && (
             <div className="gi-bbg-fx" aria-hidden="true">
               <span className={"gi-bbg-ring" + (phase === "popped" ? " is-popped" : "")} />
-              {(phase === "popped" ? SCATTER_VECTORS.slice(0, 6) : SCATTER_VECTORS).map((v, i) => (
-                <span
-                  key={`c-${i}`}
-                  className="gi-bbg-scatter-coin"
-                  style={{
-                    "--dx": `${v.dx}px`,
-                    "--dy": `${v.dy}px`,
-                    "--rot": `${v.rot}deg`,
-                    "--c-delay": `${v.delay}ms`,
-                  }}
-                />
-              ))}
+              {!(mode === "event" && phase === "popped") &&
+                (phase === "popped" ? SCATTER_VECTORS.slice(0, 6) : SCATTER_VECTORS).map((v, i) => (
+                  <span
+                    key={`c-${i}`}
+                    className="gi-bbg-scatter-coin"
+                    style={{
+                      "--dx": `${v.dx}px`,
+                      "--dy": `${v.dy}px`,
+                      "--rot": `${v.rot}deg`,
+                      "--c-delay": `${v.delay}ms`,
+                    }}
+                  />
+                ))}
               {phase === "popped" &&
                 SHARD_VECTORS.map((s, i) => (
                   <span
@@ -476,8 +498,12 @@ export default function BubbleBalloonGame({
         {resultStamp && (
           <div className={"gi-bbg-stamp " + (resultStamp.popped ? "is-popped" : "is-won")}>
             <span>{resultStamp.label}</span>
-            <Coin size={14} />
-            <span>+{resultStamp.coins}</span>
+            {!resultStamp.isEventFail && (
+              <>
+                <Coin size={14} />
+                <span>+{resultStamp.coins}</span>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -516,12 +542,15 @@ export default function BubbleBalloonGame({
           }
           disabled={!ready || busy || finished}
           onPointerDown={startHold}
+          onContextMenu={preventContext}
           data-bubble-hold-btn=""
         >
           {!ready
             ? t("泡泡马冷却中")
             : finished
-              ? t("金币结算中…")
+              ? phase === "popped" && mode === "event"
+                ? t("气球爆裂…")
+                : t("金币结算中…")
               : phase === "inflating"
                 ? t("充念中… 松手撒落 +{n} 金币", { n: livePayout.coins })
                 : phase === "paused"
@@ -546,8 +575,8 @@ export default function BubbleBalloonGame({
       {mode === "workbench" && (
         <p className="gi-bbg-tip">
           {liveColor === "red"
-            ? t("红念泡更耐久、上限更高 · 撑到橙红边缘松手即可撒金（支持空格键）")
-            : t("白泡静置 2 分钟或用 051 刷新可淬成红泡 · 也可用空格键充念")}
+            ? t("红念泡更耐久、上限更高 · 橙红边缘松手撒金最多")
+            : t("白泡静置 2 分钟或用 051 刷新可淬成更耐久红泡")}
         </p>
       )}
     </div>

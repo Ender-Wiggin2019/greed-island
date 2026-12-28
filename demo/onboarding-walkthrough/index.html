@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>贪婪之岛 · 新手前期演出截录 Demo（feat/onboarding-script-demo）</title>
+  <title>贪婪之岛 · 2包起手 × 泡泡马气球试炼（桌面 & 移动端实机截录）</title>
   <style>
     :root {
       --night-950: #120c33;
@@ -36,8 +36,8 @@
       box-shadow: 0 6px 0 var(--ink-900);
       margin-bottom: 24px;
     }
-    header.hero h1 { margin: 0 0 8px; font-size: 26px; }
-    header.hero p { margin: 0 0 12px; color: #2b2557; font-size: 15px; }
+    header.hero h1 { margin: 0 0 8px; font-size: 25px; }
+    header.hero p { margin: 0 0 12px; color: #2b2557; font-size: 14.5px; }
     .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
     .pill {
       display: inline-flex; align-items: center; gap: 6px;
@@ -56,7 +56,18 @@
       box-shadow: 0 6px 0 rgba(10, 6, 34, 0.55);
       margin-bottom: 24px;
     }
-    .card h2 { margin: 0 0 12px; font-size: 19px; color: var(--sun); }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
+    }
+    .card h2 { margin: 0; font-size: 19px; color: var(--sun); }
+    .mode-tabs { display: inline-flex; gap: 8px; }
+    .tab-btn {
+      padding: 7px 14px; border-radius: 999px;
+      border: 2px solid var(--ink-900); background: var(--night-900); color: var(--on-night);
+      font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--sun); color: var(--ink-900); box-shadow: 0 3px 0 var(--ink-900); }
     video {
       width: 100%; border-radius: 12px; border: 2.5px solid var(--ink-900);
       background: #0d0824; display: block;
@@ -67,6 +78,7 @@
       border-radius: 12px; border: 2.5px solid var(--ink-900);
       background: #0d0824; display: block; margin: 0 auto;
     }
+    .stage-frame.is-mobile { max-width: 410px; }
     .stage-bar {
       display: flex; align-items: center; justify-content: space-between;
       gap: 12px; margin-top: 14px; flex-wrap: wrap;
@@ -105,7 +117,7 @@
     .thumb:hover { transform: translateY(-2px); border-color: var(--sun); }
     .thumb.active { border-color: var(--sun); background: #33257f; box-shadow: 0 0 0 2px var(--sun); }
     .thumb img {
-      width: 100%; aspect-ratio: 16/10; object-fit: cover;
+      width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top;
       border-radius: 7px; display: block; margin-bottom: 6px;
     }
     .thumb b { display: block; font-size: 12px; color: var(--sun); }
@@ -115,35 +127,42 @@
 <body>
   <div class="wrap">
     <header class="hero">
-      <h1>贪婪之岛 · 红白气球蓄力 × 事件前置新手引导 Demo</h1>
+      <h1>贪婪之岛 · 2 包起手 × 泡泡马气球试炼（桌面 & 移动端双端实机截录）</h1>
       <p>
-        分支 <code>feat/onboarding-script-demo</code> 实机录制：0 金币起手 → 022 脱拉A梦领 +16 启动金 → 第 1 包 607 万金礼券（+15 现钞，热气球直冲 30/30）→
-        首遇《林间遇马 · 泡泡马的气球试炼》（红/白双色气球按住充念、进度条变色、爆前松手撒落金币，亲手收服 585 泡泡马）→
-        工作台体验白泡 2 分钟静置转红泡蓄力 → 第 2 包 S 级 051 掌上飞龙 → 二遇《林间的星光刻铭台》铭刻并合成 A → S 副词条 →
-        051 龙息刷新冷却并把泡泡马直接淬成超耐久红泡（单次撒落 +45 金币）→ 第 3 包 0 页 673 绿球藻满编入槽毕业。
+        分支 <code>feat/onboarding-script-demo</code> 实机录制：0 金币起手 → 022 脱拉A梦领 +16 金币（15/45）→ 第 1 包 607 万金礼券（+15 现钞，30/45）→ 第 2 包 S 级 051 掌上飞龙（45/45 满格！）→
+        首遇《林间遇马 · 泡泡马的气球试炼》（爆前松手撒金并收服 585 泡泡马；充爆失败留场花 3 金币重吹，钱不足保底免费重吹）→
+        工作台体验白泡 2 分钟转红泡蓄力 → 051 龙息刷新并淬成超耐久红泡（30/30 满格）→ 二遇《林间的星光刻铭台》铭刻并合成 A→S → 红泡爆发撒落 +41 金币 → 第 3 包 0 页 673 绿球藻满编入槽毕业。
       </p>
       <div class="meta-pills">
-        <span class="pill">事件前置教学 · 先玩再得 585 泡泡马</span>
-        <span class="pill coral">红白双色气球 · 进度条变色 · 爆前松手撒金币</span>
+        <span class="pill">连开 2 包直冲 45/45 触发事件 #1</span>
+        <span class="pill coral">充爆失败花 3 金币重吹 · 成功收服 585</span>
         <span class="pill sea">白泡静置 2 分钟转红泡 / 051 龙息直淬红泡</span>
-        <span class="pill leaf">星光刻铭台 A→S 合成 × 0 页绿球藻毕业</span>
+        <span class="pill leaf">桌面 1280×860 + 手机 390×844 双端全通验证</span>
       </div>
     </header>
 
     <section class="card">
-      <h2>全流程演出串烧视频（1280 × 860 · 实机帧串烧）</h2>
-      <video controls playsinline preload="metadata" poster="./frames/05-event1-balloon-red-idle.png">
+      <div class="card-head">
+        <h2>桌面端全流程演出串烧视频（1280 × 860 · 15 幕实机帧）</h2>
+      </div>
+      <video controls playsinline preload="metadata" poster="./frames/d08-event1-retry-attempt2.png">
         <source src="./onboarding-walkthrough.mp4" type="video/mp4" />
       </video>
     </section>
 
     <section class="card">
-      <h2>逐幕交互式分镜（支持键盘 ← / → 切换，共 20 幕实机截录）</h2>
+      <div class="card-head">
+        <h2>逐幕交互式分镜（支持键盘 ← / → 切换）</h2>
+        <div class="mode-tabs" role="tablist">
+          <button type="button" class="tab-btn active" id="tabDesktop">桌面端 1280×860（15 幕）</button>
+          <button type="button" class="tab-btn" id="tabMobile">移动端 390×844（10 幕）</button>
+        </div>
+      </div>
       <div class="stage-box">
-        <img id="stageImg" class="stage-frame" src="./frames/01-starter-022.png" alt="" />
+        <img id="stageImg" class="stage-frame" src="./frames/d01-starter-022.png" alt="" />
         <div class="stage-bar">
           <div class="stage-caption">
-            <span id="stageKicker" class="kicker">Beat 1 / 20</span>
+            <span id="stageKicker" class="kicker">1 / 15</span>
             <span id="stageWallet" class="kicker" style="background:#8ff5e8">钱包 0 金币</span>
             <h3 id="stageTitle"></h3>
             <p id="stageDesc"></p>
@@ -159,29 +178,38 @@
   </div>
 
   <script>
-    const SLIDES = [
-      { file: "01-starter-022.png", beat: "幕 1 · 免费初遇包", wallet: "0 金币", title: "0 金币起手 · 开出空白 022 脱拉A梦", desc: "卡面自带【产金】角色徽章与直白效果说明，刻意留空副词条，一键「放入 Book!」自动入驻第 1 格并预充 1/3 份可领。" },
-      { file: "02-claim-022-16coins.png", beat: "幕 2 · 第一桶金", wallet: "16 金币 · 旅途 15/30", title: "领取 022 获得 +16 金币，短旅途过半", desc: "钱包 0 → 16 金币，刚好足够买第一包 10 金币的基础包；伊妲 3/8 同步指引去拆第 1 包，顺手把 30 格首趟旅途冲满。" },
-      { file: "03-pack1-607-voucher.png", beat: "幕 3 · 付费第 1 包", wallet: "21 金币 · 旅途 30/30", title: "607 万金礼券（H · 现钞）花 10 赚 15", desc: "第 1 包开出当场兑现 +15 金币的现钞卡，钱袋立刻涨到 21 金币，同时热气球推进 +15 直达 30/30 满格。" },
-      { file: "04-event1-ready-30.png", beat: "幕 4 · 林间奇遇就绪", wallet: "21 金币 · 旅途 30/30", title: "顶部热气球亮起：《林间遇马 · 气球蓄力赢 585 泡泡马》", desc: "事件前置设计：先让玩家在奇遇里亲手玩懂泡泡马的气球蓄力玩法，再把它收服成自己的卡牌！" },
-      { file: "05-event1-balloon-red-idle.png", beat: "幕 4 · 互动事件（红泡）", wallet: "21 金币", title: "《林间遇马 · 泡泡马的气球试炼》· 随机刷出红念泡", desc: "每次随机出现白色或更耐久的红色念泡；下方配有颜色随压力渐变的进度条（海蓝 → 金黄 → 橙警 → 危红），1280×860 视口一屏完整无裁切。" },
-      { file: "06-event1-balloon-red-inflating.png", beat: "幕 4 · 充念变色（红泡）", wallet: "21 金币", title: "持续充念至 72%：红泡膨胀、进度条转橙警（+32 金币）", desc: "支持长按蓄力松手即停，也支持点按步进充气 +「见好停手」双操；红泡上限高达 +42 金币、容错区间比白泡明显更宽。" },
-      { file: "07-event1-balloon-white-inflating.png", beat: "幕 4 · 互动事件（白泡对照）", wallet: "21 金币", title: "另一局随机刷出轻盈白念泡（+12–30 金币）", desc: "白泡更轻盈、更早进入警戒色区；松手过晚爆裂也会抢收保底撒落金币（白 +10 / 红 +14），好玩刺激且绝不卡死新手。" },
-      { file: "08-event1-outcome-585.png", beat: "幕 4 · 撒落金币 + 收服卡牌", wallet: "41 金币", title: "爆前松手漫天撒金，亲手收服「585 泡泡马 [C]」！", desc: "先玩懂机制再拿到卡牌——585 泡泡马以干净无副词条状态进入收藏，为后续星光刻铭台构筑做好铺垫。" },
-      { file: "09-book-place-585.png", beat: "幕 5 · 放入 Book! 第 2 格", wallet: "41 金币", title: "将收服的 585 泡泡马放进 Book! 第 2 格", desc: "伊妲 5/8 指引打开 Book!，放入后自动保存生效，泡泡马立刻携带白泡静置蓄力计时器入驻商店工作台。" },
-      { file: "10-workbench-585-white-ripen.png", beat: "幕 5 · 工作台白泡蓄力", wallet: "41 金币", title: "白泡静置 2 分钟自动转红泡（实时蓄力条）", desc: "工作台抽屉顶部直接展示白泡转红泡倒计时进度条：可以选择等 2 分钟蓄成更耐久高金的红泡，也可以立刻按住开吹！" },
-      { file: "11-workbench-585-white-danger.png", beat: "幕 5 · 白泡高压警戒", wallet: "41 金币", title: "充念至 72% 进入危险红条「快爆了！立刻松手撒金币！」", desc: "气球放大并高频震颤，进度条染成警示深红；及时停手落袋 +23 金币，钱包升至 64 金币，旅途推进至 15/30。" },
-      { file: "12-pack2-051-s-dragon.png", beat: "幕 6 · 付费第 2 包", wallet: "54 金币 · 旅途 30/30", title: "基础包爆出 S 级指定卡「051 掌上飞龙」！", desc: "高情绪价值 S 级金光登场，同时第二趟 30/30 短旅途再度蓄满，立刻开启副词条构筑事件。" },
-      { file: "13-event2-affix-shrine.png", beat: "幕 7 · 二遇第一幕", wallet: "54 金币", title: "《林间的星光刻铭台》· 三选一明牌副词条", desc: "022、585、051 三张卡全部可选；玩家亲手挑一条 A 阶副词条（增幅 / 扩容 / 旅运）铭刻进核心卡。" },
-      { file: "14-event2-fuse-to-s.png", beat: "幕 7 · 二遇第二幕", wallet: "54 金币", title: "真抉择：花 10 金币当场合成 A→S，还是拿 +20 现钱？", desc: "把 585 泡泡马的【增幅 A (+10%)】合成升阶至【增幅 S (+18%)】，直接拉高后续每次吹气球的撒金上限！" },
-      { file: "15-event2-s-result.png", beat: "幕 7 · S 阶合成达成", wallet: "44 金币", title: "585 泡泡马晋升【增幅 S · 效果强度 +18%】", desc: "随后热气球恢复常规 100 格节奏，进入三卡联动高潮幕。" },
-      { file: "16-combo-051-ready.png", beat: "幕 8 · 龙息连招就位", wallet: "44 金币", title: "S 卡 051 上场：一键「龙息刷新 + 淬成红泡！」", desc: "泡泡马仍在 2 分 58 秒冷却中——发动 051 不仅立刻清零冷却，还用龙息当场把泡泡马淬炼成最高档的红念泡！" },
-      { file: "17-workbench-585-red-tempered.png", beat: "幕 8 · 龙息红泡 × 增幅 S 爆发", wallet: "44 → 89 金币", title: "龙息红念泡冲到 88% 极限悬停，单次撒落 +45 金币！", desc: "051 淬红泡 × 星光刻铭台增幅 S（+18%）双重叠加，上限涨至 +50 金币，88% 极限停手一口气撒出 +45 金币！" },
-      { file: "18-pack3-673-zero-page.png", beat: "幕 9 · 付费第 3 包", wallet: "79 金币", title: "673 绿球藻（D · 0页）压轴登场", desc: "3/3 页已满时开出 0 页绿球藻，直观点明「0 页不占槽，免费入驻第 4 格」规则。" },
-      { file: "19-graduated-4cards.png", beat: "毕业 · 4 卡同场生效", wallet: "79 金币 · 旅途 45/100", title: "022 + 585（增幅S）+ 051 + 673 四卡同场，伊妲优雅退场", desc: "零弹窗干扰自然衔接「下一目标：收录 5/10 种卡牌解锁咒语包与念力对决」，后续 4–8 包由新手温和池护航。" },
-      { file: "20-mobile-check.png", beat: "移动端适配检验", wallet: "390 × 844", title: "手机竖屏气球抽屉零横向溢出、排版紧凑清晰", desc: "390×844 实机验证：气球画布、进度条、冷却状态与底部提示均完整对齐，无任何裁切或遮挡。" },
+    const DESKTOP_SLIDES = [
+      { file: "d01-starter-022.png", beat: "幕 1 · 免费初遇包", wallet: "0 金币", title: "0 金币起手 · 空白 022 脱拉A梦", desc: "卡面自带【产金】标签与直白效果说明，一键「放入 Book!」自动入驻第 1 格并预充 1/3 份立即可领。" },
+      { file: "d02-claim-022-15of45.png", beat: "幕 2 · 第一桶金", wallet: "16 金币 · 15/45", title: "领取 022 获得 +16 金币，旅途 15/45", desc: "伊妲 3/9 与顶部旅途条同步预告：「领 022 并拆 2 包基础包，即刻出发遇泡泡马」。" },
+      { file: "d03-pack1-607-buyagain.png", beat: "幕 3 · 付费第 1 包", wallet: "21 金币 · 30/45", title: "607 万金礼券当场 +15 现钞，高亮「再来一包」", desc: "买第 1 包花 10 赚 15 净赚 5 金币（钱包涨到 21），底部直接呼吸高亮「再来一包 10 金币」丝滑连开第 2 包。" },
+      { file: "d04-pack2-051-s.png", beat: "幕 4 · 付费第 2 包", wallet: "11 金币 · 45/45", title: "第 2 包爆出 S 级指定卡「051 掌上飞龙」！", desc: "开出 S 卡带来前期情绪高点，钱包余 11 金币（自带多次失败重试预算），同时热气球直冲 45/45 满格！" },
+      { file: "d05-event1-ready-45.png", beat: "幕 5 · 事件 #1 就绪", wallet: "11 金币 · 45/45", title: "连开 2 包触发首遇：《林间遇马 · 气球蓄力赢 585 泡泡马》", desc: "伊妲 5/9 与金色旅途条同步点亮出发按钮，先玩懂气球试炼再收服新卡。" },
+      { file: "d06-event1-balloon-attempt1.png", beat: "幕 5 · 气球试炼（首局）", wallet: "11 金币", title: "红白气球蓄力组件：一屏完整无裁切", desc: "随机出现白念泡或更耐久红念泡，右上直白标明「停手 +12–30 · 爆裂重吹 3 金」，下方变色压力条一目了然。" },
+      { file: "d07-event1-fail-retry-3coins.png", beat: "幕 5 · 充爆失败重试", wallet: "11 金币", title: "充到 87% 爆裂失败！留在事件内「花 3 金币再试一次」", desc: "故意充爆验证失败分支：不会直接白拿 585，而是直白提示上次充到 87% 爆裂，支持花 3 金币重引泡泡马（余额不足 3 金时自动免费保底重吹）。" },
+      { file: "d08-event1-retry-attempt2.png", beat: "幕 5 · 重战红泡", wallet: "8 金币（-3）", title: "花 3 金币开启「第 2 次重战」刷出耐久红念泡（62% 蓄力中）", desc: "重试提高红泡出现率！按住充念至 62%，气球实时膨胀并显示「+29 松手撒金」，进度条进入金黄饱满区。" },
+      { file: "d09-event1-win-585.png", beat: "幕 5 · 重战收服", wallet: "38 金币（+30）", title: "64% 及时松手漫天撒金 +30，成功收服「585 泡泡马 [C]」！", desc: "盖章「重战收服」，钱包升至 38 金币，干净无副词条的 585 泡泡马加入收藏，下趟旅途切为 30 格短途。" },
+      { file: "d10-workbench-585-ripen.png", beat: "幕 6 · 工作台白泡蓄力", wallet: "38 金币", title: "放入 Book! 第 2 格：白泡静置 2 分钟自动转红泡", desc: "抽屉内直观呈现白泡静置蓄力进度条，玩家可以等 2 分钟转红泡，也可以立刻按住吹一轮拿金币与 +15 旅途。" },
+      { file: "d11-combo-051-ready.png", beat: "幕 7 · 龙息连招", wallet: "59 金币 · 15/30", title: "S 卡 051 上场第 3 格：一键「龙息刷新 + 淬成红泡！」", desc: "发动 051 不仅瞬间清零 585 冷却、把念泡淬炼成最高档红泡，还同步把热气球冲满 30/30！" },
+      { file: "d12-event2-affix-shrine.png", beat: "幕 8 · 星光刻铭台", wallet: "59 金币 · 30/30", title: "二遇《林间的星光刻铭台》：022 / 585 / 051 三卡任选铭刻", desc: "三张主力卡全部就位，明牌三选一副词条（增幅 A / 扩容 A / 旅运 A）再选目标卡。" },
+      { file: "d13-event2-s-result.png", beat: "幕 8 · A→S 合成", wallet: "49 金币（-10）", title: "585 泡泡马合成【增幅 S · 效果强度 +18%】", desc: "花 10 金币当场体验同名副词条合成升阶（A→S），把龙息红泡上限直接拉高到 +50 金币！" },
+      { file: "d14-workbench-red-tempered.png", beat: "幕 8 · 龙息红泡爆发", wallet: "49 → 90 金币", title: "龙息红念泡 × 增幅 S 充至 78%–81%，单次撒落 +41 金币！", desc: "气球充大并进入橙警区，松手瞬间爆金入账，钱袋一口气涨到 90 金币。" },
+      { file: "d15-graduated-4cards.png", beat: "幕 9 · 0 页毕业", wallet: "80 金币 · 30/100", title: "第 3 包 0 页 673 绿球藻满编入槽，4 卡同场体面毕业", desc: "3/3 页已满仍免费放入第 4 格，伊妲优雅退场，后续第 4–8 包由新手温和池护航。" },
     ];
 
+    const MOBILE_SLIDES = [
+      { file: "m01-shop-event1-ready.png", beat: "手机端 · 45/45 就绪", wallet: "390×844 · 11 金币", title: "商店顶栏 + 伊妲 5/9 + 45/45 金色旅途条零溢出", desc: "连开 2 包后，伊妲指引卡、林间奇遇出发条与底部导航在 390×844 竖屏中层级分明、零横向溢出。" },
+      { file: "m02-event1-balloon-idle.png", beat: "手机端 · 事件 #1 一屏完显", wallet: "390×844 · 11 金币", title: "《林间遇马》手机端无需滚动，一屏直达按住按钮！", desc: "专为移动端收紧顶部头图与画布高度，气球、变色压力条与 48px 大拇指按住按钮一屏完整呈现，屏蔽长按系统菜单。" },
+      { file: "m03-event1-fail-retry.png", beat: "手机端 · 充爆花 3 金重试", wallet: "390×844 · 11 金币", title: "75% 爆裂失败 → 卡片直出「花 3 金币再试一次」", desc: "手机端失败提示与 -3 金币重试按钮触控区宽大、文案清晰无换行挤压。" },
+      { file: "m04-event1-win-585.png", beat: "手机端 · 重战收服 585", wallet: "390×844 · 28 金币", title: "第 2 次重战 59% 松手撒金 +20，收服「585 泡泡马」", desc: "奖励卡片、重战收服印章与「收下启程」主按钮在手机单屏内居中对齐。" },
+      { file: "m05-workbench-585-ripen.png", beat: "手机端 · 白泡蓄力抽屉", wallet: "390×844 · 28 金币", title: "工作台底部抽屉：白泡 2 分钟转红泡进度条一屏完整", desc: "390px 底部抽屉内同时容纳状态条、白泡转红泡倒计时条、气球舞台、变色进度条与 48px 充念按钮。" },
+      { file: "m06-workbench-red-inflating.png", beat: "手机端 · 龙息红泡蓄力", wallet: "390×844 · 49 金币", title: "按住充念至 76%：龙息红念泡膨胀变橙警「+33 松手撒金」", desc: "实机长按测试：手指按住无系统弹窗干扰，进度条与气球同步 60fps 反馈，松手即刻结算撒金。" },
+      { file: "m07-workbench-red-ripened.png", beat: "手机端 · 自然熟化红泡", wallet: "390×844 · 53 金币", title: "白泡静置 2 分钟自然熟化为「红泡蓄满 · 至高 +50」", desc: "实机验证 2 分钟后白泡自动转红泡，且底部提示精简为移动端友好的单行文案（移除桌面空格键提示）。" },
+      { file: "m08-event2-affix-shrine.png", beat: "手机端 · 星光刻铭台", wallet: "390×844 · 83 金币", title: "事件 #2 副词条三选一卡片手机端排版清晰", desc: "每条副词条徽章与效果说明均清晰可读，支持点词条查看完整品阶详解。" },
+      { file: "m09-pack-dock-fixed.png", beat: "手机端 · 开包底栏修复", wallet: "390×844 · 53 金币", title: "修复移动开包底栏裁切：4 按钮 100% 完整可见", desc: "通过 flex: none 与移动端紧凑间距修复后，「分享 / 查看 Book! / 收下 / 再来一包」底边保留 12px 余量零裁切。" },
+      { file: "m10-graduated-top.png", beat: "手机端 · 毕业态验证", wallet: "390×844 · 63 金币", title: "4 卡同场毕业：伊妲退场衔接「下一目标 5/10」", desc: "完整走通 390×844 全流程零报错、零横向溢出，长线目标条自然接力。" },
+    ];
+
+    let mode = "desktop";
     let idx = 0;
     const stageImg = document.getElementById("stageImg");
     const stageKicker = document.getElementById("stageKicker");
@@ -189,33 +217,56 @@
     const stageTitle = document.getElementById("stageTitle");
     const stageDesc = document.getElementById("stageDesc");
     const thumbs = document.getElementById("thumbs");
+    const tabDesktop = document.getElementById("tabDesktop");
+    const tabMobile = document.getElementById("tabMobile");
+
+    function slides() { return mode === "desktop" ? DESKTOP_SLIDES : MOBILE_SLIDES; }
+
+    function buildThumbs() {
+      thumbs.innerHTML = "";
+      slides().forEach((s, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "thumb";
+        btn.innerHTML = `<img src="./frames/${s.file}" alt="" loading="lazy" /><b>${i + 1}. ${s.beat}</b><span>${s.title}</span>`;
+        btn.addEventListener("click", () => { idx = i; render(); stageImg.scrollIntoView({ behavior: "smooth", block: "nearest" }); });
+        thumbs.appendChild(btn);
+      });
+    }
 
     function render() {
-      const s = SLIDES[idx];
+      const list = slides();
+      const s = list[idx];
       stageImg.src = "./frames/" + s.file;
       stageImg.alt = s.title;
-      stageKicker.textContent = `${idx + 1} / ${SLIDES.length} · ${s.beat}`;
+      stageImg.classList.toggle("is-mobile", mode === "mobile");
+      stageKicker.textContent = `${idx + 1} / ${list.length} · ${s.beat}`;
       stageWallet.textContent = s.wallet;
       stageTitle.textContent = s.title;
       stageDesc.textContent = s.desc;
       thumbs.querySelectorAll(".thumb").forEach((el, i) => el.classList.toggle("active", i === idx));
     }
 
-    SLIDES.forEach((s, i) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "thumb";
-      btn.innerHTML = `<img src="./frames/${s.file}" alt="" loading="lazy" /><b>${i + 1}. ${s.beat}</b><span>${s.title}</span>`;
-      btn.addEventListener("click", () => { idx = i; render(); stageImg.scrollIntoView({ behavior: "smooth", block: "nearest" }); });
-      thumbs.appendChild(btn);
-    });
+    function switchMode(nextMode) {
+      if (mode === nextMode) return;
+      mode = nextMode;
+      idx = 0;
+      tabDesktop.classList.toggle("active", mode === "desktop");
+      tabMobile.classList.toggle("active", mode === "mobile");
+      buildThumbs();
+      render();
+    }
 
-    document.getElementById("prevBtn").addEventListener("click", () => { idx = (idx - 1 + SLIDES.length) % SLIDES.length; render(); });
-    document.getElementById("nextBtn").addEventListener("click", () => { idx = (idx + 1) % SLIDES.length; render(); });
+    tabDesktop.addEventListener("click", () => switchMode("desktop"));
+    tabMobile.addEventListener("click", () => switchMode("mobile"));
+    document.getElementById("prevBtn").addEventListener("click", () => { const n = slides().length; idx = (idx - 1 + n) % n; render(); });
+    document.getElementById("nextBtn").addEventListener("click", () => { const n = slides().length; idx = (idx + 1) % n; render(); });
     window.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft") { idx = (idx - 1 + SLIDES.length) % SLIDES.length; render(); }
-      if (e.key === "ArrowRight") { idx = (idx + 1) % SLIDES.length; render(); }
+      const n = slides().length;
+      if (e.key === "ArrowLeft") { idx = (idx - 1 + n) % n; render(); }
+      if (e.key === "ArrowRight") { idx = (idx + 1) % n; render(); }
     });
+    buildThumbs();
     render();
   </script>
 </body>

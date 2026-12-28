@@ -1135,19 +1135,42 @@ export default function EventStage({
       if (!mountedRef.current) return;
       const outcome = res?.outcome || null;
       const ended = Boolean(res?.ended);
-      setPickingChoice(null);
-      setSelectedTargetId(null);
-      setCommittingChoiceId(null);
-      setResult({ outcome, ended, next: res?.event || null, choiceId: choice.id });
-      setPhase("outcome");
-
+      const nextEventView = res?.event || null;
       const g = outcomeGains(outcome);
+
       if (g.coins !== 0) {
         setPurseDelta({ amount: g.coins, id: Date.now() });
         scheduleTimer(() => {
           if (mountedRef.current) setPurseDelta(null);
         }, 1250);
       }
+
+      // Seamless in-event transition for Event #1 Balloon fail -> 3-coin retry -> fresh balloon!
+      if (!ended && nextEventView && (choice.id === "retry_balloon" || nextEventView.node === "retry_failed")) {
+        setPickingChoice(null);
+        setSelectedTargetId(null);
+        setCommittingChoiceId(null);
+        setResult(null);
+        setView(nextEventView);
+        setPhase("choose");
+        if (nextEventView.node === "retry_failed") {
+          setHeroPulse("lost");
+          scheduleTimer(() => {
+            if (mountedRef.current) setHeroPulse(null);
+          }, 550);
+          playBubbleMistake();
+        } else {
+          setHeroPulse(null);
+          playPageTurn();
+        }
+        return;
+      }
+
+      setPickingChoice(null);
+      setSelectedTargetId(null);
+      setCommittingChoiceId(null);
+      setResult({ outcome, ended, next: nextEventView, choiceId: choice.id });
+      setPhase("outcome");
 
       const nextPulse = outcome?.won === false || g.coins < 0 ? "lost" : "won";
       setHeroPulse(nextPulse);
@@ -1231,7 +1254,12 @@ export default function EventStage({
       }}
     >
       <article
-        className={"evm-modal" + (view.portraitId ? " is-meeting" : "") + (pickingChoice ? " is-picking" : "")}
+        className={
+          "evm-modal" +
+          (view.portraitId ? " is-meeting" : "") +
+          (pickingChoice ? " is-picking" : "") +
+          (view.minigame ? " is-minigame" : "")
+        }
         ref={modalRef}
       >
         {/* TOP HALF: Illustrated Card Art Banner + Story */}
@@ -1256,7 +1284,7 @@ export default function EventStage({
           onClose={onClose}
         />
 
-        <div className="evm-content" key={`${view.id}-${step}`}>
+        <div className="evm-content" key={`${view.id}-${step}-${view.node || "start"}-${view.minigame?.attempt ?? 1}`}>
           <section className="evm-story-head">
             {view.subtitle && <span className="evm-subtitle">{tx(view.subtitle)}</span>}
             <h2 className="gi-title evm-title">{tx(view.title)}</h2>
@@ -1301,11 +1329,14 @@ export default function EventStage({
                   <span className="gi-eyebrow">{t("互动试炼 · 按住充念吹大红白气球")}</span>
                 </div>
                 <BubbleBalloonGame
+                  key={`${view.id}-${view.minigame.attempt ?? 1}`}
                   mode="event"
                   bubbleColor={view.minigame.bubbleColor === "red" ? "red" : "white"}
                   ready={phase === "choose"}
                   busy={phase !== "choose"}
                   coinMult={1}
+                  attempt={view.minigame.attempt ?? 1}
+                  retryCost={view.minigame.retryCost ?? 3}
                   onComplete={(res, el) => {
                     const targetChoice = choices.find((c) => c.id === view.minigame?.choiceId) || choices[0];
                     if (targetChoice) {
