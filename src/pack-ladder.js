@@ -50,7 +50,9 @@ export const STEREO_ART_PACK_ID = STEREO_FULL_ART_PACK_ID;
 // Same-pack echo rewards may grant a standard full art, never another
 // premium finish. A stack of ordinary vouchers cannot buy the stereo pack.
 export function echoVoucherId(packId) {
-  return packId === STEREO_ART_PACK_ID ? "full_art" : packId;
+  if (packId === STEREO_ART_PACK_ID || packId === "stereo_ten" || packId === "full_art_ten") return "full_art";
+  if (packId === "rare_ten") return "rare";
+  return packId;
 }
 
 /* ---------- The ladder ---------- */
@@ -150,28 +152,71 @@ const SPECIAL_PACK_META = Object.freeze({
 });
 
 /**
- * PACK_LADDER entry:
- * { id, name (short name), en, cost, cardsPerPack, packWeight, eventGaugeGain, altMeterGain, altChance,
- *   luckScale, dupExpMult, filter, cardType?, ranks?, forceAlt, affixTable?, affixFloor?, starterUnlocked,
- *   matchAll, unlock: [{kind, target, cards?, label}], gift }
- * filter ∈ slot_item (regular slot + item) | themed (THEMED table) | spell | slot | rare (cardType + ranks)
+ * 3 Endgame Rare 10-Pull Packs unlocked by single-harvest coin OR max-card-mult breakthroughs.
+ * Kept separate from the 8-pack standard `PACK_LADDER` so starter progression, dex pacing,
+ * and standard 8-pack tests stay cleanly decoupled.
  */
-export const PACK_LADDER = Object.freeze(LADDER_SOURCE.map((pack) => Object.freeze({
-  ...pack,
-  packWeight: Math.max(1, Math.floor(Number(pack.packWeight) || 1)),
-  eventGaugeGain: Math.max(1, Math.floor(Number(pack.eventGaugeGain) || 8)),
-  altMeterGain: Math.max(1, Math.floor(Number(pack.altMeterGain) || 4)),
-  altChance: Number.isFinite(Number(pack.altChance)) ? Math.max(0, Math.min(1, Number(pack.altChance))) : 0.04,
-  luckScale: Number.isFinite(Number(pack.luckScale)) && Number(pack.luckScale) > 0 ? Number(pack.luckScale) : 1,
-  dupExpMult: Math.max(1, Math.floor(Number(pack.dupExpMult) || 1)),
-  forceAlt: Boolean(pack.forceAlt),
-  starterUnlocked: Boolean(pack.starterUnlocked),
-  matchAll: Boolean(pack.matchAll),
-  unlock: Object.freeze([...pack.unlock]),
-  gift: Boolean(pack.gift),
-})));
+const ENDGAME_TEN_SOURCE = [
+  {
+    id: "rare_ten", name: "稀有十连包", en: "RARE TEN-PULL", cost: 850, cardsPerPack: 10,
+    packWeight: 15, eventGaugeGain: 150, altMeterGain: 100, altChance: 0.22, luckScale: 1.8, dupExpMult: 3,
+    filter: "rare", cardType: "slot", ranks: RARE_PACK_RANKS, guaranteedMinRank: "S",
+    forceAlt: false, endgame: true, starterUnlocked: false, matchAll: false, gift: true,
+    unlock: [
+      cond("bestHarvest", 500, "单次收获达到 500 金币"),
+      cond("maxCardMult", 10, "任意出战卡倍率达到 ×10"),
+    ],
+  },
+  {
+    id: "full_art_ten", name: "全幅十连包", en: "FULL ART TEN-PULL", cost: 3800, cardsPerPack: 10,
+    packWeight: 15, eventGaugeGain: 150, altMeterGain: 100, altChance: 1, luckScale: 1, dupExpMult: 2,
+    filter: "all", forceAlt: true, affixTable: "fullArt", affixFloor: "A", guaranteedHighAffix: true,
+    endgame: true, starterUnlocked: false, matchAll: false, gift: true,
+    unlock: [
+      cond("bestHarvest", 2000, "单次收获达到 2000 金币"),
+      cond("maxCardMult", 30, "任意出战卡倍率达到 ×30"),
+    ],
+  },
+  {
+    id: "stereo_ten", name: "星耀立体十连包", en: "STEREO TEN-PULL", cost: 12800, cardsPerPack: 10,
+    packWeight: 15, eventGaugeGain: 150, altMeterGain: 100, altChance: 1, luckScale: 1, dupExpMult: 2,
+    filter: "stereo", forceAlt: true, affixTable: "fullArt", affixFloor: "A", guaranteedHighAffix: true,
+    endgame: true, starterUnlocked: false, matchAll: false, gift: true,
+    unlock: [
+      cond("bestHarvest", 8000, "单次收获达到 8000 金币"),
+      cond("maxCardMult", 80, "任意出战卡倍率达到 ×80"),
+    ],
+  },
+];
 
-const LADDER_BY_ID = new Map(PACK_LADDER.map((pack) => [pack.id, pack]));
+function freezeLadderEntry(pack) {
+  return Object.freeze({
+    ...pack,
+    packWeight: Math.max(1, Math.floor(Number(pack.packWeight) || 1)),
+    eventGaugeGain: Math.max(1, Math.floor(Number(pack.eventGaugeGain) || 8)),
+    altMeterGain: Math.max(1, Math.floor(Number(pack.altMeterGain) || 4)),
+    altChance: Number.isFinite(Number(pack.altChance)) ? Math.max(0, Math.min(1, Number(pack.altChance))) : 0.04,
+    luckScale: Number.isFinite(Number(pack.luckScale)) && Number(pack.luckScale) > 0 ? Number(pack.luckScale) : 1,
+    dupExpMult: Math.max(1, Math.floor(Number(pack.dupExpMult) || 1)),
+    forceAlt: Boolean(pack.forceAlt),
+    endgame: Boolean(pack.endgame),
+    starterUnlocked: Boolean(pack.starterUnlocked),
+    matchAll: Boolean(pack.matchAll),
+    unlock: Object.freeze([...pack.unlock]),
+    gift: Boolean(pack.gift),
+  });
+}
+
+export const PACK_LADDER = Object.freeze(LADDER_SOURCE.map(freezeLadderEntry));
+export const ENDGAME_TEN_PACKS = Object.freeze(ENDGAME_TEN_SOURCE.map(freezeLadderEntry));
+export const ENDGAME_TEN_PACK_IDS = Object.freeze(ENDGAME_TEN_PACKS.map((p) => p.id));
+export const ALL_LADDER_PACKS = Object.freeze([...PACK_LADDER, ...ENDGAME_TEN_PACKS]);
+
+const LADDER_BY_ID = new Map(ALL_LADDER_PACKS.map((pack) => [pack.id, pack]));
+
+export function isEndgameTenPack(packId) {
+  return ENDGAME_TEN_PACK_IDS.includes(String(packId || ""));
+}
 
 export const RETIRED_PACK_SIZES = Object.freeze({ adventure: 3, wilds: 2 });
 export const isRetiredPack = id => Object.hasOwn(RETIRED_PACK_SIZES, id);
@@ -276,11 +321,22 @@ function toIdSet(ids) {
   return new Set();
 }
 
-/** Regular card = not gm, not event-reserved, and not on the 014 sever board. */
-export function isRegularCard(card, { severed = [] } = {}) {
+/**
+ * Whether `cardId` is allowed to roll its Full-Art variant from a pack draw.
+ * Event-limited cards can only drop Full-Art after the player has already unlocked
+ * that card's Full-Art through its trial / arena / voucher path.
+ */
+export function canRollAltForCard(cardId, unlockedAltIds = []) {
+  const id = String(cardId || "");
+  if (!RESERVED_EVENT_CARD_IDS.has(id)) return true;
+  return toIdSet(unlockedAltIds).has(id);
+}
+
+/** Regular card = not gm, not unowned event-reserved, and not on the 014 sever board. */
+export function isRegularCard(card, { severed = [], recordedCardIds = [] } = {}) {
   if (!card || card.type === "gm") return false;
   const id = String(card.id);
-  if (RESERVED_EVENT_CARD_IDS.has(id)) return false;
+  if (RESERVED_EVENT_CARD_IDS.has(id) && !toIdSet(recordedCardIds).has(id)) return false;
   return !toIdSet(severed).has(id);
 }
 
@@ -290,20 +346,41 @@ function packRanks(pack) {
   return pack.filter === "rare" ? RARE_PACK_RANKS : null;
 }
 
-/** Whether `card` can drop from `pack` (a ladder entry or any {id, filter, cardType?, ranks?} config). */
-export function cardInPackPool(card, pack, { severed = [], recordedCardIds = [] } = {}) {
-  if (pack?.id === STEREO_ART_PACK_ID) {
-    const isSlot = card?.type === "slot";
-    const isHighSpellOrItem = ["spell", "item"].includes(card?.type) && ["S", "SS"].includes(card?.rank);
-    if (!isSlot && !isHighSpellOrItem) return false;
-    const id = String(card.id);
-    const asset = PARALLAX_CARD_BY_ID.get(id);
-    // Event-exclusive cards (and their Full-Art / 3D Stereo upgrades) are earned
-    // solely through their secret island trials & map arenas — never in packs.
-    return Boolean(asset) && !asset.mapExclusive && !RESERVED_EVENT_CARD_IDS.has(id) && !toIdSet(severed).has(id);
-  }
-  if (!pack || !isRegularCard(card, { severed })) return false;
+/** Whether `card` can drop from `pack` (a ladder entry or any {id, filter, cardType?, ranks?} config).
+ *  Event-limited cards unlock into pools per variant:
+ *   - Normal copy enters regular pools once recorded in `recordedCardIds`.
+ *   - Full-Art copy enters Full-Art pools once recorded in `unlockedAltIds`.
+ *   - Stereo copy enters Stereo pools once recorded in `unlockedStereoIds`.
+ */
+export function cardInPackPool(
+  card,
+  pack,
+  { severed = [], recordedCardIds = [], unlockedAltIds = [], unlockedStereoIds = [] } = {},
+) {
+  if (!card || !pack || card.type === "gm") return false;
   const id = String(card.id);
+  const severedSet = toIdSet(severed);
+  if (severedSet.has(id)) return false;
+
+  if (pack.id === STEREO_ART_PACK_ID || pack.id === "stereo_ten") {
+    const isSlot = card.type === "slot";
+    const isHighSpellOrItem = ["spell", "item"].includes(card.type) && ["S", "SS"].includes(card.rank);
+    if (!isSlot && !isHighSpellOrItem) return false;
+    const asset = PARALLAX_CARD_BY_ID.get(id);
+    if (!asset) return false;
+    if (asset.mapExclusive || RESERVED_EVENT_CARD_IDS.has(id)) {
+      return toIdSet(unlockedStereoIds).has(id);
+    }
+    return true;
+  }
+
+  if (pack.id === "full_art" || pack.id === "full_art_ten") {
+    if (RESERVED_EVENT_CARD_IDS.has(id) && !toIdSet(unlockedAltIds).has(id)) return false;
+    const type = card.type;
+    return FULL_ART_TYPES.includes(type) && (!pack.cardType || type === pack.cardType);
+  }
+
+  if (!isRegularCard(card, { severed: severedSet, recordedCardIds })) return false;
   const type = card.type;
   let typeOk;
   switch (pack.filter) {
@@ -319,7 +396,7 @@ export function cardInPackPool(card, pack, { severed = [], recordedCardIds = [] 
       typeOk = type === (pack.cardType ?? "slot");
       break;
     case "all":
-      typeOk = pack.id !== "full_art" || (FULL_ART_TYPES.includes(type) && (!pack.cardType || type === pack.cardType));
+      typeOk = FULL_ART_TYPES.includes(type) && (!pack.cardType || type === pack.cardType);
       break;
     default:
       typeOk = type === pack.filter;
@@ -332,10 +409,22 @@ export function cardInPackPool(card, pack, { severed = [], recordedCardIds = [] 
 }
 
 /** Cards that can drop from `pack` (array, catalogue order). */
-export function packPool(cards, pack, { severed = [], recordedCardIds = [] } = {}) {
+export function packPool(
+  cards,
+  pack,
+  { severed = [], recordedCardIds = [], unlockedAltIds = [], unlockedStereoIds = [] } = {},
+) {
   if (!Array.isArray(cards) || !pack) return [];
   const severedSet = toIdSet(severed);
-  const options = { severed: severedSet, recordedCardIds };
+  const recordedSet = toIdSet(recordedCardIds);
+  const unlockedAltSet = toIdSet(unlockedAltIds);
+  const unlockedStereoSet = toIdSet(unlockedStereoIds);
+  const options = {
+    severed: severedSet,
+    recordedCardIds: recordedSet,
+    unlockedAltIds: unlockedAltSet,
+    unlockedStereoIds: unlockedStereoSet,
+  };
   return cards.filter((card) => cardInPackPool(card, pack, options));
 }
 
@@ -416,7 +505,8 @@ function normalizeFacts(facts = {}) {
     widgetCoins,
     eventsDone: count(source.eventsDone),
     harvestTotal,
-    bestHarvest: count(source.bestHarvest),
+    bestHarvest: Math.max(count(source.bestHarvest), count(source.maxSingleHarvestCoins)),
+    maxCardMult: Number.isFinite(Number(source.maxCardMult)) ? Math.max(0, Number(source.maxCardMult)) : 0,
   };
 }
 
@@ -428,6 +518,7 @@ function conditionRaw(condition, nf) {
     case "ownsAny": return (condition.cards || []).some((id) => nf.owned.has(String(id))) ? 1 : 0;
     case "slotOwned": return nf.slotOwned;
     case "bestHarvest": return nf.bestHarvest;
+    case "maxCardMult": return nf.maxCardMult;
     case "paidPacks": return nf.paidPacks;
     case "packSpend": return nf.packSpend;
     case "widgetActions": return nf.widgetActions;
@@ -521,7 +612,11 @@ function factsWithBook(bookState, facts) {
     eventsDone: source.eventsDone ?? stats.eventsDone,
     harvests: source.harvests ?? stats.harvests,
     harvestCoinsTotal: source.harvestCoinsTotal ?? stats.harvestCoinsTotal,
-    bestHarvest: source.bestHarvest ?? stats.bestHarvest,
+    bestHarvest: Math.max(count(source.bestHarvest), count(stats.bestHarvest), count(stats.maxSingleHarvestCoins)),
+    maxCardMult: Math.max(
+      Number(source.maxCardMult) || 0,
+      (Number(stats.maxCardMultX100) || 0) / 100,
+    ),
   });
 }
 
@@ -550,7 +645,7 @@ export function refreshPackUnlocks(bookState, facts = {}) {
   const pending = Array.isArray(bookState.pendingUnlocks) ? bookState.pendingUnlocks.filter(id => !isRetiredPack(id)) : [];
   const nf = factsWithBook(bookState, facts);
   const newly = [];
-  for (const pack of PACK_LADDER) {
+  for (const pack of ALL_LADDER_PACKS) {
     if (unlocked.includes(pack.id)) continue;
     if (pack.starterUnlocked) {
       unlocked.push(pack.id);
@@ -566,6 +661,31 @@ export function refreshPackUnlocks(bookState, facts = {}) {
   bookState.freePacks = freePacks;
   bookState.pendingUnlocks = pending;
   return newly;
+}
+
+/** Session payload for the 3 Endgame Rare 10-Pull packs. */
+export function endgamePackView(bookState, facts = {}) {
+  const nf = factsWithBook(bookState, facts);
+  const unlockedSet = new Set(
+    (Array.isArray(bookState?.unlockedPacks) ? bookState.unlockedPacks : []).map(String),
+  );
+  return ENDGAME_TEN_PACKS.map((pack) => {
+    const progress = progressFor(pack, nf);
+    const unlocked = unlockedSet.has(pack.id);
+    return {
+      id: pack.id,
+      name: pack.name,
+      en: pack.en,
+      cost: pack.cost,
+      cardsPerPack: pack.cardsPerPack,
+      unlocked,
+      gifted: pack.gift,
+      endgame: true,
+      matchAll: pack.matchAll,
+      conditions: progress.conditions,
+      best: unlocked ? 1 : progress.best,
+    };
+  });
 }
 
 /**

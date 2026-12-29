@@ -49,11 +49,11 @@ test("higher luck visibly increases SS/S/A odds while alt-art chance is cleanly 
   assert.equal(Number(computeEffectiveAltChance(0.04, 0).toFixed(2)), 0.04);
   assert.equal(Number(computeEffectiveAltChance(0.04, 100).toFixed(2)), 0.04);
   assert.equal(Number(computeEffectiveAltChance(0.04, 0, { altBurstMult: 2.5 }).toFixed(2)), 0.10);
-  // 013 passbook floor scales cleanly 10/20/30/40/50 by card level; 025 dice cap scales 1..5
-  assert.equal(passbookFloorForLevel(1), 10);
-  assert.equal(passbookFloorForLevel(5), 50);
-  assert.equal(riskDiceMaxChargesForLevel(1), 1);
-  assert.equal(riskDiceMaxChargesForLevel(5), 5);
+  // 013 passbook floor scales cleanly 15..51 by card level; 025 dice stays fixed 5 charges (upgrades scale rewards)
+  assert.equal(passbookFloorForLevel(1), 15);
+  assert.equal(passbookFloorForLevel(7), 51);
+  assert.equal(riskDiceMaxChargesForLevel(1), 5);
+  assert.equal(riskDiceMaxChargesForLevel(7), 5);
 });
 
 test("max luck (100/100) guarantees at least one A/S/SS card or Full-Art pull", () => {

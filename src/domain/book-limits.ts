@@ -1,10 +1,11 @@
 import type { ActiveOverlayBuff } from "./types.ts";
 
-/** The v2 Book! structural limits shared by the domain and legacy adapters. */
-export const BOOK_MAX_CARDS = 48;
-export const BOOK_MAX_PAGES = 14;
+/** The v2 Book! structural limits shared by the domain and legacy adapters.
+ *  No artificial 24-page / 48-card cap: naturally bounded by the 114 unique deckable cards. */
+export const BOOK_MAX_CARDS = 114;
+export const BOOK_MAX_PAGES = 114;
 
-/** 066 魔女的瘦身药. */
+/** 066 魔女的瘦身药 (base Lv.1 lifetime target limit; grows 3..9 across Lv.1..Lv.7). */
 export const SLIMMING_POTION_ID = "066";
 export const MAX_SLIMMING_USES = 3;
 

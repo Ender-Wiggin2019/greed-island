@@ -94,13 +94,14 @@ test("card adjustment eligibility snapshots actual ownership and acknowledgement
   assert.equal(heal.coinDelta, 25);
 
   const photo = await api("widgets/interact", post({ cardId: "056" }));
-  assert.equal(photo.coinDelta, 90);
+  // Phase B uncapped 056: Full-Art (×1.15) × 50% of 500_000 = 287_500!
+  assert.equal(photo.coinDelta, 287_500);
   assert.equal(photo.session.adventure.stats.lastBigCoinGain, 500_000);
 
   await api("adventure/ack", post({ kind: "card-adjustments", releaseIds: [releaseId], expectedUserId: "hunter" }));
   const reloaded = await api("auth/me");
   assert.equal(reloaded.bookState.cardAdjustmentNotices[releaseId].seen, true);
-  assert.equal(reloaded.coins, 500_115);
+  assert.equal(reloaded.coins, 500_000 + 25 + 287_500);
   const other = hunter({ book: { catalogUnlocked: ["056", "076", "263"] } });
   const otherSession = await other.api("auth/me");
   assert.ok(Object.values(otherSession.bookState.cardAdjustmentNotices).every((entry) => entry.cardIds.length === 0));
@@ -142,7 +143,7 @@ test("late journey preserves old ready charges and ruby cash cannot refill the t
   assert.deepEqual(cash.session.adventure.eventGauge, trip.eventGauge);
 });
 
-test("Book! persists 48 cards within the page budget and rejects excess cards or pages", async () => {
+test("Book! persists 48+ cards up to 114 within the page budget and rejects excess pages", async () => {
   const collection = Object.fromEntries(
     Array.from({ length: 65 }, (_, i) => [`${String(i + 1).padStart(3, "0")}|normal`, 1]),
   );
@@ -156,25 +157,24 @@ test("Book! persists 48 cards within the page budget and rejects excess cards or
   await api("book/deck", post({ deck }));
   const session = await api("auth/me");
   assert.deepEqual(session.book.deck, deck);
-  assert.equal(session.book.maxCards, 48);
+  assert.equal(session.book.maxCards, 114);
   assert.equal(session.book.maxCapacity, 11);
   assert.equal(session.book.usedSlots, 10);
   assert.equal(session.book.overCapacity, false);
 
-  await assert.rejects(
-    () => api("book/deck", post({ deck: [...deck, "049"] })),
-    (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.maxCards === 48 && /48 张上限/u.test(error.message),
-  );
+  // Adding a 49th card now fits smoothly (11/11 pages, no 48-card cap!)
+  await api("book/deck", post({ deck: [...deck, "049"] }));
+  assert.equal((await api("auth/me")).book.deck.length, 49);
   const mappedCardCap = errorForResponse(
-    { error: { code: "BOOK_OVER_CAPACITY", message: "出战页已达 48 张上限，请先取出其他卡牌", details: { cardCount: 49, maxCards: 48 } } },
+    { error: { code: "BOOK_OVER_CAPACITY", message: "出战页已达 114 张上限，请先取出其他卡牌", details: { cardCount: 115, maxCards: 114 } } },
     409,
   );
-  assert.match(mappedCardCap.message, /48 张上限/u);
+  assert.match(mappedCardCap.message, /114 张上限/u);
   await assert.rejects(
     () => api("book/deck", post({ deck: ["050", "051", "052", "053", "054", "055", "056"] })),
     (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.used === 7,
   );
-  assert.deepEqual((await api("auth/me")).book.deck, deck);
+  assert.equal((await api("auth/me")).book.deck.length, 49);
 });
 
 test("zero return allowance explains 0-coin journey & 263 villager settlement without clobbering duel copy", async () => {
@@ -247,7 +247,7 @@ test("066 & 071 single-bottle potions stay in deck at 0/1, recover via 036 with 
     book: { deck: ["066", "071", "036"], consumables: { "066": { remaining: 5, max: 8 } } },
   });
 
-  // 066 uses 1/1 -> 0/1, keeps card intact, recovers via 036 in 16h, up to 3 permanent targets
+  // 066 uses 1/1 -> 0/1, writes native 【扩容 A】, recovers via 036 in 16h, up to Lv.1's 3-target quota
   for (const [idx, targetCardId] of ["006", "011", "014"].entries()) {
     await api("consumables/use", post({ cardId: "066", targetCardId }));
     assert.equal(await copies(api, "066", "normal"), 1, "066 card is never deleted on depletion");
@@ -257,18 +257,18 @@ test("066 & 071 single-bottle potions stay in deck at 0/1, recover via 036 with 
       await api("widgets/interact", post({ cardId: "036", action: "repair_claim" }));
     }
   }
-  await assert.rejects(
-    () => api("widgets/interact", post({ cardId: "036", action: "repair_start", targetCardId: "066" })),
-    (error) => error.code === "SLIMMING_TARGET_LIMIT",
-  );
+  await api("widgets/interact", post({ cardId: "036", action: "repair_start", targetCardId: "066" }));
+  tick(16 * 60 * MIN + 1000);
+  await api("widgets/interact", post({ cardId: "036", action: "repair_claim" }));
   await assert.rejects(
     () => api("consumables/use", post({ cardId: "066", targetCardId: "021" })),
     (error) => error.code === "SLIMMING_TARGET_LIMIT",
   );
   const { bookState } = (await store.get()).profiles.hunter;
-  const discounts = bookState.activeOverlays.filter((overlay) => overlay.kind === "slim_zero_page");
-  assert.deepEqual(discounts.map((overlay) => overlay.targetCardId), ["006", "011", "014"]);
-  assert.ok(discounts.every((overlay) => overlay.expiresAt == null));
+  assert.deepEqual(bookState.slimmingAppliedIds, ["006", "011", "014"]);
+  for (const cid of ["006", "011", "014"]) {
+    assert.equal(bookState.v5Affixes[cid]?.unlocked?.find((a) => a.id === "expand")?.rank, "A");
+  }
 
   // 071 uses 1/1 -> 0/1, keeps card intact, recovers via 036 in 24h
   await api("consumables/use", post({ cardId: "071" }));
@@ -1217,11 +1217,11 @@ test("battle/preset decouples duel page from active Book! page and preserves idl
 test("Aquamarine amplifies the adjoining Transport Ticket and the paid price agrees with Book!", async () => {
   for (const [deck, pct, expectedCost] of [
     [["074", "266", "022"], 6, 85],
-    [["022", "074", "266"], 7, 84],
+    [["022", "673", "074", "266"], 7, 84],
     [["074", "022", "266"], 6, 85],
   ]) {
     const { api } = hunter({
-      coins: 500, collection: { "074|normal": 1, "266|normal": 1 },
+      coins: 500, collection: { "074|normal": 1, "266|normal": 1, "673|normal": 1 },
       book: { deck, schemaVersion: 6, unlockedPacks: ["relic", "rare"] },
     });
     const initial = await api("session");
@@ -1233,7 +1233,7 @@ test("Aquamarine amplifies the adjoining Transport Ticket and the paid price agr
 });
 
 test("074 scales both shop passes and charges exactly the displayed amount", async () => {
-  for (const [id, pct, cost] of [["102", 9, 82], ["110", 13, 78], ["027", 6, 85]]) {
+  for (const [id, pct, cost] of [["102", 9, 82], ["110", 13, 78], ["027", 11, 80]]) {
     const { api } = hunter({
       coins: 500, collection: { "074|normal": 1, [id + "|normal"]: 1 },
       book: { deck: ["022", "074", id], schemaVersion: 6, unlockedPacks: ["relic", "rare"] },

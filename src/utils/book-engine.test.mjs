@@ -71,16 +71,20 @@ const eq = (cid, affix) => ({ [cid]: { unlocked: [affix], equipped: [affix.id] }
 
 /* ---------- Pages ---------- */
 
-test("pages: 3 base → 4/5/6 at 12/30/60 unique; 12 legacy pages / 48 cards max", () => {
+test("pages: 3 base → 4/5/6/7/8/9 by unique cards; 114 deckable cards max", () => {
   assert.equal(BASE_BOOK_SLOTS, 3);
   assert.equal(MAX_BOOK_SLOTS, 12);
-  assert.equal(MAX_BOOK_CARDS, 48);
-  const pagesWith = (n) => evaluateBookDeck({ deck: [], ownedCardIds: new Set(slotIds.slice(0, n)), catalogById, now: 0 }).maxCapacity;
+  assert.equal(MAX_BOOK_CARDS, 114);
+  const allRegularIds = catalog.filter((c) => c.type !== "gm").map((c) => c.id);
+  const pagesWith = (n) => evaluateBookDeck({ deck: [], ownedCardIds: new Set(allRegularIds.slice(0, n)), catalogById, now: 0 }).maxCapacity;
   assert.equal(pagesWith(0), 3);
   assert.equal(pagesWith(11), 3);
   assert.equal(pagesWith(12), 4);
   assert.equal(pagesWith(30), 5);
   assert.equal(pagesWith(60), 6);
+  assert.equal(pagesWith(95), 7);
+  assert.equal(pagesWith(130), 8);
+  assert.equal(pagesWith(160), 9);
   assert.deepEqual(evaluateBookDeck({ deck: [], catalogById, now: 0 }).nextUnlock, { pages: 4, uniqueCards: 12, remaining: 12 });
 });
 
@@ -712,7 +716,7 @@ test("evaluateBookDeck: deterministic harvest preview, vault speed, growth list,
   assert.deepEqual(ev.harvestPreview, { base: 48, multiplier: 1.35, expectedCoins: 65, vaultBase: 30, ready: true });
   assert.equal(ev.hasPocket, true);
   assert.equal(ev.vaultSpeed, 1);
-  assert.equal(ev.maxCards, 48);
+  assert.equal(ev.maxCards, 114);
   const again = evaluateBookDeck({ bookState: state, ownedCardIds: owned, catalogById, now: 15 * MIN });
   assert.deepEqual(again.harvestPreview, ev.harvestPreview);
   const idle = evaluateBookDeck({ bookState: state, ownedCardIds: owned, catalogById, now: 0 });

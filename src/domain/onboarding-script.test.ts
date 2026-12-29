@@ -454,23 +454,46 @@ test("veteran saves stay done and card role badges classify key archetypes clear
 test("existing veteran saves never trigger onboarding dialogue, short journey, or scripted pack overrides", async () => {
   const { api, store } = createOnboardingApi(2027);
   await api("auth/guest", { method: "POST" });
-  const snap = await store.load();
-  // Simulate an existing player who graduated under the previous release before onboarding v2 existed
-  snap.coins = 500;
-  snap.starterClaimed = true;
-  snap.paidPacksCount = 12;
-  snap.collection = { "022|normal": 2, "009|normal": 1 };
-  snap.bookState = {
-    ...(snap.bookState || {}),
+  const snap = await store.get();
+  const profile = snap.profiles[snap.activeProfileId];
+  // Case A: Existing player who graduated under a prior release (tutorial: { step: "done" })
+  profile.coins = 500;
+  profile.starterClaimed = true;
+  profile.starterWelcomeGranted = true;
+  profile.collection = { "022|normal": 2, "009|normal": 1 };
+  profile.openings = Array.from({ length: 12 }, (_, idx) => ({
+    id: `old-pack-${idx}`,
+    packId: "relic",
+    cost: 10,
+    cards: [{ id: "022", variant: "normal" }],
+    createdAt: Date.now() - 86_400_000,
+  }));
+  profile.bookState = {
+    ...(profile.bookState || {}),
     deck: ["022", "009"],
     tutorial: { step: "done" },
     stats: { eventsDone: 4, harvests: 10, widgetActions: 10 },
     unlockedPacks: ["relic", "spell"],
   };
-  await store.save(snap);
+  await store.put(snap);
 
   const me = await api("auth/me");
   assert.equal(me.adventure.tutorial.stage, "done");
   assert.equal(me.adventure.tutorial.guidance, null);
   assert.equal(me.adventure.eventGauge.max, 100);
+
+  // Opening a basic pack as a veteran must NOT force scripted onboarding card 607
+  const veteranPack = await api("packs/relic/open", { method: "POST" });
+  assert.equal(veteranPack.session.adventure.tutorial.stage, "done");
+  assert.equal(veteranPack.session.adventure.tutorial.guidance, null);
+
+  // Case B: Legacy save with deck cards and NO tutorial field at all
+  const snap2 = await store.get();
+  const p2 = snap2.profiles[snap2.activeProfileId];
+  delete p2.bookState.tutorial;
+  await store.put(snap2);
+  const me2 = await api("auth/me");
+  assert.equal(me2.adventure.tutorial.stage, "done");
+  assert.equal(me2.adventure.tutorial.guidance, null);
+  assert.equal(me2.adventure.eventGauge.max, 100);
 });

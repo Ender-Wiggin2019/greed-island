@@ -56,6 +56,9 @@ export const BOOK_PAGE_UNLOCKS = Object.freeze([
   Object.freeze({ pages: 4, uniqueCards: 12 }),
   Object.freeze({ pages: 5, uniqueCards: 30 }),
   Object.freeze({ pages: 6, uniqueCards: 60 }),
+  Object.freeze({ pages: 7, uniqueCards: 95 }),
+  Object.freeze({ pages: 8, uniqueCards: 130 }),
+  Object.freeze({ pages: 9, uniqueCards: 160 }),
 ]);
 
 export function basePagesFor(uniqueOwned = 0) {
@@ -1412,6 +1415,12 @@ export function normalizeBookState(raw, {
   if (Number(raw.stats?.cardReforges) > 0) {
     stats.cardReforges = clampInt(raw.stats.cardReforges, 0, 1e12);
   }
+  if (Number(raw.stats?.maxSingleHarvestCoins) > 0) {
+    stats.maxSingleHarvestCoins = clampInt(raw.stats.maxSingleHarvestCoins, 0, 1e12);
+  }
+  if (Number(raw.stats?.maxCardMultX100) > 0) {
+    stats.maxCardMultX100 = clampInt(raw.stats.maxCardMultX100, 0, 1e12);
+  }
   stats.widgetActions = Math.max(stats.widgetActions, stats.harvests);
   stats.widgetCoinsTotal = Math.max(stats.widgetCoinsTotal, stats.harvestCoinsTotal);
 
@@ -1489,6 +1498,9 @@ export function normalizeBookState(raw, {
     roam,
     guideClaimedSteps: cleanIdList(raw.guideClaimedSteps, { max: 32 }),
     seriesRewardsClaimed: cleanIdList(raw.seriesRewardsClaimed, { max: 64 }),
+    ...(Array.isArray(raw.slimmingAppliedIds) && raw.slimmingAppliedIds.length > 0
+      ? { slimmingAppliedIds: cleanIdList(raw.slimmingAppliedIds, { max: 32 }) }
+      : {}),
     betaMigration,
     ...(endings ? { endings } : {}),
   };
@@ -1868,6 +1880,11 @@ export function legacyPocketView(views = [], now = Date.now()) {
       isFull: false, nextInMs: 0, nextChargeAt: null, pocketAccrualAt: null,
     };
   }
+  const effInterval = Math.max(1000, Math.round(VAULT_DEFS["022"].intervalMs / (v.speed || 1)));
+  const isFull = v.units >= v.maxUnits;
+  const nextInMs = isFull ? 0 : Math.max(0, Number(v.nextInMs) || 0);
+  const partialMs = isFull ? 0 : Math.max(0, effInterval - Math.min(effInterval, nextInMs));
+  const effAnchor = Number(now) - (v.units * effInterval + partialMs);
   return {
     unlocked: true,
     cardId: "022",
@@ -1876,11 +1893,11 @@ export function legacyPocketView(views = [], now = Date.now()) {
     coinsPerCharge: per,
     claimableCoins: v.amount,
     maxCoins: v.maxAmount,
-    intervalMs: Math.round(VAULT_DEFS["022"].intervalMs / (v.speed || 1)),
-    isFull: v.units >= v.maxUnits,
-    nextInMs: v.nextInMs || 0,
-    nextChargeAt: v.units >= v.maxUnits ? null : new Date(Number(now) + (v.nextInMs || 0)).toISOString(),
-    pocketAccrualAt: null,
+    intervalMs: effInterval,
+    isFull,
+    nextInMs,
+    nextChargeAt: isFull ? null : new Date(Number(now) + nextInMs).toISOString(),
+    pocketAccrualAt: new Date(effAnchor).toISOString(),
   };
 }
 
@@ -3303,10 +3320,10 @@ export function deckFitsBook(args = {}) {
   return !layout.slots.some((s) => s.overflow) && layout.slots.length <= MAX_BOOK_CARDS;
 }
 
-export function effectivePackCost(baseCost, discountRate = 0, { maxRate = MAX_DISCOUNT_RATE } = {}) {
+export function effectivePackCost(baseCost, discountRate = 0, { maxRate = 0.99 } = {}) {
   const safeCost = Math.max(0, Math.floor(Number(baseCost) || 0));
   if (safeCost === 0) return 0;
-  const cap = Number.isFinite(Number(maxRate)) ? Math.min(0.9, Math.max(0, Number(maxRate))) : MAX_DISCOUNT_RATE;
+  const cap = Number.isFinite(Number(maxRate)) ? Math.min(0.99, Math.max(0, Number(maxRate))) : 0.99;
   const rate = Math.min(cap, Math.max(0, Number(discountRate) || 0));
   return Math.max(1, Math.round(safeCost * (1 - rate)));
 }

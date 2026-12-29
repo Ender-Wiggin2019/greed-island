@@ -198,27 +198,28 @@ export function buildBinderEntries({
         .filter(Boolean);
       expand = v5Entry.equipped.includes("expand");
       const isMasterEgg = hasCardTag(id, "egg") && id !== "007";
-      const eggProgress = isMasterEgg ? Math.max(exp, Math.floor(Number(widgets?.[id]?.progress) || 0)) : exp;
-      const eggHatched = isMasterEgg && Boolean(widgets?.[id]?.hatched || eggProgress >= 12);
+      const eggProgress = isMasterEgg ? Math.min(12, Math.max(exp, Math.floor(Number(widgets?.[id]?.progress) || 0))) : exp;
+      const eggHatched = isMasterEgg && Boolean(widgets?.[id]?.hatched || exp >= 12);
+      const effectiveExp = isMasterEgg ? (eggHatched ? Math.max(12, exp) : eggProgress) : exp;
       primary = getPrimaryAffixView(card, {
-        exp: eggProgress,
+        exp: effectiveExp,
         hasAltArt: hasAlt,
         hatched: eggHatched,
         altBoost: altPrimaryBoost,
       });
       if (deckCard) {
-        if (isMasterEgg) {
+        if (isMasterEgg && !eggHatched) {
           growth = {
             cardId: id,
-            level: eggHatched ? 2 : 1,
-            maxLevel: 2,
-            exp: eggHatched ? 12 : Math.min(12, eggProgress),
-            nextExp: eggHatched ? null : 12,
-            stepCopies: eggHatched ? 12 : Math.min(12, eggProgress),
-            stepNeed: eggHatched ? null : 12,
-            progress: eggHatched ? 1 : Math.max(0, Math.min(1, eggProgress / 12)),
-            awakened: eggHatched,
-            maxed: eggHatched,
+            level: 1,
+            maxLevel: 7,
+            exp: eggProgress,
+            nextExp: 12,
+            stepCopies: eggProgress,
+            stepNeed: 12,
+            progress: Math.max(0, Math.min(1, eggProgress / 12)),
+            awakened: false,
+            maxed: false,
             egg: true,
             label: "孵化",
           };
@@ -232,10 +233,10 @@ export function buildBinderEntries({
             stepCopies: primary.stepCopies,
             stepNeed: primary.stepNeed,
             progress: primary.progress,
-            awakened: primary.maxed,
+            awakened: isMasterEgg ? true : primary.maxed,
             maxed: primary.maxed,
-            egg: false,
-            label: "",
+            egg: isMasterEgg,
+            label: isMasterEgg ? "觉醒" : "",
           };
         } else {
           growth = growthView(id, exp);

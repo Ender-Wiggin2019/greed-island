@@ -1,26 +1,19 @@
 /* ============================================================================
- * GREED ISLAND v2 — Consumables × 036 Repair Shop Closed-Loop Engine (v6)
+ * GREED ISLAND v2 — Consumables × 036 Repair Shop Closed-Loop Engine (v7)
  *
- * 11 finite-charge Consumable cards:
- *  - 032 黄莺糖 (5)       : Feed 1 growth card +1 copy progress (multiplied by 悟性!)
- *  - 033 荷尔蒙饼干 (10)  : 24h all affixes on 1 card temporarily upgraded to SS max rank
- *  - 064 魔女的媚药 (5)   : Next pack boosts chosen non-SS regular wishlist card weight ×8
- *  - 065 魔女的回春药 (3) : Instantly clears all active desktop widget CDs & refills 1 short output
- *  - 066 魔女的瘦身药 (1 瓶 / 每档限 3 次) : permanently discounts 1 Book! page; empty bottle recovers in 036 (16h)
- *  - 067 长老的增高药 (5) : 24h target card gains temporary Level +1 (even beyond Lv.5 -> Lv.6!)
- *  - 068 长老的精力增强药 (5): 10min manual desktop widget interactions trigger twice
- *  - 070 疯狂博士的肌肉增强剂 (5): Next Hunter Duel pierces walls & first steal grabs +1 extra card
- *  - 071 疯狂博士的费洛蒙剂 (1 瓶): Next 1 pack draws +1 extra card guaranteed (including stereo_art); empty bottle recovers in 036 (24h)
- *  - 086 挫折之弓 (10 支箭): Equipped in Duel, spend 1 arrow to cast free 离开 (100% safe escape keeping loot)
- *  - 092 影武者套票 (10 张): Instantly ready any short widget OR advance long sanctuary/egg +30%
- *
- * Rules:
- *  - Remaining drops to 0 -> card stays in collection & Book! as an empty bottle (0/max) rather than vanishing,
- *    while permanent dex completion (`catalogUnlocked` / `catalogAltUnlocked`) is preserved.
- *  - Any damaged or empty consumable (0 <= remaining < max) can be locked into 036 回收屋 for repair.
- *    Repair duration scales by card power and missing ratio (single-bottle high-impact potions take 16h–24h!).
- *    While locked inside 036, the card CANNOT be used, destroyed, or fed elsewhere.
- *  - Pulling a duplicate copy of a consumable refills remaining to full max (unless locked in 036)!
+ * 11 finite-charge Consumable cards (all grow Lv.1 -> Lv.7):
+ *  - 032 黄莺糖            : Feed 1 card +1..+4 EXP (multiplied by insight & growth aura)
+ *  - 033 荷尔蒙饼干         : 24..48h all affixes on 1 card temporarily upgraded to SS max rank
+ *  - 064 魔女的媚药         : Next pack boosts chosen non-SS wishlist card weight ×8..×20
+ *  - 065 魔女的回春药       : Instantly clears all active timed card CDs & refills 1 cycle (+0%..25% long cycle)
+ *  - 066 魔女的瘦身药       : Grants/upgrades native 【扩容】 sub-affix (A -> S -> SS) in normal affix slots
+ *                             Quota grows 3 -> 9 unique cards across Lv.1..Lv.7; bottle holds 1 -> 3 doses!
+ *  - 067 长老的增高药       : 24..48h target card gains temporary Level +1 (can exceed Lv.Max!)
+ *  - 068 长老的精力增强药   : 10..24min manual Book! interactions trigger twice
+ *  - 070 疯狂博士的肌肉增强剂: Next Hunter Duel ignores walls, first steal +1 card (+0..60 win coins)
+ *  - 071 疯狂博士的费洛蒙剂 : Next 1..4 packs draw +1 extra card guaranteed (including stereo_art)
+ *  - 086 挫折之弓           : Equipped in Duel, spend 1 arrow to cast free 离开 (+0..40 escape coins)
+ *  - 092 影武者套票         : Instantly ready any timed card OR advance long sanctuary/egg +30%..+60%
  * ============================================================================ */
 
 import type {
@@ -28,24 +21,35 @@ import type {
   BookPreset,
   BookPresetId,
   ConsumableStockEntry,
+  SubAffixId,
+  SubAffixRank,
   WidgetStateEntry,
 } from "./types.ts";
 import { PASSIVE_DECK_CARD_IDS, PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./card-tags.ts";
-import { computeCardLevelFromExp, getCatalogCard } from "./cards-catalog.ts";
-import { evaluateCardSubAffixMods } from "./sub-affixes.ts";
+import { getCatalogCard } from "./cards-catalog.ts";
+import {
+  evaluateCardSubAffixMods,
+  maxSubAffixSlots,
+  normalizeCardAffixStateV5,
+  subAffixRankOrder,
+} from "./sub-affixes.ts";
 import { cardRegistry, sanctuaryBoostMs } from "../cards/index.ts";
+import {
+  candyGrantForLevel,
+  computeCardLevelById,
+  pheromonePacksForLevel,
+  resolveCardConsumableCap,
+  resolveCardLevelValue,
+  slimmingTierForLevel,
+} from "../cards/core/growth-curves.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 import {
   canSlimCard,
   isSingleBottleConsumable,
-  MAX_SLIMMING_USES,
   permanentSlimmingTargets,
   PHEROMONE_CARD_ID,
-  PHEROMONE_PACKS_PER_BOTTLE,
   SLIMMING_POTION_ID,
-  slimmingActiveSlotCount,
-  slimmingTargets,
 } from "./book-limits.ts";
 
 const MIN_MS = 60 * 1000;
@@ -70,7 +74,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "颗",
     baseMax: 5,
     needsTarget: "growth_card",
-    effectLine: "共 5 颗：喂给 1 张卡，经验 +1（用空可在回收屋恢复）",
+    effectLine: "喂给 1 张卡牌提供经验（随等级提高颗数与经验，用空可在回收屋恢复）",
     actionLabel: "喂食糖果",
     maxRepairMs: 5 * HOUR_MS,
   }),
@@ -80,7 +84,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "块",
     baseMax: 10,
     needsTarget: "owned_card",
-    effectLine: "共 10 块：24 小时内令 1 张卡全词条升至满阶（用空可在回收屋恢复）",
+    effectLine: "令 1 张卡牌所有副词条暂时升至 SS 级（随等级延长持续时间，用空可在回收屋恢复）",
     actionLabel: "服下饼干",
     maxRepairMs: 10 * HOUR_MS,
   }),
@@ -90,7 +94,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 5,
     needsTarget: "wishlist_card",
-    effectLine: "共 5 粒：下一包大幅提升心愿卡（非 SS）出现率（用空可在回收屋恢复）",
+    effectLine: "下一包大幅提高指定非 SS 心愿卡牌的出现权重（用空可在回收屋恢复）",
     actionLabel: "亲吻药片",
     maxRepairMs: 7 * HOUR_MS,
   }),
@@ -100,18 +104,18 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 3,
     needsTarget: "none",
-    effectLine: "共 3 粒：清空全场短周期秘宝冷却并立刻推进产出（用空可在回收屋恢复）",
+    effectLine: "清空全场定时卡牌冷却并立刻推进产出（高等级额外推进长耗时蓄力）",
     actionLabel: "时光回春",
     maxRepairMs: 12 * HOUR_MS,
   }),
   "066": Object.freeze({
     cardId: "066",
     name: "魔女的瘦身药",
-    unitLabel: "瓶",
+    unitLabel: "剂",
     baseMax: 1,
     needsTarget: "owned_card",
-    effectLine: `共 1 瓶：永久令 1 张出战卡少占 1 页（每档最多 ${MAX_SLIMMING_USES} 张，空瓶可在回收屋恢复）`,
-    actionLabel: "瘦身减页",
+    effectLine: "为指定卡牌赋予或升级原生【扩容】副词条（随等级扩大张数上限与词条阶位）",
+    actionLabel: "赋予扩容",
     maxRepairMs: 16 * HOUR_MS,
   }),
   "067": Object.freeze({
@@ -120,7 +124,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 5,
     needsTarget: "owned_card",
-    effectLine: "共 5 粒：24 小时内令 1 张卡临时等级 +1（用空可在回收屋恢复）",
+    effectLine: "令 1 张卡牌临时等级 +1，可突破当前等级上限（用空可在回收屋恢复）",
     actionLabel: "增高升阶",
     maxRepairMs: 7 * HOUR_MS,
   }),
@@ -130,7 +134,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 5,
     needsTarget: "none",
-    effectLine: "共 5 粒：10 分钟内手动照料秘宝触发双倍（用空可在回收屋恢复）",
+    effectLine: "短时间内手动互动全部连续触发 2 次（用空可在回收屋恢复）",
     actionLabel: "精力爆发",
     maxRepairMs: 8 * HOUR_MS,
   }),
@@ -140,17 +144,17 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "瓶",
     baseMax: 5,
     needsTarget: "none",
-    effectLine: "共 5 瓶：下场对决无视防壁，首次偷牌多抢 1 张（用空可在回收屋恢复）",
+    effectLine: "下场猎人对决无视防壁且首次偷牌多抢 1 张（用空可在回收屋恢复）",
     actionLabel: "饮下增强",
     maxRepairMs: 6 * HOUR_MS,
   }),
   "071": Object.freeze({
     cardId: "071",
     name: "疯狂博士的费洛蒙剂",
-    unitLabel: "瓶",
+    unitLabel: "剂",
     baseMax: 1,
     needsTarget: "none",
-    effectLine: `共 1 瓶：下 ${PHEROMONE_PACKS_PER_BOTTLE} 包必多开 1 张卡（含立体全幅包，空瓶可在回收屋恢复）`,
+    effectLine: "接下来若干个卡包必定额外多开 1 张卡牌（含立体全幅包，用空可在回收屋恢复）",
     actionLabel: "喷洒吸引",
     maxRepairMs: 24 * HOUR_MS,
   }),
@@ -160,7 +164,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "支箭",
     baseMax: 10,
     needsTarget: "duel_only",
-    effectLine: "共 10 箭：装备出战后，对决中可射箭施放「离开」100% 安全脱身（用空可在回收屋恢复）",
+    effectLine: "装备出战后，对决中可射箭施放「离开」100% 安全脱身（用空可在回收屋恢复）",
     actionLabel: "拉弓射箭",
     maxRepairMs: 8 * HOUR_MS,
   }),
@@ -170,7 +174,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "张",
     baseMax: 10,
     needsTarget: "widget_card",
-    effectLine: "共 10 张：令短周期卡立刻就绪，或让长蓄力卡快进 30%（用空可在回收屋恢复）",
+    effectLine: "令定时卡牌立刻就绪，或让长耗时卡牌推进蓄力进度（用空可在回收屋恢复）",
     actionLabel: "撕票代班",
     maxRepairMs: 14 * HOUR_MS,
   }),
@@ -197,6 +201,7 @@ export interface ConsumableBookState {
   altMeter?: { value: number; max: number; lastAccrualAt: number };
   consumables?: Record<string, ConsumableStockEntry>;
   activeOverlays?: ActiveOverlayBuff[];
+  slimmingAppliedIds?: string[];
   catalogUnlocked?: string[];
   catalogAltUnlocked?: string[];
 }
@@ -215,37 +220,118 @@ function recordPermanentCatalog(
   }
 }
 
-/** Computes max capacity for a consumable card including `capacity` sub-affix bonus. */
-export function maxConsumableCharges(cardId: string, capacityBonus = 0): number {
-  const spec = getConsumableSpec(cardId);
-  if (!spec) return 0;
-  if (isSingleBottleConsumable(cardId)) return spec.baseMax;
-  return spec.baseMax + Math.max(0, Math.floor(Number(capacityBonus) || 0));
+export function consumableLevelOf(bookState: ConsumableBookState | null | undefined, cardId: string): number {
+  const rawExp = Math.max(0, Math.floor(Number(bookState?.cardExp?.[cardId]) || 0));
+  return computeCardLevelById(cardId, rawExp).level;
 }
 
-/** Ensures an owned consumable card has a valid stock entry (used on draw & v5->v6 migration). */
+/** Collects all unique card IDs counted against 066's lifetime quota (native + legacy permanent overlays). */
+export function collectSlimmingAppliedIds(bookState: ConsumableBookState | null | undefined): string[] {
+  const seen = new Set<string>();
+  if (Array.isArray(bookState?.slimmingAppliedIds)) {
+    for (const id of bookState.slimmingAppliedIds) {
+      if (id) seen.add(String(id));
+    }
+  }
+  for (const id of permanentSlimmingTargets(bookState?.activeOverlays)) {
+    if (id) seen.add(String(id));
+  }
+  return [...seen];
+}
+
+/**
+ * Lossless one-time migration of legacy permanent `slim_zero_page` overlays into
+ * native `expand` S sub-affixes in `v5Affixes`:
+ *  - If target has a free equipped slot, already has `expand` equipped, or has no other
+ *    affixes equipped -> writes/upgrades native `expand S` into `v5Affixes` and removes the legacy overlay.
+ *  - If target's equipped slots are already occupied by other affixes -> keeps the legacy
+ *    overlay read-only compatible (zero loss of existing affixes!) and records the card in `slimmingAppliedIds`.
+ */
+export function migrateLegacySlimmingOverlays(
+  bookState: ConsumableBookState,
+  altCardIds?: Set<string> | Iterable<string>,
+): { migratedIds: string[]; keptReadOnlyIds: string[] } {
+  const altSet = altCardIds instanceof Set ? altCardIds : new Set(Array.from(altCardIds ?? [], String));
+  const overlays = Array.isArray(bookState.activeOverlays) ? bookState.activeOverlays : [];
+  const applied = new Set(collectSlimmingAppliedIds(bookState));
+  const migratedIds: string[] = [];
+  const keptReadOnlyIds: string[] = [];
+  const nextOverlays: ActiveOverlayBuff[] = [];
+
+  for (const ov of overlays) {
+    if (ov?.kind !== "slim_zero_page" || ov.expiresAt || !ov.targetCardId) {
+      nextOverlays.push(ov);
+      continue;
+    }
+    const targetId = String(ov.targetCardId);
+    applied.add(targetId);
+    const hasAlt = altSet.has(targetId) || Boolean(bookState.catalogAltUnlocked?.includes(targetId));
+    const maxSlots = maxSubAffixSlots(hasAlt);
+    if (!bookState.v5Affixes || typeof bookState.v5Affixes !== "object") bookState.v5Affixes = {};
+    const norm = normalizeCardAffixStateV5(bookState.v5Affixes[targetId] as never, hasAlt);
+    const hasExpandEquipped = norm.equipped.includes("expand");
+    const hasFreeSlot = norm.equipped.length < maxSlots;
+
+    if (hasExpandEquipped || hasFreeSlot) {
+      const existingExpand = norm.unlocked.find((a) => a.id === "expand");
+      const targetRank: SubAffixRank =
+        existingExpand && subAffixRankOrder(existingExpand.rank) > subAffixRankOrder("S")
+          ? existingExpand.rank
+          : "S";
+      const nextUnlocked = [
+        ...norm.unlocked.filter((a) => a.id !== "expand"),
+        { id: "expand" as SubAffixId, rank: targetRank },
+      ];
+      const nextEquipped = hasExpandEquipped ? [...norm.equipped] : [...norm.equipped, "expand" as SubAffixId];
+      bookState.v5Affixes[targetId] = normalizeCardAffixStateV5(
+        { unlocked: nextUnlocked, equipped: nextEquipped },
+        hasAlt,
+      );
+      migratedIds.push(targetId);
+    } else {
+      keptReadOnlyIds.push(targetId);
+      nextOverlays.push(ov);
+    }
+  }
+
+  bookState.activeOverlays = nextOverlays;
+  if (applied.size > 0) {
+    bookState.slimmingAppliedIds = [...applied];
+  }
+  return { migratedIds, keptReadOnlyIds };
+}
+
+/** Computes max capacity for a consumable card including level growth and `capacity` sub-affix bonus. */
+export function maxConsumableCharges(cardId: string, capacityBonus = 0, level = 1): number {
+  const spec = getConsumableSpec(cardId);
+  if (!spec) return 0;
+  const levelBase = resolveCardConsumableCap(cardId, level, spec.baseMax);
+  if (isSingleBottleConsumable(cardId)) return levelBase;
+  return levelBase + Math.max(0, Math.floor(Number(capacityBonus) || 0));
+}
+
+/** Ensures an owned consumable card has a valid stock entry (used on draw & migration). */
 export function ensureConsumableStock(
   bookState: ConsumableBookState,
   cardId: string,
-  opts: { capacityBonus?: number; hasAltArt?: boolean; now?: number } = {},
+  opts: { capacityBonus?: number; hasAltArt?: boolean; now?: number; level?: number } = {},
 ): ConsumableStockEntry | null {
   const spec = getConsumableSpec(cardId);
   if (!spec) return null;
   const id = spec.cardId;
-  const max = maxConsumableCharges(id, opts.capacityBonus ?? 0);
+  const lv = Number.isFinite(Number(opts.level)) && Number(opts.level) >= 1
+    ? Math.floor(Number(opts.level))
+    : consumableLevelOf(bookState, id);
+  const max = maxConsumableCharges(id, opts.capacityBonus ?? 0, lv);
   if (!bookState.consumables || typeof bookState.consumables !== "object") {
     bookState.consumables = {};
   }
   const existing = bookState.consumables[id];
   if (existing && typeof existing === "object") {
     if (isSingleBottleConsumable(id)) {
-      // Single-bottle high-impact potions (066/071) are capped at 1/1;
-      // any positive legacy balance normalizes cleanly to 1/1, 0 stays empty (0/1).
       existing.max = max;
       existing.remaining = Math.max(0, Math.min(max, Math.floor(Number(existing.remaining) || 0)));
     } else {
-      // When the caller passes the live capacityBonus, reflect equip/unequip immediately;
-      // when omitted (e.g., repair claim / generic shape check), preserve existing cap.
       existing.max = opts.capacityBonus !== undefined ? max : Math.max(max, Math.floor(Number(existing.max) || max));
       existing.remaining = Math.max(0, Math.min(existing.max, Math.floor(Number(existing.remaining) || 0)));
     }
@@ -266,12 +352,15 @@ export function ensureConsumableStock(
 export function onConsumableCardDrawn(
   bookState: ConsumableBookState,
   cardId: string,
-  opts: { capacityBonus?: number; variant?: "normal" | "alt" | string; now?: number } = {},
+  opts: { capacityBonus?: number; variant?: "normal" | "alt" | string; now?: number; level?: number } = {},
 ): ConsumableStockEntry | null {
   const spec = getConsumableSpec(cardId);
   if (!spec) return null;
   const id = spec.cardId;
-  const max = maxConsumableCharges(id, opts.capacityBonus ?? 0);
+  const lv = Number.isFinite(Number(opts.level)) && Number(opts.level) >= 1
+    ? Math.floor(Number(opts.level))
+    : consumableLevelOf(bookState, id);
+  const max = maxConsumableCharges(id, opts.capacityBonus ?? 0, lv);
   if (!bookState.consumables || typeof bookState.consumables !== "object") {
     bookState.consumables = {};
   }
@@ -281,7 +370,6 @@ export function onConsumableCardDrawn(
     : opts.capacityBonus !== undefined
       ? max
       : Math.max(max, Math.floor(Number(prev?.max) || max));
-  // If currently locked in 036 Repair Shop, do not unlock prematurely; refill cleanly once claimed or immediately if unlocked
   if (prev?.lockedByRepair) {
     prev.max = effectiveMax;
     recordPermanentCatalog(bookState, id, opts.variant === "alt");
@@ -304,20 +392,13 @@ export function isLockedByRepairShop(bookState: ConsumableBookState, cardId: str
   return Boolean(shop?.repairTargetId && String(shop.repairTargetId) === id);
 }
 
-/**
- * Kept as a no-op export for compatibility: single-bottle potions (066/071)
- * are now legitimately recoverable inside 036 Repair Shop.
- */
 export function clearObsoleteSlimmingRepair(_bookState: ConsumableBookState): void {
   // Intentionally empty: 066 and 071 repair jobs are valid.
 }
 
 /**
  * Computes 036 Repair Shop duration based on ability power (spec.maxRepairMs) and missing ratio.
- * - Single-bottle potions (max === 1) always require the full power-tiered duration (e.g. 16h / 24h).
- * - Multi-charge consumables scale from a non-trivial floor (max 2h or 35% of maxRepairMs) up to
- *   100% of maxRepairMs when completely empty (0/max).
- * - Speed acceleration is bounded so high-power potions remain meaningful investments.
+ * Speed scales cleanly with 036 level & speed auras (no artificial 40% speed floor).
  */
 export function computeRepairDurationMs(
   cardId: string,
@@ -338,23 +419,13 @@ export function computeRepairDurationMs(
     const stepRatio = Math.min(1, (missing - 1) / Math.max(1, safeMax - 1));
     rawMs = Math.round(floorMs + stepRatio * Math.max(0, spec.maxRepairMs - floorMs));
   }
-  const factor = Math.max(0.4, 1 / Math.max(0.5, Number(speedMult) || 1));
-  return Math.max(30 * MIN_MS, Math.round(rawMs * factor));
+  return Math.max(MIN_MS, Math.round(rawMs / Math.max(0.5, Number(speedMult) || 1)));
 }
 
 function pushOverlay(bookState: ConsumableBookState, overlay: ActiveOverlayBuff): void {
   if (!Array.isArray(bookState.activeOverlays)) bookState.activeOverlays = [];
   bookState.activeOverlays = bookState.activeOverlays.filter((o) => o.id !== overlay.id);
   bookState.activeOverlays.push(overlay);
-}
-
-function permanentSlimmingOverlayId(bookState: ConsumableBookState, targetId: string): string {
-  const existing = new Set((bookState.activeOverlays || []).map((overlay) => String(overlay?.id || "")));
-  const base = `slim-permanent-${targetId}`;
-  if (!existing.has(base)) return base;
-  let suffix = 2;
-  while (existing.has(`${base}-${suffix}`)) suffix += 1;
-  return `${base}-${suffix}`;
 }
 
 export interface UseConsumableResult {
@@ -364,6 +435,7 @@ export interface UseConsumableResult {
   max: number;
   depleted: boolean;
   statusText: string;
+  coinsDelta: number;
   eventProgressDelta: number;
   expAwards: Array<{ cardId: string; amount: number; leveledUp: boolean; newLevel: number }>;
   collectionDelta: Array<{ cardId: string; variant: "normal" | "alt"; delta: number }>;
@@ -371,21 +443,23 @@ export interface UseConsumableResult {
 
 /**
  * Executes 1 charge of any consumable card.
- * Enforces repair-lock guard, applies effect, and if remaining hits 0 removes the card
- * cleanly from stock & all presets while permanently preserving dex completion.
+ * Enforces repair-lock guard, applies level-scaled effect, and preserves empty bottle (0/max) for 036 repair.
  */
 export function useConsumableCard(
   bookState: ConsumableBookState,
-  payload: { cardId: string; targetCardId?: string | null; inDuel?: boolean },
+  payload: { cardId: string; targetCardId?: string | null; inDuel?: boolean; replaceSlotIndex?: number | null },
   ctx: {
     now?: number;
+    random?: () => number;
     ownedCardIds?: Set<string> | string[];
     altCardIds?: Set<string> | string[];
     collection?: Record<string, number>;
     growthMult?: number;
+    effectiveLevel?: number;
   } = {},
 ): UseConsumableResult {
   const now = Number.isFinite(Number(ctx.now)) ? Number(ctx.now) : Date.now();
+  const random = typeof ctx.random === "function" ? ctx.random : Math.random;
   const cardId = String(payload.cardId || "");
   const spec = getConsumableSpec(cardId);
   if (!spec) {
@@ -393,6 +467,10 @@ export function useConsumableCard(
   }
   const ownedSet = ctx.ownedCardIds instanceof Set ? ctx.ownedCardIds : new Set(ctx.ownedCardIds || []);
   const altSet = ctx.altCardIds instanceof Set ? ctx.altCardIds : new Set(ctx.altCardIds || []);
+  const recordedSet = new Set<string>([
+    ...ownedSet,
+    ...(Array.isArray(bookState.catalogUnlocked) ? bookState.catalogUnlocked.map(String) : []),
+  ]);
   if (!ownedSet.has(cardId)) {
     throw Object.assign(new Error(`你当前没有可用的「${spec.name}」`), { code: "CONSUMABLE_NOT_OWNED", status: 409 });
   }
@@ -408,32 +486,49 @@ export function useConsumableCard(
       status: 409,
     });
   }
+
+  const effectiveLv = Number.isFinite(Number(ctx.effectiveLevel)) && Number(ctx.effectiveLevel) >= 1
+    ? Math.floor(Number(ctx.effectiveLevel))
+    : consumableLevelOf(bookState, cardId);
+
   const targetId = payload.targetCardId ? String(payload.targetCardId) : null;
+  let slimmingNextRank: SubAffixRank | null = null;
+  const slimTier = slimmingTierForLevel(effectiveLv);
   if (cardId === SLIMMING_POTION_ID) {
     const targetCard = targetId ? getCatalogCard(targetId) : null;
     if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard) || !canSlimCard(targetId)) {
-      throw Object.assign(new Error("请选择一张已收录且尚未减页的可入册卡牌服下瘦身药"), {
+      throw Object.assign(new Error("请选择一张已收录且可入册的卡牌服下瘦身药"), {
         code: "INVALID_TARGET",
         status: 400,
       });
     }
-    const activeTargets = slimmingTargets(bookState.activeOverlays, now);
-    const permanentTargets = permanentSlimmingTargets(bookState.activeOverlays);
-    if (activeTargets.includes(targetId)) {
-      throw Object.assign(new Error(`「${getCatalogCard(targetId)?.name || targetId}」已经享受过瘦身药的永久减页，不能重复指定`), {
-        code: "SLIMMING_TARGET_DUPLICATE",
-        status: 409,
-      });
+    const targetHasAlt = altSet.has(targetId) || Boolean(bookState.catalogAltUnlocked?.includes(targetId));
+    const normAffix = normalizeCardAffixStateV5(bookState.v5Affixes?.[targetId] as never, targetHasAlt);
+    const existingExpand = normAffix.unlocked.find((a) => a.id === "expand");
+    if (!existingExpand) {
+      slimmingNextRank = slimTier.baseGrantRank;
+    } else if (existingExpand.rank === "A" && subAffixRankOrder(slimTier.maxRank) >= subAffixRankOrder("S")) {
+      slimmingNextRank = "S";
+    } else if (existingExpand.rank === "S" && slimTier.maxRank === "SS") {
+      slimmingNextRank = "SS";
+    } else {
+      throw Object.assign(
+        new Error(`「${targetCard?.name || targetId}」已拥有扩容 ${existingExpand.rank}，升级瘦身药后可继续提升阶位`),
+        {
+          code: "SLIMMING_TARGET_DUPLICATE",
+          status: 409,
+        },
+      );
     }
-    // Legacy timed overlays occupy the same three simultaneous slots, but
-    // they do not consume the lifetime quota once they expire. Permanent
-    // grants are the only records that count toward the three-use-per-save
-    // limit.
-    if (permanentTargets.length >= MAX_SLIMMING_USES || slimmingActiveSlotCount(bookState.activeOverlays, now) >= MAX_SLIMMING_USES) {
-      throw Object.assign(new Error(`瘦身药每个存档最多永久减免 ${MAX_SLIMMING_USES} 张卡的 1 页`), {
-        code: "SLIMMING_TARGET_LIMIT",
-        status: 409,
-      });
+    const appliedIds = collectSlimmingAppliedIds(bookState);
+    if (!appliedIds.includes(targetId) && appliedIds.length >= slimTier.maxTargets) {
+      throw Object.assign(
+        new Error(`当前等级（Lv.${effectiveLv}）瘦身药最多作用于 ${slimTier.maxTargets} 张卡牌，升级可提高上限`),
+        {
+          code: "SLIMMING_TARGET_LIMIT",
+          status: 409,
+        },
+      );
     }
   }
 
@@ -442,6 +537,7 @@ export function useConsumableCard(
     capacityBonus: subMods.capacityBonus,
     hasAltArt: altSet.has(cardId),
     now,
+    level: effectiveLv,
   })!;
   if (stock.remaining <= 0) {
     throw Object.assign(
@@ -454,6 +550,7 @@ export function useConsumableCard(
   }
 
   let statusText = "";
+  let coinsDelta = 0;
   let eventProgressDelta = 0;
   const expAwards: UseConsumableResult["expAwards"] = [];
 
@@ -466,26 +563,25 @@ export function useConsumableCard(
           status: 400,
         });
       }
+      const candy = candyGrantForLevel(effectiveLv);
+      const rolledBase = candy.base + (candy.bonusChance > 0 && random() < candy.bonusChance ? 1 : 0);
       const targetSub = evaluateCardSubAffixMods(bookState.v5Affixes?.[targetId] as never, altSet.has(targetId));
-      const gain = Math.max(1, Math.round(1 * targetSub.growthMult * (Number(ctx.growthMult) || 1)));
+      const gain = Math.max(1, Math.round(rolledBase * targetSub.growthMult * (Number(ctx.growthMult) || 1)));
       if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
       const prev = Math.max(0, Math.floor(Number(bookState.cardExp[targetId]) || 0));
       const targetIsEgg = hasCardTag(targetId, "egg");
-      const oneTierIds = new Set(["007", "015", "017", "102"]);
-      const threeTierIds = new Set([
-        "005", "012", "035", "055", "060", "061", "063", "072", "091", "099", "585",
-        "032", "033", "064", "065", "066", "067", "068", "070", "071", "086", "092",
-      ]);
-      const targetMaxLv = oneTierIds.has(targetId) ? 1 : targetIsEgg ? 2 : threeTierIds.has(targetId) ? 3 : 5;
-      const beforeLv = computeCardLevelFromExp(prev, targetMaxLv, targetIsEgg).level;
+      const beforeLv = computeCardLevelById(targetId, prev).level;
       const next = prev + gain;
-      const afterLv = computeCardLevelFromExp(next, targetMaxLv, targetIsEgg).level;
+      const afterLv = computeCardLevelById(targetId, next).level;
       bookState.cardExp[targetId] = next;
       if (targetIsEgg && targetId !== "007") {
         if (!bookState.widgets) bookState.widgets = {};
         const eggWidget = bookState.widgets[targetId] || { cardId: targetId, progress: 0, accrualAt: now, cooldownUntil: 0 };
-        eggWidget.progress = Math.min(12, Math.max(Number(eggWidget.progress) || 0, Math.min(12, (Number(eggWidget.progress) || 0) + gain)));
-        if (eggWidget.progress >= 12) eggWidget.cooldownUntil = 0;
+        eggWidget.progress = Math.min(12, Math.max(Number(eggWidget.progress) || 0, Math.min(12, next)));
+        if (eggWidget.progress >= 12) {
+          eggWidget.cooldownUntil = 0;
+          if (next >= 12) eggWidget.hatched = true;
+        }
         bookState.widgets[targetId] = eggWidget;
       }
       expAwards.push({ cardId: targetId, amount: gain, leveledUp: afterLv > beforeLv, newLevel: afterLv });
@@ -498,40 +594,43 @@ export function useConsumableCard(
       if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard)) {
         throw Object.assign(new Error("请选择一张可入册卡牌服下荷尔蒙饼干"), { code: "INVALID_TARGET", status: 400 });
       }
+      const hours = Math.round(resolveCardLevelValue("033", effectiveLv, 24));
       const tName = getCatalogCard(targetId)?.name || targetId;
       pushOverlay(bookState, {
         id: `cookie-${targetId}`,
         cardId: "033",
         kind: "cookie_max_affix",
         label: `饼干满阶 · ${tName}`,
-        detail: `24 小时内「${tName}」所有副词条暂升至 SS 满阶`,
+        detail: `${hours} 小时内「${tName}」所有副词条暂升至 SS 级`,
         accent: "pink",
         targetCardId: targetId,
-        expiresAt: now + 24 * HOUR_MS,
+        expiresAt: now + hours * HOUR_MS,
       });
-      statusText = `「${tName}」吃下荷尔蒙饼干，24 小时内词条全升至 SS 满阶！`;
+      statusText = `「${tName}」吃下荷尔蒙饼干，${hours} 小时内所有副词条升至 SS 级！`;
       break;
     }
     case "064": {
       if (!targetId) {
-        throw Object.assign(new Error("请选择一张常规非 SS 心愿卡牌"), { code: "INVALID_TARGET", status: 400 });
+        throw Object.assign(new Error("请选择一张非 SS 心愿卡牌"), { code: "INVALID_TARGET", status: 400 });
       }
       const cat = getCatalogCard(targetId);
-      if (!cat || cat.type === "gm" || cat.type === "spell" || cat.rank === "SS" || RESERVED_EVENT_CARD_IDS.has(targetId)) {
-        throw Object.assign(new Error("魔女的媚药只能锁定常规非 SS 卡牌"), { code: "INVALID_TARGET", status: 400 });
+      const blockedReserved = RESERVED_EVENT_CARD_IDS.has(targetId) && !recordedSet.has(targetId);
+      if (!cat || cat.type === "gm" || cat.type === "spell" || cat.rank === "SS" || blockedReserved) {
+        throw Object.assign(new Error("魔女的媚药只能锁定可抽取的非 SS 卡牌"), { code: "INVALID_TARGET", status: 400 });
       }
+      const weightMult = Math.round(resolveCardLevelValue("064", effectiveLv, 8));
       pushOverlay(bookState, {
         id: "love-potion-wishlist",
         cardId: "064",
         kind: "love_potion_wishlist",
         label: `媚药心愿 · ${cat.name}`,
-        detail: `下一包「${cat.name}」出现权重 ×8`,
+        detail: `下一包「${cat.name}」出现权重 ×${weightMult}`,
         accent: "pink",
         targetCardId: targetId,
         chargesLeft: 1,
-        value: 8,
+        value: weightMult,
       });
-      statusText = `亲吻魔女的媚药：下一包「${cat.name}」出现率大幅飙升！`;
+      statusText = `亲吻魔女的媚药：下一包「${cat.name}」出现权重提升至 ×${weightMult}！`;
       break;
     }
     case "065": {
@@ -550,12 +649,33 @@ export function useConsumableCard(
         "023": 8 * MIN_MS,
         "059": 10 * MIN_MS,
       };
+      const longBoostPct = Math.max(0, Math.round(resolveCardLevelValue("065", effectiveLv, 0)));
       const ids = new Set<string>([
         ...Object.keys(bookState.widgets),
         ...(Array.isArray(bookState.deck) ? bookState.deck.map(String) : []),
       ]);
       for (const wid of ids) {
-        if (PAUSE_PRESERVE_CARD_IDS.has(wid) || wid === "065") continue;
+        if (wid === "065") continue;
+        if (PAUSE_PRESERVE_CARD_IDS.has(wid)) {
+          if (longBoostPct > 0) {
+            const w = bookState.widgets[wid] || {
+              cardId: wid,
+              progress: 0,
+              charges: 0,
+              accrualAt: now,
+              cooldownUntil: 0,
+              custom: {},
+            };
+            bookState.widgets[wid] = w;
+            const custom = { ...(w.custom || {}) };
+            const boostMs = sanctuaryBoostMs(wid, longBoostPct / 100);
+            if (boostMs > 0) {
+              custom.pausedElapsedMs = (Number(custom.pausedElapsedMs) || 0) + boostMs;
+            }
+            w.custom = custom;
+          }
+          continue;
+        }
         const entry = bookState.widgets[wid] || {
           cardId: wid,
           progress: 0,
@@ -580,23 +700,57 @@ export function useConsumableCard(
           };
         }
       }
-      statusText = "服下魔女的回春药：全场短周期卡片冷却清空并立刻推进一轮！";
+      statusText =
+        longBoostPct > 0
+          ? `服下魔女的回春药：全场定时卡牌冷却清空并推进一轮，同时推进长耗时蓄力 +${longBoostPct}%！`
+          : "服下魔女的回春药：全场定时卡牌冷却清空并立刻推进一轮！";
       break;
     }
     case "066": {
-      const tName = targetId ? getCatalogCard(targetId)?.name || targetId : "目标卡";
-      pushOverlay(bookState, {
-        // Keep a distinct id so a new permanent grant never replaces an
-        // older timed overlay for the same target before its expiry.
-        id: permanentSlimmingOverlayId(bookState, targetId || ""),
-        cardId: "066",
-        kind: "slim_zero_page",
-        label: `瘦身 -1 页 · ${tName}`,
-        detail: `永久令「${tName}」少占 1 页`,
-        accent: "leaf",
-        targetCardId: targetId,
-      });
-      statusText = `「${tName}」服下瘦身药，永久少占 Book! 1 页！`;
+      const safeTarget = targetId!;
+      const tName = getCatalogCard(safeTarget)?.name || safeTarget;
+      const targetHasAlt = altSet.has(safeTarget) || Boolean(bookState.catalogAltUnlocked?.includes(safeTarget));
+      const maxSlots = maxSubAffixSlots(targetHasAlt);
+      if (!bookState.v5Affixes || typeof bookState.v5Affixes !== "object") bookState.v5Affixes = {};
+      const norm = normalizeCardAffixStateV5(bookState.v5Affixes[safeTarget] as never, targetHasAlt);
+      const grantedRank: SubAffixRank = slimmingNextRank ?? slimTier.baseGrantRank;
+      const nextUnlocked = [
+        ...norm.unlocked.filter((a) => a.id !== "expand"),
+        { id: "expand" as SubAffixId, rank: grantedRank },
+      ];
+      let nextEquipped = [...norm.equipped];
+      if (!nextEquipped.includes("expand")) {
+        if (nextEquipped.length < maxSlots) {
+          nextEquipped.push("expand");
+        } else {
+          const rawIdx = payload.replaceSlotIndex;
+          const idx =
+            rawIdx !== null && rawIdx !== undefined && Number.isInteger(Number(rawIdx)) && Number(rawIdx) >= 0 && Number(rawIdx) < nextEquipped.length
+              ? Number(rawIdx)
+              : nextEquipped.length - 1;
+          nextEquipped[idx] = "expand";
+        }
+      }
+      bookState.v5Affixes[safeTarget] = normalizeCardAffixStateV5(
+        { unlocked: nextUnlocked, equipped: nextEquipped },
+        targetHasAlt,
+      );
+      // Clean up any legacy slim_zero_page overlay on this card now that native expand is applied.
+      if (Array.isArray(bookState.activeOverlays)) {
+        bookState.activeOverlays = bookState.activeOverlays.filter(
+          (ov) => !(ov.kind === "slim_zero_page" && String(ov.targetCardId) === safeTarget),
+        );
+      }
+      const nextApplied = new Set(collectSlimmingAppliedIds(bookState));
+      nextApplied.add(safeTarget);
+      bookState.slimmingAppliedIds = [...nextApplied];
+      const desc =
+        grantedRank === "SS"
+          ? "不占书页且 Book! 容量 +1 页"
+          : grantedRank === "S"
+            ? "不占书页"
+            : "仅占半页";
+      statusText = `「${tName}」服下魔女的瘦身药，获得原生【扩容 ${grantedRank}】副词条（${desc}）！`;
       break;
     }
     case "067": {
@@ -604,50 +758,61 @@ export function useConsumableCard(
       if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard)) {
         throw Object.assign(new Error("请选择一张可入册卡牌服下增高药"), { code: "INVALID_TARGET", status: 400 });
       }
+      const hours = Math.round(resolveCardLevelValue("067", effectiveLv, 24));
       const tName = getCatalogCard(targetId)?.name || targetId;
       pushOverlay(bookState, {
         id: `tall-${targetId}`,
         cardId: "067",
         kind: "tall_plus_level",
         label: `增高 +1 级 · ${tName}`,
-        detail: `24 小时内「${tName}」临时等级 +1`,
+        detail: `${hours} 小时内「${tName}」临时等级 +1`,
         accent: "sun",
         targetCardId: targetId,
-        expiresAt: now + 24 * HOUR_MS,
+        expiresAt: now + hours * HOUR_MS,
       });
-      statusText = `「${tName}」服下增高药，24 小时内临时等级 +1！`;
+      statusText = `「${tName}」服下增高药，${hours} 小时内临时等级 +1！`;
       break;
     }
     case "068": {
+      const minutes = Math.round(resolveCardLevelValue("068", effectiveLv, 10));
       pushOverlay(bookState, {
         id: "elder-vigor-burst",
         cardId: "068",
         kind: "vigor_double_trigger",
         label: "精力爆发 · 互动双倍",
-        detail: "10 分钟内所有手动桌面互动连续触发 2 次",
+        detail: `${minutes} 分钟内所有手动桌面互动连续触发 2 次`,
         accent: "coral",
-        expiresAt: now + 10 * MIN_MS,
+        expiresAt: now + minutes * MIN_MS,
       });
-      statusText = "服下精力增强药：10 分钟内所有手动集卡册互动触发双倍！";
+      statusText = `服下精力增强药：${minutes} 分钟内所有手动集卡册互动触发双倍！`;
       break;
     }
     case "070": {
+      const winCoins = Math.max(0, Math.round(resolveCardLevelValue("070", effectiveLv, 0)));
       pushOverlay(bookState, {
         id: "muscle-duel-boost",
         cardId: "070",
         kind: "muscle_duel_boost",
         label: "肌肉增强 · 破壁多偷",
-        detail: "下一场猎人对决无视防壁，首次偷牌多抢 +1 张（奇袭撞双倍金币并震晕）",
+        detail:
+          winCoins > 0
+            ? `下一场猎人对决无视防壁，首次偷牌多抢 +1 张，获胜额外获得 +${winCoins} 金币`
+            : "下一场猎人对决无视防壁，首次偷牌多抢 +1 张",
         accent: "coral",
         chargesLeft: 1,
-        value: 2,
+        value: winCoins,
       });
-      statusText = "饮下肌肉增强剂：下一场猎人对决无视防壁且首偷多抢 +1 张！";
+      statusText =
+        winCoins > 0
+          ? `饮下肌肉增强剂：下一场猎人对决无视防壁、首偷多抢 +1 张，获胜再奖 +${winCoins} 金币！`
+          : "饮下肌肉增强剂：下一场猎人对决无视防壁且首偷多抢 +1 张！";
       break;
     }
     case "071": {
+      const pher = pheromonePacksForLevel(effectiveLv);
+      const packsGranted = pher.base + (pher.bonusChance > 0 && random() < pher.bonusChance ? 1 : 0);
       const existing = bookState.activeOverlays?.find((o) => o.kind === "pheromone_extra_draw");
-      const nextCharges = (existing?.chargesLeft || 0) + PHEROMONE_PACKS_PER_BOTTLE;
+      const nextCharges = (existing?.chargesLeft || 0) + packsGranted;
       pushOverlay(bookState, {
         id: "pheromone-extra-draw",
         cardId: "071",
@@ -658,13 +823,18 @@ export function useConsumableCard(
         chargesLeft: nextCharges,
       });
       statusText =
-        nextCharges > PHEROMONE_PACKS_PER_BOTTLE
-          ? `喷洒 1 瓶费洛蒙剂：多开效果已叠加至接下来 ${nextCharges} 个卡包（含立体全幅包）！`
-          : `喷洒 1 瓶费洛蒙剂：下 ${PHEROMONE_PACKS_PER_BOTTLE} 个卡包必定额外多开 +1 张卡（含立体全幅包）！`;
+        nextCharges > packsGranted
+          ? `喷洒 1 剂费洛蒙剂：多开效果已叠加至接下来 ${nextCharges} 个卡包（含立体全幅包）！`
+          : `喷洒 1 剂费洛蒙剂：下 ${packsGranted} 个卡包必定额外多开 +1 张卡（含立体全幅包）！`;
       break;
     }
     case "086": {
-      statusText = "拉满挫折之弓射出「离开」之箭，带着战利品安全脱身！";
+      const escapeCoins = Math.max(0, Math.round(resolveCardLevelValue("086", effectiveLv, 0)));
+      coinsDelta = escapeCoins;
+      statusText =
+        escapeCoins > 0
+          ? `拉满挫折之弓射出「离开」之箭，安全脱身并回收 +${escapeCoins} 金币！`
+          : "拉满挫折之弓射出「离开」之箭，带着战利品安全脱身！";
       break;
     }
     case "092": {
@@ -674,6 +844,8 @@ export function useConsumableCard(
           status: 400,
         });
       }
+      const boostPct = Math.max(30, Math.round(resolveCardLevelValue("092", effectiveLv, 30)));
+      const boostRatio = boostPct / 100;
       if (!bookState.widgets) bookState.widgets = {};
       const w = bookState.widgets[targetId] || {
         cardId: targetId,
@@ -686,33 +858,33 @@ export function useConsumableCard(
       bookState.widgets[targetId] = w;
       if (targetId === "029" && w.custom?.reservedCardId && Number(w.custom?.arriveAt) > now) {
         const remain = Number(w.custom.arriveAt) - now;
-        const shaved = Math.max(MIN_MS, Math.round(remain * 0.3));
+        const shaved = Math.max(MIN_MS, Math.round(remain * boostRatio));
         w.custom = { ...w.custom, arriveAt: Math.max(now, Number(w.custom.arriveAt) - shaved) };
-        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」到货倒计时缩短 30%！`;
+        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」到货倒计时缩短 ${boostPct}%！`;
       } else if (targetId === "036" && w.custom?.repairTargetId && Number(w.custom?.repairUntil) > now) {
         const remain = Number(w.custom.repairUntil) - now;
-        const shaved = Math.max(MIN_MS, Math.round(remain * 0.3));
+        const shaved = Math.max(MIN_MS, Math.round(remain * boostRatio));
         w.custom = { ...w.custom, repairUntil: Math.max(now, Number(w.custom.repairUntil) - shaved) };
-        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」修补倒计时缩短 30%！`;
+        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」修补倒计时缩短 ${boostPct}%！`;
       } else if (targetId === "004") {
         const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
         bookState.altMeter = {
           ...meter,
-          value: Math.min(meter.max, Math.floor(meter.value) + 50),
+          value: Math.min(meter.max, Math.floor(meter.value) + Math.round(50 * (boostRatio / 0.3))),
           lastAccrualAt: meter.lastAccrualAt || now,
         };
-        statusText = "撕下影武者套票，「美肌温泉」热气蓄满 +50！";
+        statusText = `撕下影武者套票，「美肌温泉」热气大幅蓄满！`;
       } else if (PAUSE_PRESERVE_CARD_IDS.has(targetId)) {
         const custom = { ...(w.custom || {}) };
-        // Advance long sanctuary/egg by 30% (derived from single canonical SANCTUARY_DURATIONS_MS table)
-        const boostMs = sanctuaryBoostMs(targetId, 0.3);
+        const boostMs = sanctuaryBoostMs(targetId, boostRatio);
         custom.pausedElapsedMs = (Number(custom.pausedElapsedMs) || 0) + boostMs;
         if (targetId >= "037" && targetId <= "045") {
-          w.progress = Math.min(12, (Number(w.progress) || 0) + 4);
+          const eggSteps = Math.max(4, Math.round(12 * boostRatio));
+          w.progress = Math.min(12, (Number(w.progress) || 0) + eggSteps);
           if (w.progress >= 12) w.cooldownUntil = 0;
         }
         w.custom = custom;
-        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」蓄力进度快进 +30%！`;
+        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」蓄力进度快进 +${boostPct}%！`;
       } else {
         w.cooldownUntil = 0;
         const shortCycleMs: Record<string, number> = {
@@ -732,15 +904,13 @@ export function useConsumableCard(
       break;
   }
 
-  // Spend one charge. Depleted consumables stay in collection & Book! at 0/max
-  // so players can recover them in 036 Repair Shop (or refill on duplicate pull).
   stock.remaining = Math.max(0, stock.remaining - 1);
   const depleted = stock.remaining <= 0;
   const collectionDelta: UseConsumableResult["collectionDelta"] = [];
   recordPermanentCatalog(bookState, cardId, altSet.has(cardId));
 
-  if (cardId === SLIMMING_POTION_ID && permanentSlimmingTargets(bookState.activeOverlays).length >= MAX_SLIMMING_USES) {
-    statusText += `（本存档 ${MAX_SLIMMING_USES} 次永久减页额度已全部用完）`;
+  if (cardId === SLIMMING_POTION_ID && collectSlimmingAppliedIds(bookState).length >= slimTier.maxTargets) {
+    statusText += `（当前等级 ${slimTier.maxTargets} 张扩容名额已用满，升级瘦身药可继续扩容）`;
   } else if (depleted) {
     statusText += `（「${spec.name}」已用空，卡牌保留，可放入「036 回收屋」缓慢恢复或再抽到同卡补满）`;
   }
@@ -752,6 +922,7 @@ export function useConsumableCard(
     max: stock.max,
     depleted,
     statusText,
+    coinsDelta,
     eventProgressDelta,
     expAwards,
     collectionDelta,

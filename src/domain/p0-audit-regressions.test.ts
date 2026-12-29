@@ -4,8 +4,11 @@ import {
   evaluateActiveBuffs,
   evaluateWidgetViews,
   interactWithWidget,
+  resolveCardLevelDisplay,
   type WidgetEngineBookState,
 } from "./widgets-engine.ts";
+import { computePocketState } from "../game-rules.js";
+import { legacyPocketView } from "../book-engine.js";
 import { commitBookPresetDraft } from "./book-presets.ts";
 import { evaluateBookPipeline } from "./book-pipeline.ts";
 import { useConsumableCard, ensureConsumableStock } from "./consumables.ts";
@@ -214,20 +217,20 @@ test("P0-4: 036 blocks concurrent repair, 055 rejects grudge >= 5 and grants 0 j
   );
 });
 
-test("P0-5: 018 stacks up to 50% discount, 035 Lv.3/3 maps to full Lv.5 mimic, and 092/064/032 consumable bugs are fixed", () => {
+test("P0-5: 018 stacks multiplicatively with deck discounts, 035 grows Lv.1..7 directly, and 092/064/032 consumable bugs are fixed", () => {
   const t0 = 1_750_000_000_000;
 
-  // 018 streak discount + deck discount reaches 50% (not capped at 30%)
+  // 018 streak discount + deck discount stacks multiplicatively ("折上折"): 1 - 0.65 * 0.80 = 0.48
   const effRate = effectiveRateForPack("relic", 0.35, { packId: "relic", pct: 20 } as never, null, t0);
-  assert.equal(effRate, 0.5);
+  assert.equal(effRate, 0.48);
 
-  // 035 Lv.3 (cardExp: 4) mimics 049 at full Lv.5 scaling (+28%, so 049 +20% + mimic +28% = 1.48), not Lv.3 (+24% -> 1.44)
+  // 035 Lv.3 (cardExp: 4 on S-curve [0,1,3,7,13,21,32]) mimics 049 at Lv.3 (+28%, so 049 +20% + mimic +28% = 1.48)
   const pipe035 = evaluateBookPipeline({
     deck: ["049", "035"],
     cardExp: { "035": 4 },
     widgets: { "035": { cardId: "035", targetCardId: "049" } },
   });
-  assert.equal(pipe035.byCardId.get("035")?.effectiveLevel, 5);
+  assert.equal(pipe035.byCardId.get("035")?.effectiveLevel, 3);
   const buffs035 = evaluateActiveBuffs({
     deck: ["049", "035"],
     cardExp: { "035": 4 },
@@ -508,7 +511,147 @@ test("P0-8: 1010 increments cardExp, 1037 refills empty B-rank consumables, 1034
   const b045 = binder.find((e) => e.id === "045");
   const b039 = binder.find((e) => e.id === "039");
   assert.equal(b045?.growth?.awakened, true);
-  assert.equal(b045?.growth?.nextExp, null);
+  assert.equal(b045?.growth?.level, 1);
+  assert.equal(b045?.growth?.maxLevel, 7);
+  assert.equal(b045?.growth?.nextExp, 13);
   assert.equal(b039?.growth?.awakened, true);
-  assert.equal(b039?.growth?.nextExp, null);
+  assert.equal(b039?.growth?.level, 1);
+  assert.equal(b039?.growth?.maxLevel, 7);
+  assert.equal(b039?.growth?.nextExp, 13);
+});
+
+test("User Bug 1: hatched 039 大政治家的蛋 grants +2 pages past old 14-page cap, supports 035 mimic, and syncs on candy/dup EXP", () => {
+  // Deck already at 6 base + 002(+4) + 057(+2) + 035(+1 own +2 mimicked 057) = 15 pages; hatched 039 must add full +2 -> 17 (not clamped at 14!)
+  const unhatchedPipe = evaluateBookPipeline({
+    deck: ["002", "057", "035", "039"],
+    basePages: 6,
+    cardExp: {},
+    widgets: { "039": { cardId: "039", progress: 11, hatched: false } },
+  });
+  const pipe = evaluateBookPipeline({
+    deck: ["002", "057", "035", "039"],
+    basePages: 6,
+    cardExp: { "039": 12 },
+    widgets: { "039": { cardId: "039", progress: 12, hatched: true } },
+  });
+  assert.equal(unhatchedPipe.totalCapacity, 15);
+  assert.equal(pipe.totalCapacity, 17);
+  assert.equal(pipe.byCardId.get("039")?.bonusPages, 2);
+
+  // Hatched 039 works via widgets["039"].hatched alone even if cardExp wasn't yet synced
+  const widgetOnlyPipe = evaluateBookPipeline({
+    deck: ["022", "039"],
+    basePages: 6,
+    cardExp: {},
+    widgets: { "039": { cardId: "039", progress: 12, hatched: true } },
+  });
+  assert.equal(widgetOnlyPipe.byCardId.get("039")?.bonusPages, 2);
+  assert.equal(widgetOnlyPipe.totalCapacity, 8);
+
+  // Feeding EXP to 039 via 032 黄莺糖 syncs widgets["039"].progress & hatched when reaching 12
+  const t0 = 1_750_000_000_000;
+  const eggBook: WidgetEngineBookState = {
+    deck: ["032", "039"],
+    cardExp: { "039": 11 },
+    widgets: { "039": { cardId: "039", progress: 11, hatched: false } },
+    consumables: { "032": { remaining: 5, max: 5, lockedByRepair: false } },
+  };
+  useConsumableCard(eggBook, { cardId: "032", targetCardId: "039" }, { now: t0, ownedCardIds: new Set(["032", "039"]) });
+  assert.equal(eggBook.widgets?.["039"]?.progress, 12);
+  assert.equal(eggBook.widgets?.["039"]?.hatched, true);
+});
+
+test("User Bug 2: small-tile and enlarged-detail levels stay unified for 035, 000/067 boosts, and Master Eggs", () => {
+  const now = 1_750_000_000_000;
+  // 035 at Lv.2 (exp=1, 3-tier): baseLevel must stay 2 (not 3/3 maxed!), levelBonus=0 without 000/067
+  const book035: WidgetEngineBookState = {
+    deck: ["048", "035"],
+    cardExp: { "035": 1 },
+    widgets: { "035": { cardId: "035", targetCardId: "048" } },
+  };
+  const buffs035 = evaluateActiveBuffs(book035, { now, basePages: 6, ownedCardIds: new Set(["048", "035"]) });
+  const [view035] = evaluateWidgetViews(book035, { now, basePages: 6, ownedCardIds: new Set(["048", "035"]), cardIds: ["035"] });
+  const disp035 = resolveCardLevelDisplay("035", book035, buffs035.pipeline);
+  assert.equal(view035.baseLevel, 2);
+  assert.equal(view035.maxLevel, 7);
+  assert.equal(view035.levelBonus, 0);
+  assert.equal(disp035.baseLevel, 2);
+  assert.equal(disp035.levelBonus, 0);
+
+  // Regular card 022 at Lv.2 (exp=1) boosted by 000 (+1): baseLevel=2, levelBonus=1 on both tile & detail helper
+  const bookBoost: WidgetEngineBookState = {
+    deck: ["000", "022"],
+    cardExp: { "022": 1 },
+  };
+  const buffsBoost = evaluateActiveBuffs(bookBoost, { now, basePages: 6, ownedCardIds: new Set(["000", "022"]) });
+  const [view022] = evaluateWidgetViews(bookBoost, { now, basePages: 6, ownedCardIds: new Set(["000", "022"]), cardIds: ["022"] });
+  const disp022 = resolveCardLevelDisplay("022", bookBoost, buffsBoost.pipeline);
+  assert.equal(view022.baseLevel, 2);
+  assert.equal(view022.levelBonus, 1);
+  assert.equal(disp022.baseLevel, 2);
+  assert.equal(disp022.levelBonus, 1);
+
+  // Master Egg warmed to 7/12 in widgets (cardExp=0): detail helper reads 7/12 instead of 0/12
+  const eggState: WidgetEngineBookState = {
+    deck: ["039"],
+    cardExp: {},
+    widgets: { "039": { cardId: "039", progress: 7, hatched: false } },
+  };
+  const dispEgg = resolveCardLevelDisplay("039", eggState);
+  assert.equal(dispEgg.isMasterEgg, true);
+  assert.equal(dispEgg.eggProgress, 7);
+  assert.equal(dispEgg.hatched, false);
+});
+
+test("User Bug 3: A22 pocket never shows full on null anchor and stays synced after v6 workbench claim", () => {
+  const t0 = 1_750_000_000_000;
+  // Regression for Number(null) === 0 (1970 epoch -> always full!)
+  const nullAnchor = computePocketState({ unlocked: true, pocketAccrualAt: null, now: t0 });
+  assert.equal(nullAnchor.charges, 0);
+  assert.equal(nullAnchor.isFull, false);
+
+  // legacyPocketView emits a real ISO pocketAccrualAt matching current units & nextInMs
+  const pView = legacyPocketView(
+    [{ cardId: "022", active: true, units: 1, maxUnits: 3, amount: 10, maxAmount: 30, speed: 1, nextInMs: 3 * MIN }],
+    t0,
+  );
+  assert.ok(typeof pView.pocketAccrualAt === "string", "pocketAccrualAt must be a real ISO timestamp");
+  const liveFromLegacy = computePocketState({
+    unlocked: true,
+    pocketAccrualAt: Date.parse(pView.pocketAccrualAt as string) as never,
+    now: t0,
+    intervalMs: pView.intervalMs,
+    coinsPerCharge: pView.coinsPerCharge,
+    maxCharges: pView.maxCharges,
+  });
+  assert.equal(liveFromLegacy.charges, 1);
+  assert.equal(liveFromLegacy.isFull, false);
+  assert.equal(liveFromLegacy.nextInMs, 3 * MIN);
+
+  // Claiming 022 via v6 widgets/interact at 7m keeps 2m partial progress AND syncs vaults["022"] so pocket is NOT full
+  const col = owns("022");
+  const book = makeBook({
+    deck: ["022"],
+    vaults: { "022": { banked: 3, stored: 0, anchor: t0 - 30 * MIN } },
+    widgets: { "022": { cardId: "022", charges: 0, accrualAt: t0 - 7 * MIN } },
+  });
+  applyAdventureAction("widgets/interact", { cardId: "022", action: "primary" }, {
+    bookState: book,
+    collection: col,
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    coins: 0,
+    now: t0,
+  } as never);
+  const sess = buildBookSession({
+    bookState: book,
+    collection: col,
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    coins: 16,
+    now: t0,
+  } as never);
+  assert.equal(sess.pocket.charges, 0);
+  assert.equal(sess.pocket.isFull, false);
+  assert.ok(sess.pocket.nextInMs > 2 * MIN && sess.pocket.nextInMs <= 3 * MIN + 1000);
 });

@@ -86,6 +86,7 @@ export interface PendingEventPreview {
   title: string;
   hint: string;
   rerolled: boolean;
+  rerollCount?: number;
   seed: number;
 }
 
@@ -303,6 +304,10 @@ export interface WidgetRuntimeView {
   cardId: string;
   manifest: WidgetManifest;
   level: number;
+  /** Permanent base level derived solely from cardExp (1..maxLevel, unaffected by 000/067/035 scaling). */
+  baseLevel?: number;
+  /** Temporary / aura level bonus while active in Book! (e.g. +1 from 000 or 067). */
+  levelBonus?: number;
   maxLevel: number;
   exp: number;
   nextExp: number | null;
@@ -348,6 +353,10 @@ export interface WidgetInteractionPayload {
   pressure?: number;
   popped?: boolean;
   bubbleColor?: "white" | "red";
+  /** Optional 0-based equipped slot index to replace when 066 Slimming Potion applies native expand to a full-slot card. */
+  replaceSlotIndex?: number | null;
+  /** Optional sub-affix ID chosen directly by 005 Hideout at Lv.7. */
+  affixChoiceId?: SubAffixId | null;
 }
 
 export interface WidgetFlyReward {
@@ -382,6 +391,14 @@ export interface WidgetInteractionResult {
   collectionDelta: Array<{ cardId: string; variant: "normal" | "alt"; delta: number }>;
   rewards: WidgetFlyReward[];
   activeBuffs?: ActiveBuffBadge[];
+  burstReward?: {
+    triggered: boolean;
+    luckDelta: number;
+    eventProgressDelta: number;
+    newRecord: boolean;
+    bonusRareVoucher: boolean;
+    coins: number;
+  };
   meta?: Record<string, unknown>;
 }
 
@@ -474,6 +491,8 @@ export interface BookStateV5 {
   schemaVersion?: number;
   consumables?: Record<string, ConsumableStockEntry>;
   activeOverlays?: ActiveOverlayBuff[];
+  /** Unique card IDs that have received native `expand` via 066 Witch's Slimming Potion (quota = 3..9 by 066 level). */
+  slimmingAppliedIds?: string[];
   /** Permanent collection memory so depleted consumables never lose dex completion */
   catalogUnlocked?: string[];
   catalogAltUnlocked?: string[];

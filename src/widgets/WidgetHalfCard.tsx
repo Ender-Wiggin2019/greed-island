@@ -94,19 +94,24 @@ function legacyView(props: WidgetHalfCardProps): WidgetRuntimeView {
   };
 }
 
-/** Level pips: one pip per level, lit up to the current level. */
-function LevelPips({ level, maxLevel }: { level: number; maxLevel: number }) {
+/** Compact level badge: shows exact Lv.N/Max (e.g. Lv.4/7 or Lv.3/3) + optional boost (+1) pill. */
+function LevelPips({ level, maxLevel, levelBonus = 0 }: { level: number; maxLevel: number; levelBonus?: number }) {
   const { t } = useI18n();
   if (maxLevel <= 1) return null;
-  const pips = Array.from({ length: Math.min(6, maxLevel) }, (_, i) => i);
+  const bonus = Math.max(0, Math.floor(Number(levelBonus) || 0));
+  const isMax = level >= maxLevel;
   return (
-    <span className="gi-dev-lv" aria-label={t("等级 {level}/{max}", { level, max: maxLevel })}>
+    <span
+      className={"gi-dev-lv" + (isMax ? " is-max" : "")}
+      aria-label={
+        bonus > 0
+          ? t("等级 {level}/{max}（+{bonus}）", { level, max: maxLevel, bonus })
+          : t("等级 {level}/{max}", { level, max: maxLevel })
+      }
+    >
       <small>Lv</small>
-      <span className="gi-dev-pips" aria-hidden="true">
-        {pips.map((i) => (
-          <i key={i} className={i < level ? "is-lit" : ""} />
-        ))}
-      </span>
+      <b className="gi-dev-lv-num">{level}/{maxLevel}</b>
+      {bonus > 0 && <em className="gi-dev-lv-boost">+{bonus}</em>}
     </span>
   );
 }
@@ -193,7 +198,7 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
         <button type="button" className="gi-dev-name" onClick={() => onInspect?.()} title={t("查看 {title} 卡面", { title })}>
           {title}
         </button>
-        <LevelPips level={view.level} maxLevel={view.maxLevel} />
+        <LevelPips level={view.baseLevel ?? view.level} maxLevel={view.maxLevel} levelBonus={view.levelBonus ?? 0} />
       </header>
 
       <div className="gi-dev-body">

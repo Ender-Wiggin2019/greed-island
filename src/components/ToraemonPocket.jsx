@@ -10,6 +10,13 @@ import {
 import Dialog from "./Dialog";
 import { Coin } from "./Pack";
 import { computePocketState, STARTER_CARD_ID, TORAEMON_POCKET } from "../game-rules";
+import { basePagesFor } from "../book-engine";
+import { levelValue } from "../domain/card-level-values.ts";
+import {
+  effectiveShortAccrualIntervalMs,
+  evaluateActiveBuffs,
+  evaluateWidgetViews,
+} from "../domain/widgets-engine.ts";
 import { thumbURL } from "../game";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound";
@@ -22,8 +29,61 @@ export function formatPocketTime(ms) {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-export function getLivePocket(session, now) {
+export function getLivePocket(session, now, opts = {}) {
   const base = session?.pocket;
+  const bookState = opts?.bookState || session?.bookState || null;
+  if (bookState && Number(bookState.schemaVersion) >= 6) {
+    try {
+      const ownedSet = opts?.ownedCardIds instanceof Set ? opts.ownedCardIds : new Set();
+      const altSet = opts?.altCardIds instanceof Set ? opts.altCardIds : new Set();
+      const rawBase = Number(session?.book?.baseSlots);
+      const basePages = Number.isFinite(rawBase) && rawBase > 0 ? rawBase : basePagesFor(ownedSet.size);
+      const ctx = {
+        now,
+        basePages,
+        ownedCardIds: ownedSet,
+        altCardIds: altSet,
+        walletCoins: Number(opts?.walletCoins ?? session?.coins) || 0,
+      };
+      const buffEval = evaluateActiveBuffs(bookState, ctx);
+      const slot022 = buffEval.pipeline.byCardId.get(STARTER_CARD_ID);
+      const [view022] = evaluateWidgetViews(bookState, { ...ctx, cardIds: [STARTER_CARD_ID] });
+      const active = Boolean(slot022?.active && view022);
+      const intervalMs = effectiveShortAccrualIntervalMs(STARTER_CARD_ID, bookState, buffEval, altSet);
+      const maxCharges = Math.max(1, Number(view022?.maxCharges) || TORAEMON_POCKET.maxCharges);
+      const unitBase = levelValue(STARTER_CARD_ID, slot022?.effectiveLevel ?? 1);
+      const unitMult = slot022?.effectiveMult ?? 1;
+      const vigorMult = buffEval.doubleTriggerChance >= 1 ? 2 : 1;
+      const coinsPerCharge = Math.max(1, Math.round(unitBase * unitMult * buffEval.treasuryCoinMult * vigorMult));
+      const charges = active ? Math.max(0, Math.min(maxCharges, Number(view022?.charges) || 0)) : 0;
+      const isFull = active && charges >= maxCharges;
+      const nextInMs = active && !isFull ? Math.max(0, Number(view022?.etaMs) || 0) : 0;
+      const claimableCoins = active
+        ? charges > 0 && view022?.previewCoins != null
+          ? Math.max(0, Math.round(Number(view022.previewCoins)))
+          : charges * coinsPerCharge
+        : 0;
+      const starterUnlocked = Boolean(base?.starterUnlocked ?? session?.starterClaimed ?? active);
+      return {
+        unlocked: active,
+        cardId: STARTER_CARD_ID,
+        charges,
+        maxCharges,
+        coinsPerCharge,
+        claimableCoins,
+        maxCoins: maxCharges * coinsPerCharge,
+        intervalMs,
+        isFull,
+        nextInMs,
+        nextChargeAt: active && !isFull && nextInMs > 0 ? new Date(Number(now) + nextInMs).toISOString() : null,
+        pocketAccrualAt: null,
+        starterUnlocked,
+        activeInBook: active,
+      };
+    } catch {
+      /* fall back to legacy snapshot below */
+    }
+  }
   if (!base) {
     return {
       ...computePocketState({ unlocked: false, now }),
@@ -32,6 +92,14 @@ export function getLivePocket(session, now) {
     };
   }
   const anchor = base.pocketAccrualAt ? Date.parse(base.pocketAccrualAt) : null;
+  if (base.unlocked && anchor == null) {
+    return {
+      ...base,
+      unlocked: true,
+      starterUnlocked: Boolean(base.starterUnlocked ?? base.unlocked),
+      activeInBook: Boolean(base.activeInBook ?? base.unlocked),
+    };
+  }
   return {
     ...computePocketState({
       unlocked: Boolean(base.unlocked),

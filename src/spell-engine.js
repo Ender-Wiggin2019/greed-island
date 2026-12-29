@@ -1188,6 +1188,10 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       say("sys", "荣耀白枪静音首击：未惊动对手（警戒 +0）。");
       return;
     }
+    if (mods.doubleCastZeroAlert && state.flags.castsThisTurn >= 1) {
+      say("sys", "满级模型王加持：本回合第 2 张咒语未惊动对手（警戒 +0）。");
+      return;
+    }
     state.npc.alert = Math.min(state.npc.maxAlert || MAX_ALERT, (state.npc.alert || 0) + n);
   };
   const bonus = () => {

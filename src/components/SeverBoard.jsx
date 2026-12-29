@@ -103,9 +103,14 @@ const SeverBoard = forwardRef(function SeverBoard(
   const busy = Boolean(busyId) || disabled;
   const shown = cards.slice(0, open);
   const full = shown.length >= open;
-  const g = growthView("014", sever.exp || 0);
+  const g = sever.progress != null ? { progress: sever.progress } : growthView("014", sever.exp || 0);
+  const thresholds = Array.isArray(sever.thresholds) ? sever.thresholds : SEVER_LEVELS;
   const maxed = sever.nextExp == null;
-  const expText = maxed ? t("满级") : `${sever.exp || 0}/${sever.nextExp}`;
+  const expText = maxed
+    ? t("满级")
+    : sever.stepNeed != null && sever.stepCopies != null
+      ? `${sever.stepCopies}/${sever.stepNeed}`
+      : `${sever.exp || 0}/${sever.nextExp}`;
   const canEdit = Boolean(onSever) && !busy;
 
   const pick = (id) => {
@@ -116,7 +121,7 @@ const SeverBoard = forwardRef(function SeverBoard(
   const slots = [];
   for (let i = 0; i < SEVER_MAX_SLOTS; i += 1) {
     if (i >= open) {
-      const need = SEVER_LEVELS[i] ?? null;
+      const need = thresholds[i] ?? null;
       slots.push(
         <div
           key={`lock-${i}`}

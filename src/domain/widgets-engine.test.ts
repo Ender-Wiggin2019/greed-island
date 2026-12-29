@@ -22,17 +22,18 @@ import { applyRiskDiceRoll } from "../game-rules.js";
 import { ECONOMY } from "./economy-config.ts";
 import { applyPostEventPassives, normalizeEventGauge, VILLAGER_JOURNEY_COINS } from "./event-engine.ts";
 
-test("photo payouts cap historical rewards and Blue Planet shares its treasury cap with mimicry", () => {
+test("056 photo payouts and 081 Blue Planet treasury scaling are uncapped in Phase B", () => {
   const photo: WidgetEngineBookState = { deck: ["056"], stats: { lastBigCoinGain: 2_000_000 } };
   const photoResult = interactWithWidget(photo, { cardId: "056", action: "primary" }, { now: 2_000_000, random: () => 0 });
-  assert.equal(photoResult.coinsDelta, 90);
+  assert.equal(photoResult.coinsDelta, 1_000_000);
   assert.equal(photo.stats?.lastBigCoinGain, 2_000_000);
 
   const buffs = evaluateActiveBuffs({
     deck: ["048", "081", "035", "076"],
     widgets: { "035": { cardId: "035", targetCardId: "081" } },
   }, { now: 2_000_000, basePages: 6, ownedCardIds: Array.from({ length: 140 }, (_, i) => String(i)) });
-  assert.equal(buffs.treasuryCoinMult, 1.48);
+  // 140 recorded cards -> 7 × 20 blocks × +6% = +42% per 081; 048 boosts 081 & 035 by +30% each (zero nesting!) -> > 2.0
+  assert.ok(buffs.treasuryCoinMult > 2.0, `uncapped 081 treasury mult should exceed old 1.48 cap, got ${buffs.treasuryCoinMult}`);
   assert.ok((buffs.pipeline.byCardId.get("076")?.effectiveMult ?? 0) > 2, "gem aura still applies");
 });
 
@@ -199,60 +200,46 @@ test("004 美肌温泉 accumulates alt-art meter and triggers player-chosen 10-m
   assert.equal(expired.altBurstMult, 1);
 });
 
-test("066 view blocks new grants at three active legacy slots and reopens after expiry", () => {
+test("066 view reflects native quota and expands cleanly when leveled up", () => {
   const now = 11_000_000;
-  const overlay = (id: string, expiresAt?: number) => ({
-    id: `slim-${id}-${expiresAt ?? "permanent"}`,
-    cardId: "066",
-    kind: "slim_zero_page" as const,
-    label: "瘦身",
-    detail: "瘦身",
-    accent: "leaf" as const,
-    targetCardId: id,
-    ...(expiresAt === undefined ? {} : { expiresAt }),
-  });
   const state: WidgetEngineBookState = {
     deck: ["066"],
-    consumables: { "066": { remaining: 5, max: 5, lockedByRepair: false } },
-    activeOverlays: [overlay("049", now + 100), overlay("050", now + 100), overlay("051", now + 100)],
+    consumables: { "066": { remaining: 1, max: 1, lockedByRepair: false } },
+    slimmingAppliedIds: ["049", "050", "051"],
   };
   const ctx = {
     now,
     collection: { "066|normal": 1, "066|alt": 0 },
     ownedCardIds: new Set(["066"]),
   };
-  const blocked = evaluateWidgetViews(state, ctx).find((view) => view.cardId === "066")!;
-  assert.equal(blocked.ready, false);
-  assert.match(blocked.statusLine, /旧版瘦身效果/);
-
-  const reopened = evaluateWidgetViews(state, { ...ctx, now: now + 101 });
-  assert.equal(reopened.find((view) => view.cardId === "066")?.ready, true);
+  // At Lv.1, quota is 3/3 (already reached), while leveling to Lv.2 expands quota to 4!
+  const lv1View = evaluateWidgetViews(state, ctx).find((view) => view.cardId === "066")!;
+  assert.equal(lv1View.ready, false);
+  state.cardExp = { "066": 1 };
+  const lv2View = evaluateWidgetViews(state, ctx).find((view) => view.cardId === "066")!;
+  assert.equal(lv2View.ready, true);
 });
 
-test("020 心度计 deterministic clock test: midnight-to-7am zero actions awards sleep gold once per day, midnight action voids it", () => {
-  // Day 1 at 23:30 UTC+8 (15:30 UTC)
-  const day1Night = Date.UTC(2026, 11, 10, 15, 30, 0);
-  // Day 2 at 08:00 UTC+8 (00:00 UTC — slept through UTC+8 00:00..07:00!)
-  const day2Morning = Date.UTC(2026, 11, 11, 0, 0, 0);
+test("020 心度计 deterministic clock test: continuous 6h offline anytime awards sleep gold (no midnight clock gate)", () => {
+  const start = Date.UTC(2026, 11, 10, 10, 0, 0); // 18:00 UTC+8 (daytime!)
+  const after5h = start + 5 * 3_600_000;
+  const after6h = start + 6 * 3_600_000;
   const state: WidgetEngineBookState = { deck: ["020"] };
-  touchSleepClockAction(state, day1Night);
+  touchSleepClockAction(state, start);
 
-  const check = evaluateSleepClockStatus(state, day2Morning, 8);
-  assert.equal(check.eligible, true);
+  // 5h offline is not enough yet
+  assert.equal(evaluateSleepClockStatus(state, after5h).eligible, false);
+  // 6h continuous offline unlocks reward at ANY hour of day
+  assert.equal(evaluateSleepClockStatus(state, after6h).eligible, true);
 
-  const claim = interactWithWidget(state, { cardId: "020", action: "primary" }, { now: day2Morning, localHour: 8 });
+  const claim = interactWithWidget(state, { cardId: "020", action: "primary" }, { now: after6h });
   assert.ok(claim.coinsDelta >= 60);
 
-  // Claiming a second time on the same day is blocked
+  // Claiming again right after requires another 6h offline
   assert.throws(
-    () => interactWithWidget(state, { cardId: "020", action: "primary" }, { now: day2Morning + 60_000, localHour: 8 }),
-    /今日安眠金已领/,
+    () => interactWithWidget(state, { cardId: "020", action: "primary" }, { now: after6h + 60_000 }),
+    /再连续离线约 6 小时/,
   );
-
-  // Staying up at 02:30 UTC+8 (Dec 10 18:30 UTC) cancels next morning's reward!
-  const stateNightOwl: WidgetEngineBookState = { deck: ["020"] };
-  touchSleepClockAction(stateNightOwl, Date.UTC(2026, 11, 10, 18, 30, 0));
-  assert.equal(evaluateSleepClockStatus(stateNightOwl, day2Morning, 8).eligible, false);
 });
 
 test("long-cycle sanctuaries (005, 012, 017, 029) work end-to-end and 012 protects indestructible 022", () => {
@@ -293,10 +280,10 @@ test("long-cycle sanctuaries (005, 012, 017, 029) work end-to-end and 012 protec
   assert.equal(angel.grantedCards[0].id, "049");
   assert.equal(angel.grantedCards[0].variant, "alt");
 
-  // 029 强制预约券 rejects S/SS cards and guarantees non-S/SS arrival!
+  // 029 强制预约券 rejects S/SS cards below Lv.7 and guarantees arrival!
   assert.throws(
     () => interactWithWidget(state, { cardId: "029", action: "primary", targetCardId: "001" }, { now, ownedCardIds: owned, basePages: 6 }),
-    /非 S \/ SS/,
+    /S 级以下/,
   );
   interactWithWidget(state, { cardId: "029", action: "primary", targetCardId: "263" }, { now, ownedCardIds: owned, basePages: 6 });
   const arriveAt = Number(state.widgets!["029"].custom!.arriveAt) + 1000;
@@ -317,9 +304,9 @@ test("078 孤独的蓝宝石 caps empty-page bonus, removes solo speed/double pr
   const soloClaim = interactWithWidget(soloState, { cardId: "078", action: "primary" }, { now, basePages: 5 });
   assert.equal(soloClaim.coinsDelta, 72, "level 1: 2 charges × 22 × (1 + 4 empty pages × 16%)");
 
-  // 014 sever cap scales by card level (Lv.3 -> 6 slots)
+  // 014 sever cap scales cleanly Lv.1..7 -> 2..8 slots (Lv.3 = 4 slots)
   const severState: WidgetEngineBookState = { deck: ["014"], cardExp: { "014": 3 } };
-  assert.equal(evaluateActiveBuffs(severState, { now }).severCap, 6);
+  assert.equal(evaluateActiveBuffs(severState, { now }).severCap, 4);
 
   // Pack open hook scales 004 altMeter, 054 powder, 027 stamps, and 089 tax by actual paid spend;
   // master eggs (037–045) only advance via manual warming clicks.
@@ -480,27 +467,28 @@ test("089 displays the effective level cap when presets or temporary level bonus
     const result = interactWithWidget(structuredClone(book), { cardId: "089", action: "primary" }, ctx);
     assert.equal(result.coinsDelta, amount);
   };
+  // 089 A-rank thresholds [0,1,3,6,11,18,27]; caps 240 + (lv-1)*30 => [240,270,300,330,360,390,420]
   book.deck = ["000", "089"];
-  check(now, 5, 320);
+  check(now, 5, 360);
   book.deck = ["089"];
-  check(now, 4, 290);
+  check(now, 4, 330);
   book.activeOverlays = [{
     id: "tall", cardId: "067", kind: "tall_plus_level", targetCardId: "089",
     label: "", detail: "", accent: "sun", expiresAt: now + 1000,
   }];
-  check(now, 5, 320);
-  check(now + 1000, 4, 290);
+  check(now, 5, 360);
+  check(now + 1000, 4, 330);
   book.cardExp!["089"] = 18;
-  check(now, 6, 350);
-  check(now + 1000, 5, 320);
+  check(now, 7, 420);
+  check(now + 1000, 6, 390);
 
   const legacy: WidgetEngineBookState = { deck: ["000", "089"], cardExp: { "089": 8 } };
-  assert.equal(creditTaxGauntlet(legacy, 400, now), 320);
+  assert.equal(creditTaxGauntlet(legacy, 400, now), 360);
   legacy.deck = ["089"];
   assert.equal(creditTaxGauntlet(legacy, 1, now), 0);
-  assert.equal(legacy.widgets!["089"].custom?.taxCoins, 320);
+  assert.equal(legacy.widgets!["089"].custom?.taxCoins, 360);
   const claim = () => interactWithWidget(legacy, { cardId: "089", action: "primary" }, { now });
-  assert.equal(claim().coinsDelta, 290);
+  assert.equal(claim().coinsDelta, 330);
   assert.equal(claim().coinsDelta, 30);
   assert.throws(claim, { code: "NO_TAX" });
 });
@@ -609,14 +597,14 @@ test("012 Golden Dictionary blocks self-transfer and purges depleted source from
         { cardId: "012", action: "transfer_affix", cardIds: ["012"], targetCardId: "002", choice: "insight" },
         { now, basePages: 6, ownedCardIds: owned, collection },
       ),
-    /不能销毁.*黄金辞典/,
+    /不能选择.*黄金辞典/,
   );
 
-  // Transferring last copy of 001 purges 001 from deck and all presets
+  // Transferring last copy of 001 (with random=0.99 so keepProb doesn't fire) purges 001 from deck and all presets
   const okRes = interactWithWidget(
     state,
     { cardId: "012", action: "transfer_affix", cardIds: ["001"], targetCardId: "002", choice: "amplify" },
-    { now, basePages: 6, ownedCardIds: owned, collection },
+    { now, basePages: 6, ownedCardIds: owned, collection, random: () => 0.99 },
   );
   assert.equal(okRes.ok, true);
   assert.equal((state.deck || []).includes("001"), false);
@@ -797,9 +785,9 @@ test("015 Genie follows slot -> non-slot -> missing full-art priority, respects 
   assert.equal(state4.widgets?.["015"]?.cooldownUntil ?? 0, 0, "rejected card wish must not consume 015 cooldown");
 });
 
-test("003 Water Jar & 051 Dragon clearly document short-cycle scope and 003 skips long-cycle 012 Golden Dictionary", () => {
-  assert.match(WIDGET_MANIFESTS["003"].effectLine, /短周期秘宝/u);
-  assert.match(WIDGET_MANIFESTS["051"].effectLine, /短周期秘宝/u);
+test("003 Water Jar & 051 Dragon clearly document timed-card scope and 003 skips long-cycle 012 Golden Dictionary", () => {
+  assert.match(WIDGET_MANIFESTS["003"].effectLine, /定时卡牌/u);
+  assert.match(WIDGET_MANIFESTS["051"].effectLine, /定时卡牌/u);
 
   const now = 95_000_000;
   const state: WidgetEngineBookState = {
@@ -810,7 +798,7 @@ test("003 Water Jar & 051 Dragon clearly document short-cycle scope and 003 skip
     },
   };
   const res = interactWithWidget(state, { cardId: "003", action: "primary" }, { now, ownedCardIds: new Set(["003", "012"]), basePages: 6 });
-  assert.match(res.statusText, /长蓄力圣殿与奇蛋不受影响/u);
+  assert.match(res.statusText, /长耗时卡牌不受影响/u);
   const v012 = evaluateWidgetViews(state, { now, ownedCardIds: new Set(["003", "012"]), basePages: 6 }).find((v) => v.cardId === "012");
   assert.equal(v012?.cooldownRemainingMs, 8 * 3_600_000, "012 long sanctuary stays unaffected by 003");
 });
@@ -835,7 +823,7 @@ test("035 变色龙猫 accepts passive targets like 002, rejects workbench widge
   assert.equal(state.widgets?.["035"]?.targetCardId, "002");
   const shoreBuffs = evaluateActiveBuffs(state, ctx);
   assert.equal(shoreBuffs.pipeline.byCardId.get("035")?.mimicCardId, "002");
-  assert.equal(shoreBuffs.pipeline.totalCapacity, 14); // 6 base + 4 (002) + 1 (035) + 4 (copied 002) capped at 14
+  assert.equal(shoreBuffs.pipeline.totalCapacity, 15); // 6 base + 4 (002) + 1 (035) + 4 (copied 002) = 15 (within 24 cap)
   const badgeIds = shoreBuffs.badges.map((b) => b.id);
   assert.equal(new Set(badgeIds).size, badgeIds.length, "active buff badge IDs must stay unique");
 
@@ -899,17 +887,17 @@ test("056 photo studio honors vigor 2x past 90 cap, 015 coin wish scales fairly 
     value: 1,
   };
 
-  // 056 with lastBigCoinGain=200 and vigor active doubles the 90 single-proc cap to 180
+  // 056 with lastBigCoinGain=200 (uncapped 50% = 100) and vigor active doubles cleanly to 200
   const photoState: WidgetEngineBookState = {
     deck: ["056"],
     stats: { lastBigCoinGain: 200 },
     activeOverlays: [vigorOverlay],
   };
   const photoViews = evaluateWidgetViews(photoState, { now });
-  assert.equal(photoViews[0]?.previewCoins, 180);
+  assert.equal(photoViews[0]?.previewCoins, 200);
   assert.equal(photoViews[0]?.vigorDoubledPreview, true);
   const photoRes = interactWithWidget(photoState, { cardId: "056", action: "primary" }, { now, random: () => 0.5 });
-  assert.equal(photoRes.coinsDelta, 180);
+  assert.equal(photoRes.coinsDelta, 200);
   assert.match(photoRes.statusText, /双倍触发/);
 
   // 015 coin wish pays >= 110 base and scales with auras, exposed in evaluateWidgetViews
@@ -1014,7 +1002,7 @@ test("076 Ruby honors shared return pool while 006 Wine Spring pays full WYSIWYG
   assert.equal(rubyView.throttled, true);
   assert.match(rubyView.statusLine, /返奖额度可领 38\/\d+ 金币，余款购包后补领/);
 
-  // 006 Wine Spring at Lv.5 Stage 6 pays 100% of its raw yield with no smoothing text
+  // 006 Wine Spring at Lv.6 (exp=20 on A-curve, ×1.4) Stage 6 pays 100% of its raw yield (160 × 1.4 = 224)
   const wineState: WidgetEngineBookState = {
     deck: ["006"],
     cardExp: { "006": 20 },
@@ -1024,8 +1012,8 @@ test("076 Ruby honors shared return pool while 006 Wine Spring pays full WYSIWYG
   const fullWine = evaluateWidgetViews(wineState, { now, basePages: 6 }).find((v) => v.cardId === "006")!;
   assert.equal(fullWine.throttled ?? false, false);
   assert.equal(fullWine.previewCoins, fullWine.rawPreviewCoins);
-  assert.equal(fullWine.previewCoins, 218);
-  assert.equal(fullWine.statusLine, "陈酿满阶 · 可领 +218 金币");
+  assert.equal(fullWine.previewCoins, 224);
+  assert.equal(fullWine.statusLine, "陈酿满阶 · 可领 +224 金币");
 });
 
 test("004 美肌温泉 accrues smoothly by time alone once equipped, pauses on unequip, and reaches ready without opening packs", () => {
@@ -1079,9 +1067,9 @@ test("004 美肌温泉 accrues smoothly by time alone once equipped, pauses on u
 
 test("003 涌水之壶 halves remaining effective cooldown on 023 即兴书 and advances 0.5 effective cycle on producers even at >2x haste", () => {
   const now = 200_000_000;
-  // Hatched 037 (+0.25) + 047 睡眠少女 (+0.35) => 1.6x global widgetSpeedMult;
-  // SS haste on 023 & 022 gives 1.35x => 2.16x total speed.
-  // 023 effective cooldown = round(480_000 / 2.16) = 222_222 ms (< raw 480_000 * 0.5 = 240_000 ms).
+  // Hatched 037 Lv.1 (+0.20) + 047 Lv.1 (+0.30) => 1.5x global widgetSpeedMult;
+  // SS haste on 023 & 022 gives 1.35x => 2.025x total speed.
+  // 023 effective cooldown = round(480_000 / 2.025) = 237_037 ms.
   const state: WidgetEngineBookState = {
     deck: ["037", "047", "003", "023", "022"],
     v5Affixes: {
@@ -1097,20 +1085,20 @@ test("003 涌水之壶 halves remaining effective cooldown on 023 即兴书 and 
   };
   const ctx = { now, ownedCardIds: new Set(state.deck), basePages: 8 };
 
-  // Before pour: 023 is at 0% (etaMs = 222_222) and 022 has 0 charges
+  // Before pour: 023 is at 0% (etaMs = 237_037) and 022 has 0 charges
   const before023 = evaluateWidgetViews(state, ctx).find((v) => v.cardId === "023")!;
   assert.equal(before023.ready, false);
-  assert.equal(before023.etaMs, 222_222);
+  assert.equal(before023.etaMs, 237_037);
 
-  // Pour 003: 023 must drop to 50% remaining (~111_111 ms, 50% progress), NOT jump straight to 100% ready!
+  // Pour 003: 023 drops by 50% (Lv.1 -> 118_519 ms remaining, 50% progress)
   interactWithWidget(state, { cardId: "003", action: "primary" }, ctx);
   const afterViews = evaluateWidgetViews(state, ctx);
   const after023 = afterViews.find((v) => v.cardId === "023")!;
   const after022 = afterViews.find((v) => v.cardId === "022")!;
 
-  assert.equal(after023.ready, false, "023 must not become 100% ready from a single 003 pour at 2.16x haste");
+  assert.equal(after023.ready, false, "023 must not become 100% ready from a single 003 pour");
   assert.equal(after023.progressLabel, "50%");
-  assert.equal(after023.etaMs, 111_111);
+  assert.equal(after023.etaMs, 118_518);
 
   // Multi-charge producer 022 (effective interval 138_889 ms) advances by 0.5 effective cycle, NOT >1 full charge
   assert.equal(after022.charges, 0, "022 should advance by 0.5 effective cycle rather than overflowing into 1 full charge");
@@ -1121,7 +1109,7 @@ test("003 涌水之壶 halves remaining effective cooldown on 023 即兴书 and 
   const second023 = evaluateWidgetViews(state, ctx).find((v) => v.cardId === "023")!;
   assert.equal(second023.ready, false);
   assert.equal(second023.progressLabel, "75%");
-  assert.equal(second023.etaMs, 55_555);
+  assert.equal(second023.etaMs, 59_259);
 });
 
 test("051 掌上飞龙 prioritizes cooling 003 涌水之壶 over earlier ready/producer cards, skips already-full 003, and advances 059", () => {
@@ -1214,13 +1202,13 @@ test("Transport Ticket uses the actual position multiplier, including 081 → 07
   };
   check(["266"], 6);
   check(["074", "266"], 6);
-  check(["022", "074", "266"], 7);
+  check(["022", "049", "074", "266"], 7);
   check(["022", "074", "049", "266"], 6);
-  check(["081", "022", "074", "266"], 8);
+  check(["081", "022", "074", "266"], 7);
   check(["013", "022", "074", "266"], 0, 3);
   const fullArt = evaluateActiveBuffs({ deck: ["266"] }, { altCardIds: new Set(["266"]) });
   assert.equal(fullArt.shopDiscountPct, Math.round(6 * fullArt.pipeline.slots[0].effectiveMult));
-  assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "027"] }).shopDiscountPct, 6);
+  assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "027"] }).shopDiscountPct, 11);
   assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "266"], activeTempBuffs: [
     { kind: "half_price_pack", id: "strong", value: 50, cardId: "098", chargesLeft: 1, label: "5 折", detail: "下 1 包 5 折", accent: "sun" },
   ] }).shopDiscountPct, 50);
@@ -1228,9 +1216,10 @@ test("Transport Ticket uses the actual position multiplier, including 081 → 07
 
 test("016 counts a maxed right neighbor, and 081 uses permanent regular records without double-counting", () => {
   const ctx = { now: 1_800_000_000_000, basePages: 6 };
-  const king = evaluateActiveBuffs({ deck: ["016", "022"], cardExp: { "022": 18 } }, ctx);
+  // 022 A-rank max is exp=27 (Lv.7)
+  const king = evaluateActiveBuffs({ deck: ["016", "022"], cardExp: { "022": 27 } }, ctx);
   assert.equal(king.growthExpMult, 1.45);
-  const reversed = evaluateActiveBuffs({ deck: ["022", "016"], cardExp: { "022": 18 } }, ctx);
+  const reversed = evaluateActiveBuffs({ deck: ["022", "016"], cardExp: { "022": 27 } }, ctx);
   assert.equal(reversed.growthExpMult, 1.25);
   const ids = CARD_CATALOG.filter(c => c.type !== "gm").slice(0, 20).map(c => c.id);
   const book = { deck: ["081"], catalogUnlocked: ids };

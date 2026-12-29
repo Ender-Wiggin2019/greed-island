@@ -101,6 +101,7 @@ import {
   RISK_DICE_CARD_ID,
   STARTER_CARD_ID,
   eligibleCards,
+  endgamePackConfigs,
 } from "./game-rules";
 import { evaluateBookDeck } from "./book-engine";
 import { getStorageScope, subscribeConfig } from "./storage/config";
@@ -258,8 +259,15 @@ function Game({ fromTitle }) {
     session?.bookState?.islandMap?.unlockedSites?.includes("antokiba_trade"),
   );
   const tenDrawUnlocked = Boolean(tradeShopUnlocked && tradeShop?.stock?.S02);
-  const packs = useMemo(() => tenDrawUnlocked && basePacks.length
-    ? [...basePacks, TEN_DRAW_PACK] : basePacks, [basePacks, tenDrawUnlocked]);
+  const packs = useMemo(() => {
+    if (!basePacks.length) return basePacks;
+    const seen = new Set(basePacks.map((p) => p.id));
+    const extras = [
+      ...(tenDrawUnlocked ? [TEN_DRAW_PACK] : []),
+      ...endgamePackConfigs,
+    ].filter((p) => !seen.has(p.id));
+    return extras.length ? [...basePacks, ...extras] : basePacks;
+  }, [basePacks, tenDrawUnlocked]);
   const [counterFocus, setCounterFocus] = useState(null);
   const [collection, setCollection] = useState([]);
   const [history, setHistory] = useState([]);
@@ -909,7 +917,37 @@ function Game({ fromTitle }) {
       setClaimingPocket(false);
     }
   }, [acceptSession, session?.user?.id]);
-  const claimPocket = claimHarvest;
+  const claimPocket = useCallback(async (from = null) => {
+    if (Number(session?.bookState?.schemaVersion) < 6) return claimHarvest(from);
+    if (claimLock.current || !session?.user?.id) return null;
+    claimLock.current = true;
+    setClaimingPocket(true);
+    setError("");
+    try {
+      const res = await api("widgets/interact", {
+        method: "POST",
+        body: { cardId: STARTER_CARD_ID, action: "primary" },
+      });
+      const gain = Math.max(0, Number(res?.coinDelta ?? res?.widget?.coinsDelta) || 0);
+      if (res?.session) acceptSession(res.session);
+      else {
+        if (res?.serverTime) offset.current = stamp(res.serverTime) - Date.now();
+        setNow(Date.now() + offset.current);
+        setSession((s) => (s ? { ...s, coins: res?.coins ?? s.coins } : s));
+      }
+      if (gain > 0) {
+        setLastClaim({ earnedCoins: gain, ts: Date.now() });
+        celebrateCoins({ amount: gain, from: coinSource(from) });
+      }
+      return { ...res, claimed: gain > 0, earnedCoins: gain };
+    } catch (e) {
+      setError(e.message);
+      return null;
+    } finally {
+      claimLock.current = false;
+      setClaimingPocket(false);
+    }
+  }, [acceptSession, claimHarvest, session?.bookState?.schemaVersion, session?.user?.id]);
 
   const ownsRiskDice = Boolean(session?.book?.hasDice);
   const showDetail = useCallback((card, variant) => setDetail({ card, variant }), []);
@@ -1904,12 +1942,16 @@ function Game({ fromTitle }) {
     () => (adventure?.pendingUnlocks || []).map(String),
     [adventure?.pendingUnlocks],
   );
+  const combinedPackLadder = useMemo(
+    () => [...(adventure?.packLadder || []), ...(adventure?.endgamePacks || [])],
+    [adventure?.endgamePacks, adventure?.packLadder],
+  );
   const unlockEntries = useMemo(
     () =>
       pendingUnlockIds
-        .map((id) => adventure?.packLadder?.find((entry) => String(entry?.id) === id) || null)
+        .map((id) => combinedPackLadder.find((entry) => String(entry?.id) === id) || null)
         .filter(Boolean),
-    [adventure?.packLadder, pendingUnlockIds],
+    [combinedPackLadder, pendingUnlockIds],
   );
   const ackAllUnlocks = async () => {
     for (const id of pendingUnlockIds) await ackUnlock(id);
@@ -1961,7 +2003,10 @@ function Game({ fromTitle }) {
     tutorialStep !== "open" && tutorialStep !== "place" ? bookDiscoveries.ids : [];
   const bookAlert = !isBookPage(page) && !bookDiscoveries?.visiting && activeNewBookCardIds.length
     ? t("Book! 有新卡，打开即清除提醒") : "";
-  const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
+  const livePocket = useMemo(
+    () => getLivePocket(session, now, { ownedCardIds, altCardIds, walletCoins: session?.coins ?? 0 }),
+    [altCardIds, now, ownedCardIds, session],
+  );
   const liveDice = useMemo(
     () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
     [session, now],
@@ -2306,7 +2351,7 @@ function Game({ fromTitle }) {
                     pendingId={busy}
                     buy={buy}
                     preview={(pack) => setModal({ type: "pool", pack })}
-                    ladder={adventure?.packLadder}
+                    ladder={combinedPackLadder}
                     unlockedPacks={tenDrawUnlocked ? [...(session?.book?.unlockedPacks || []), TEN_DRAW_PACK.id] : session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
                     fullArtRemaining={fullArtRemaining}

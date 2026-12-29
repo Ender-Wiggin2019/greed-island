@@ -5,6 +5,7 @@ import { BookDeckGlyph } from "../IslandGlyphs";
 import { GrowthRules } from "../GrowthReport";
 import { CoinText } from "../CoinText";
 import { SubAffixRow } from "../SubAffixUI.tsx";
+import CardGrowthLadder from "../CardGrowthLadder.tsx";
 import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView, supportsPrimaryBoost } from "../../domain/widgets-engine.ts";
 import { hasCardTag } from "../../domain/card-tags.ts";
@@ -135,6 +136,23 @@ export default function CardInspector({
     buffRelations.rule || buffRelations.incoming.length > 0 || buffRelations.outgoing.length > 0,
   );
 
+  const isMasterEgg = hasCardTag(String(card.id), "egg") && String(card.id) !== "007";
+  const eggHatched = Boolean(isMasterEgg && (item.growth?.awakened || (primary?.exp ?? 0) >= 12));
+  const eggProgress = isMasterEgg ? Math.min(12, Math.max(0, Number(item.growth?.exp ?? primary?.exp) || 0)) : 0;
+  const pipeSlot = pipeline?.byCardId?.get(String(card.id)) || null;
+  const resolvedBaseLv = primary && (!isMasterEgg || eggHatched) ? primary.level : 0;
+  const maxLv = primary?.maxLevel ?? 7;
+  const levelBonus = (!isMasterEgg || eggHatched) && pipeSlot?.active ? Math.max(0, Math.floor(pipeSlot.effectiveLevel) - resolvedBaseLv) : 0;
+  const levelLabel = isMasterEgg && !eggHatched
+    ? t("孵化 {cur}/12", { cur: eggProgress })
+    : isMasterEgg
+      ? levelBonus > 0
+        ? t("觉醒 Lv.{lv}/{max} (+{bonus})", { lv: primary?.level ?? 1, max: maxLv, bonus: levelBonus })
+        : t("觉醒 Lv.{lv}/{max}", { lv: primary?.level ?? 1, max: maxLv })
+      : levelBonus > 0
+        ? `Lv.${primary?.level ?? 1}/${maxLv} (+${levelBonus})`
+        : `Lv.${primary?.level ?? 1}/${maxLv}`;
+
   return (
     <div
       ref={ref}
@@ -188,7 +206,7 @@ export default function CardInspector({
           <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
               <strong style={{ fontSize: 13, color: "var(--cream)" }}>
-                {inDeck ? (slot?.overflow ? t("页数不够 · 未生效") : t("生效中")) : t("放入后")} · Lv.{primary.level}
+                {inDeck ? (slot?.overflow ? t("页数不够 · 未生效") : t("生效中")) : t("放入后")} · {levelLabel}
               </strong>
               <small style={{ color: "var(--sun)" }}>
                 {primary.maxed
@@ -228,6 +246,12 @@ export default function CardInspector({
                 {primary.maxed ? "MAX" : `EXP ${primary.stepCopies}/${primary.stepNeed ?? "-"}`}
               </small>
             </div>
+            <CardGrowthLadder
+              cardId={card.id}
+              currentLevel={primary.level}
+              unhatchedEgg={isMasterEgg && !eggHatched}
+              theme="dark"
+            />
             <button
               type="button"
               className="gi-insp-rules-toggle"
