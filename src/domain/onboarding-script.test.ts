@@ -440,9 +440,37 @@ test("skipping onboarding via adventure/ack immediately exits guided arc and res
 
 test("veteran saves stay done and card role badges classify key archetypes clearly", () => {
   assert.equal(resolveOnboardingStage({ tutorial: { step: "done" }, deck: ["022"] }), "done");
+  assert.equal(resolveOnboardingStage({ deck: ["022"] }), "done");
+  assert.equal(resolveOnboardingStage(null), "done");
+  assert.equal(resolveOnboardingStage({ tutorial: { step: "place" }, deck: [] }, { paidPacksCount: 5 }), "done");
+  assert.equal(resolveOnboardingStage({ tutorial: { step: "done" }, deck: ["022"], stats: { eventsDone: 0 } }, { paidPacksCount: 0 }), "done");
   assert.equal(getCardRoleBadge({ id: "022", type: "slot", rank: "A" })?.label, "产金");
   assert.equal(getCardRoleBadge({ id: "585", type: "item", rank: "C" })?.label, "互动");
   assert.equal(getCardRoleBadge({ id: "607", type: "item", rank: "H" })?.label, "现钞");
   assert.equal(getCardRoleBadge({ id: "051", type: "slot", rank: "S" })?.label, "连招");
   assert.equal(getCardRoleBadge({ id: "673", type: "item", rank: "D" })?.label, "0页");
+});
+
+test("existing veteran saves never trigger onboarding dialogue, short journey, or scripted pack overrides", async () => {
+  const { api, store } = createOnboardingApi(2027);
+  await api("auth/guest", { method: "POST" });
+  const snap = await store.load();
+  // Simulate an existing player who graduated under the previous release before onboarding v2 existed
+  snap.coins = 500;
+  snap.starterClaimed = true;
+  snap.paidPacksCount = 12;
+  snap.collection = { "022|normal": 2, "009|normal": 1 };
+  snap.bookState = {
+    ...(snap.bookState || {}),
+    deck: ["022", "009"],
+    tutorial: { step: "done" },
+    stats: { eventsDone: 4, harvests: 10, widgetActions: 10 },
+    unlockedPacks: ["relic", "spell"],
+  };
+  await store.save(snap);
+
+  const me = await api("auth/me");
+  assert.equal(me.adventure.tutorial.stage, "done");
+  assert.equal(me.adventure.tutorial.guidance, null);
+  assert.equal(me.adventure.eventGauge.max, 100);
 });

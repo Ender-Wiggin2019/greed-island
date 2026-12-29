@@ -1383,7 +1383,7 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
     }
 
     // Phase 1: Initial atmospheric encounter — choose White (free) vs Red (3 coins, tougher)!
-    const redStartCost = ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST ? ONBOARDING_BUBBLE_RETRY_COST : 0;
+    const canAffordRedStart = ctx.coins >= ONBOARDING_BUBBLE_RETRY_COST;
     return {
       narration: "城外浅滩起了一层薄雾。一匹野生泡泡马停在林边，朝你吐出一白一红两颗念泡。",
       minigame: null,
@@ -1398,20 +1398,20 @@ const ONBOARDING_BUBBLE_HORSE_EVENT: JourneyEventMeta = {
           continues: true,
           enabled: true,
           reason: null,
-          recommended: false,
+          recommended: !canAffordRedStart,
           tone: "safe",
         },
         {
           id: "pick_red",
           label: "选择红色念泡",
           sublabel: "更加耐久、容错更高，爆前松手撒落 16–42 金币并收服泡泡马",
-          costs: redStartCost > 0 ? [{ kind: "coins", amount: redStartCost }] : [],
+          costs: [{ kind: "coins", amount: ONBOARDING_BUBBLE_RETRY_COST }],
           rewards: [{ kind: "card", cardId: "585", label: "收服 585 泡泡马" }],
           chance: null,
           continues: true,
-          enabled: true,
-          reason: null,
-          recommended: true,
+          enabled: canAffordRedStart,
+          reason: canAffordRedStart ? null : `金币不足（需要 ${ONBOARDING_BUBBLE_RETRY_COST}）`,
+          recommended: canAffordRedStart,
           tone: "exciting",
         },
       ],
