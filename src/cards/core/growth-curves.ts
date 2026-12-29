@@ -55,6 +55,7 @@ export const CURVE_S_REG_7: readonly number[] = Object.freeze([0, 1, 3, 7, 13, 2
 export const CURVE_S_CONS_7: readonly number[] = Object.freeze([0, 1, 3, 7, 13, 21, 31]);
 export const CURVE_A_REG_7: readonly number[] = Object.freeze([0, 1, 3, 6, 11, 18, 27]);
 export const CURVE_EGG_POST_7: readonly number[] = Object.freeze([0, 1, 3, 6, 11, 18, 27]);
+export const CURVE_EGG_POST_5: readonly number[] = Object.freeze([0, 3, 8, 16, 27]);
 export const CURVE_BCD_7: readonly number[] = Object.freeze([0, 1, 3, 6, 10, 16, 24]);
 
 export const EGG_HATCH_EXP = 12;
@@ -603,8 +604,8 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
   spec("038", CURVE_EGG_POST_7, "异画主效加成", "pct", [25, 29, 33, 37, 41, 45, 50],
     (_lv, v) => `破壳觉醒：所有全幅异画卡牌的主效果加成提升至 +${Math.round(v)}%`,
     { hatchExp: EGG_HATCH_EXP }),
-  spec("039", CURVE_EGG_POST_7, "书页容量", "pages", [2, 3, 4, 5, 6, 7, 8],
-    (_lv, v) => `破壳觉醒：使 Book! 书页容量额外增加 ${Math.round(v)} 页`,
+  spec("039", CURVE_EGG_POST_5, "书页容量", "pages", [2, 2.5, 3, 3.5, 4],
+    (_lv, v) => `破壳觉醒：使 Book! 书页容量额外增加 ${trimNum(v, 1)} 页`,
     { hatchExp: EGG_HATCH_EXP }),
   spec("040", CURVE_EGG_POST_7, "右侧增幅", "pct", [25, 30, 35, 40, 45, 50, 55],
     (_lv, v) => `破壳觉醒：使右侧相邻的 1 张卡牌主效果提升 +${Math.round(v)}%`,
@@ -662,10 +663,11 @@ export function resolveCardLevelValue(cardId: string, level: number, fallback = 
   if (lv <= vals.length) return vals[lv - 1];
   if (vals.length === 1) return vals[0];
   const step = vals[vals.length - 1] - vals[vals.length - 2];
-  // Cap special sentinel values (e.g. 090 full reveal = 99, 072 0% fail rate, 007/012/017 100%)
+  // Cap special sentinel/hard-ceiling values (090 full reveal = 99, 072 0% fail rate, 007/012/017 100%, 039 max +4 pages)
   if (specObj.id === "090") return 99;
   if (specObj.id === "072") return 0;
   if (specObj.id === "007" || specObj.id === "012" || specObj.id === "017") return 100;
+  if (specObj.id === "039") return 4;
   const extraSteps = Math.min(3, lv - vals.length);
   return Number((vals[vals.length - 1] + step * extraSteps).toFixed(3));
 }

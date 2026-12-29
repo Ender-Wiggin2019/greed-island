@@ -55,6 +55,7 @@ import {
   computeCardLevelById,
   formatCardEffectLine,
   formatCardLevelValue,
+  resolveCardLevelValue,
 } from "./growth-curves.ts";
 import {
   ENDGAME_TEN_PACKS,
@@ -282,6 +283,10 @@ test("[Card Contract 5 / Phase B] Zero-Dead-Level CI Gate: all 114 cards have st
       assert.equal(spec.maxLevel, 3, `SS card ${spec.id} must be Lv.1..Lv.3`);
       assert.deepEqual([...spec.thresholds], [...CURVE_SS_3], `SS card ${spec.id} must use [0,4,12]`);
       assert.equal(spec.maxExp, 12);
+    } else if (spec.id === "039") {
+      assert.equal(spec.maxLevel, 5, "039 Politician Egg must be Lv.1..Lv.5 (+2..+4 pages)");
+      assert.deepEqual([...spec.values], [2, 2.5, 3, 3.5, 4]);
+      assert.equal(resolveCardLevelValue("039", 6), 4, "039 must stay hard-capped at +4 pages even past maxLevel");
     } else {
       assert.equal(spec.maxLevel, 7, `non-SS card ${spec.id} must be Lv.1..Lv.7`);
     }
@@ -289,11 +294,11 @@ test("[Card Contract 5 / Phase B] Zero-Dead-Level CI Gate: all 114 cards have st
     if (eggSet.has(spec.id)) {
       assert.equal(spec.hatchExp, EGG_HATCH_EXP, `Master Egg ${spec.id} must have hatchExp=12`);
       assert.equal(spec.maxExp, 39, `Master Egg ${spec.id} maxExp must be 12+27=39`);
-      // Unhatched -> Awake Lv.1 -> Lv.7 transitions cleanly
+      // Unhatched -> Awake Lv.1 -> Lv.Max transitions cleanly
       assert.equal(computeCardLevelById(spec.id, 11, { hatched: false }).isEggUnhatched, true);
       assert.equal(computeCardLevelById(spec.id, 12, { hatched: true }).level, 1);
-      assert.equal(computeCardLevelById(spec.id, 13, { hatched: true }).level, 2);
-      assert.equal(computeCardLevelById(spec.id, 39, { hatched: true }).level, 7);
+      assert.equal(computeCardLevelById(spec.id, 12 + spec.thresholds[1], { hatched: true }).level, 2);
+      assert.equal(computeCardLevelById(spec.id, 39, { hatched: true }).level, spec.maxLevel);
     }
 
     const ladder = buildCardGrowthLadder(spec.id);
