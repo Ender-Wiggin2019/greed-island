@@ -11,6 +11,10 @@ import useSpringTilt from "../utils/useSpringTilt";
 import { useRenderQuality } from "../utils/render-quality";
 import CardImage from "./CardImage";
 import { observeCardPrint } from "../utils/card-print";
+import { isGameDeckCard } from "../book-engine";
+import { getSpecialCardEffect } from "../game-rules";
+import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
+import { getCardRoleBadge } from "../domain/onboarding-script.ts";
 import "../styles/card-artwork.css";
 import "../styles/card-print.css";
 
@@ -118,6 +122,7 @@ export default React.memo(function CardFace({
   pipeline = null,
 }) {
   const { frame: activeFrame } = useCardFrame();
+  const { tx } = useI18n();
   const frame = previewFrame || activeFrame;
   // 画质「流畅」 prints every card flat, wherever it is shown.
   const quality = useRenderQuality();
@@ -132,6 +137,14 @@ export default React.memo(function CardFace({
   const rankLimit = formatRankLimit(card);
   const language = card?.language || "zh";
   const labels = cardLabels[language] || cardLabels.zh;
+  const roleBadge = !full && card ? getCardRoleBadge(card) : null;
+  const primaryEffect = !full && card && isGameDeckCard(card) ? getPrimaryAffixView(card, { hasAltArt: full }) : null;
+  const specialEffect = !full && !primaryEffect && card?.id ? getSpecialCardEffect(card.id) : null;
+  const rawGameplayLine = primaryEffect?.effectLine || (card?.id === "607" ? "抽到时立刻兑付 +15 金币现钞。" : specialEffect?.summary) || "";
+  const faceDescription = rawGameplayLine
+    ? (language === "zh" ? rawGameplayLine : tx(rawGameplayLine))
+    : (card?.description || "");
+  const printCard = faceDescription === card?.description ? card : { ...card, description: faceDescription };
   const innateShimmer = hasAutoShimmer(card, variant);
   const liveAutoShimmer = autoShimmer ?? (!lite && innateShimmer);
   const ambientGlow = full || tier.id !== "matte";
@@ -189,8 +202,8 @@ export default React.memo(function CardFace({
     onFrame: useWebGLFoil ? paintFoil : null,
   });
 
-  useLayoutEffect(() => observeCardPrint(ref.current, card, full, compact, frame, Boolean(openingArt)),
-    [ref, card.name, card.description, card.language, card.en, card.type, card.number, card.rank,
+  useLayoutEffect(() => observeCardPrint(ref.current, printCard, full, compact, frame, Boolean(openingArt)),
+    [ref, card.name, faceDescription, card.language, card.en, card.type, card.number, card.rank,
       full, compact, frame, openingArt]);
 
   const classes = [
@@ -287,6 +300,11 @@ export default React.memo(function CardFace({
                     <span className="gi-effect-type">
                       <Diamond size={9} /> {labels[card.type]}
                     </span>
+                    {roleBadge && (
+                      <span className={"gi-effect-role is-" + roleBadge.id}>
+                        {tx(roleBadge.label)}
+                      </span>
+                    )}
                     {card.en && card.en !== card.name && (
                       <i className="gi-effect-en" lang="en">
                         {card.en}
@@ -295,7 +313,7 @@ export default React.memo(function CardFace({
                   </div>
                   <p className="gi-effect-desc">
                     <CardKeywords
-                      text={card.description}
+                      text={faceDescription}
                       flavorCardId={card.id}
                       showBuffDetails={showBuffDetails}
                       pipeline={pipeline}

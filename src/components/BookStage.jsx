@@ -478,6 +478,7 @@ export default function BookStage({
   onClose,
   adventure = null,
   tutorialStep = "done",
+  tutorialStage = "done",
   guideNewCardIds = [],
   focusCardId = null,
   onConsumeFocusCard,
@@ -504,6 +505,7 @@ export default function BookStage({
   // player tried to switch pages, null for Book!'s own close button.
   const leaveTargetRef = useRef(null);
   const dirtyRef = useRef(false);
+  const marimoGraduatedRef = useRef(false);
   const [selected, setSelected] = useState(null); // { id, anchor }
   const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, tab: focus === "collection" ? "slot" : "all" }));
   const [searchOpen, setSearchOpen] = useState(false);
@@ -743,16 +745,6 @@ export default function BookStage({
     () => new Map((Array.isArray(adventure?.growth) ? adventure.growth : []).map((g) => [String(g.cardId), g])),
     [adventure?.growth],
   );
-  const growthOf = useCallback(
-    (slot) => {
-      const v6Growth = entryById.get(String(slot?.cardId || ""))?.growth;
-      if (Number(bookState?.schemaVersion) >= 6 && v6Growth) return v6Growth;
-      if (!slot?.growth) return v6Growth || null;
-      if (bookState?.cardExp) return slot.growth;
-      return advGrowth.get(slot.cardId) || slot.growth;
-    },
-    [advGrowth, bookState?.cardExp, bookState?.schemaVersion, entryById],
-  );
   const harvestPreview = deckEval.harvestPreview || { base: 0, multiplier: 1, expectedCoins: 0, ready: false };
   const hasVaultInBook = (deckEval.vaults || []).some((v) => v.active);
 
@@ -825,6 +817,16 @@ export default function BookStage({
     [altPrimaryBoost, bookState?.affixStacks, bookState?.cardExp, bookState?.catalogAltUnlocked, bookState?.catalogUnlocked, bookState?.consumables, bookState?.gmUnlocked, bookState?.widgets, cardAffixes, cards, deck, owned, v5Affixes],
   );
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  const growthOf = useCallback(
+    (slot) => {
+      const v6Growth = entryById.get(String(slot?.cardId || ""))?.growth;
+      if (Number(bookState?.schemaVersion) >= 6 && v6Growth) return v6Growth;
+      if (!slot?.growth) return v6Growth || null;
+      if (bookState?.cardExp) return slot.growth;
+      return advGrowth.get(slot.cardId) || slot.growth;
+    },
+    [advGrowth, bookState?.cardExp, bookState?.schemaVersion, entryById],
+  );
   const unreadBookCardIds = useMemo(
     () => new Set((Array.isArray(guideNewCardIds) ? guideNewCardIds : []).map(String)),
     [guideNewCardIds],
@@ -1173,8 +1175,22 @@ export default function BookStage({
       if (sound === "drop") playCardDrop(slot);
       else if (sound === "remove") playCardRemove();
 
-      // Onboarding tutorial: placing 022 into an empty Book! commits seamlessly.
-      if (immediate || (tutorialStep === "place" && serverDeck.length === 0 && next.includes(STARTER_CARD_ID))) {
+      // Onboarding tutorial: placing the currently guided card commits seamlessly (no draft trap).
+      const activeGuidedPlacementId =
+        tutorialStage === "place_022" || (tutorialStage === "done" && tutorialStep === "place")
+          ? STARTER_CARD_ID
+          : tutorialStage === "place_bubble"
+            ? "585"
+            : tutorialStage === "place_dragon"
+              ? "051"
+              : tutorialStage === "place_marimo"
+                ? "673"
+                : null;
+      const isGuidedCommit = Boolean(activeGuidedPlacementId && next.includes(activeGuidedPlacementId) && !serverDeck.includes(activeGuidedPlacementId));
+      if (immediate || isGuidedCommit || (tutorialStep === "place" && serverDeck.length === 0 && next.includes(STARTER_CARD_ID))) {
+        if (activeGuidedPlacementId === "673" && isGuidedCommit) {
+          marimoGraduatedRef.current = true;
+        }
         const seq = ++saveSeq.current;
         setOptimisticDeck(next);
         setDraftDeck(null);
@@ -1199,7 +1215,7 @@ export default function BookStage({
       setDraftDeck(next);
       return true;
     },
-    [committedEval.baseSlots, currentDraftPresetId, deck, evalPipeline, onSaveDeck, reject, say, serverDeck.length, t, tutorialStep, tx],
+    [committedEval.baseSlots, currentDraftPresetId, deck, evalPipeline, onSaveDeck, reject, say, serverDeck, t, tutorialStage, tutorialStep, tx],
   );
 
   const handleBindCushion = useCallback(
@@ -1781,11 +1797,23 @@ export default function BookStage({
     if (!mobile && dragRef.current && incomingCardId) forgetDropBoxes(dragRef.current);
   }, [incomingCardId, mobile]);
   const appendBlocked = incomingCardId && previewDeck === deck && !canAppend;
+  const guidedCardId =
+    tutorialStage === "place_022" || (tutorialStage === "done" && tutorialStep === "place")
+      ? STARTER_CARD_ID
+      : tutorialStage === "place_bubble"
+        ? "585"
+        : tutorialStage === "place_dragon"
+          ? "051"
+          : tutorialStage === "place_marimo"
+            ? "673"
+            : null;
+  const ownsGuidedCard = Boolean(guidedCardId && (ownedCardIds?.has?.(guidedCardId) || entryById.get(guidedCardId)?.owned));
+  const tutorialPlace = Boolean(guidedCardId && ownsGuidedCard && !deck.includes(guidedCardId));
   const emptyCount = countEmptyBookPockets({
     occupiedCount: cells.length,
     emptyPages: pipeline.emptyPages,
     overCapacity: pipeline.overCapacity,
-    offerDrop: !mobile && canAppend && previewDeck === deck,
+    offerDrop: (!mobile && canAppend && previewDeck === deck) || (tutorialPlace && guidedCardId === "673"),
     maxPockets: GRID_CELLS,
   });
   for (let i = 0; i < emptyCount; i += 1) cells.push({ type: "empty" });
@@ -1837,10 +1865,19 @@ export default function BookStage({
             ? t("复原")
             : null);
 
-  /* ---------- First-run guide (step 2: place 022 → step 3: back to the shop) + explicit focus guide ---------- */
-  const ownsStarter = Boolean(ownedCardIds?.has?.(STARTER_CARD_ID) || entryById.get(STARTER_CARD_ID)?.owned);
-  const tutorialPlace = tutorialStep === "place" && ownsStarter && !deck.includes(STARTER_CARD_ID);
-  const tutorialHarvest = tutorialStep === "harvest";
+  /* ---------- Onboarding placement & return-to-shop guide ---------- */
+  const guidedCardName = guidedCardId ? (entryById.get(guidedCardId)?.card?.name || byId.get(guidedCardId)?.name || guidedCardId) : "";
+  const guidedToastInfo =
+    tutorialStage === "harvest_022" || (tutorialStage === "done" && tutorialStep === "harvest")
+      ? { text: t("脱拉A梦已上岗！回商店领第一份启动金"), cta: t("回商店领金币") }
+      : tutorialStage === "play_bubble"
+        ? { text: t("泡泡马已就位！回商店按住吹气球撒金币"), cta: t("回商店吹气球") }
+        : tutorialStage === "combo_refresh"
+          ? { text: t("S 卡掌上飞龙就位！回商店龙息刷新并淬成红泡"), cta: t("回商店打连招") }
+          : marimoGraduatedRef.current && deck.includes("673")
+            ? { text: t("0 页绿球藻免费入驻！4 卡同场生效，新手指引完成"), cta: t("回商店继续冒险") }
+            : null;
+  const tutorialHarvest = Boolean(guidedToastInfo);
   const activeFocusGuideId = useMemo(
     () =>
       tutorialPlace
@@ -1852,27 +1889,26 @@ export default function BookStage({
           }),
     [deck, entryById, focusCardId, tutorialPlace],
   );
-  const guideSettled = useRef(false);
-  const guideUnfiltered = useRef(false);
+  const guideSettledFor = useRef(null);
+  const guideUnfilteredFor = useRef(null);
   useEffect(() => {
-    if (!tutorialPlace) {
-      guideSettled.current = false;
-      guideUnfiltered.current = false;
+    if (!tutorialPlace || !guidedCardId) {
+      guideSettledFor.current = null;
+      guideUnfilteredFor.current = null;
       return;
     }
-    if (phase !== "open" || guideSettled.current) return;
-    const at = pages.findIndex((list) => list.some((e) => e.id === STARTER_CARD_ID));
+    if (phase !== "open" || guideSettledFor.current === guidedCardId) return;
+    const at = pages.findIndex((list) => list.some((e) => e.id === guidedCardId));
     if (at < 0) {
-      // 022 is filtered away: show the whole book once (the next pass jumps to its page).
-      if (!guideUnfiltered.current) {
-        guideUnfiltered.current = true;
-        setFilters((f) => ({ ...DEFAULT_FILTERS, tab: f.tab === "slot" ? "slot" : "all" }));
+      if (guideUnfilteredFor.current !== guidedCardId) {
+        guideUnfilteredFor.current = guidedCardId;
+        setFilters({ ...DEFAULT_FILTERS, tab: "all", status: "owned" });
       }
       return;
     }
-    guideSettled.current = true;
+    guideSettledFor.current = guidedCardId;
     if (at !== safePage) setPageIdx(at);
-  }, [pages, phase, safePage, tutorialPlace]);
+  }, [guidedCardId, pages, phase, safePage, tutorialPlace]);
 
   // Only explicit links may change filters or pages. New cards just get a label.
   const focusGuideSettledFor = useRef(null);
@@ -1916,10 +1952,10 @@ export default function BookStage({
 
   const placeGuidedCard = useCallback(() => {
     playClick();
-    if (tutorialPlace) {
-      addCard(STARTER_CARD_ID);
+    if (tutorialPlace && guidedCardId) {
+      addCard(guidedCardId);
     }
-  }, [addCard, tutorialPlace]);
+  }, [addCard, guidedCardId, tutorialPlace]);
   const pointToBinder = useCallback(() => {
     playClick();
     const el = binderRef.current;
@@ -2012,7 +2048,7 @@ export default function BookStage({
           item={item}
           selected={Boolean(item && selected?.id === item.id)}
           lifted={Boolean(item && drag?.cardId === item.id)}
-          guide={Boolean(item && tutorialPlace && item.id === STARTER_CARD_ID)}
+          guide={Boolean(item && tutorialPlace && item.id === guidedCardId)}
           unread={Boolean(item && unreadBookCardIds.has(item.id))}
           spellLeft={item && item.card.type === "spell" && item.owned && spellLeft ? spellLeft.get(item.id) ?? 0 : null}
           severed={Boolean(item && severedSet.has(item.id))}
@@ -2363,9 +2399,11 @@ export default function BookStage({
               <div className="gb-guide-row">
                 <GuideHint
                   text={
-                    mobile
-                      ? t("长按下方亮起的「脱拉A梦」拖入出战栏，或点空格放入")
-                      : t("把右侧亮起的「脱拉A梦」拖入第 1 格（也可点击放入）")
+                    guidedCardId === "673"
+                      ? t("0 页免费！点击空格放入「绿球藻」")
+                      : mobile
+                        ? t("点亮起的「{name}」或空格放入第 {slot} 格", { name: guidedCardName, slot: firstEmptyCell + 1 })
+                        : t("拖动或点击空格，将「{name}」放入第 {slot} 格", { name: guidedCardName, slot: firstEmptyCell + 1 })
                   }
                   arrow="down"
                 />
@@ -2447,7 +2485,7 @@ export default function BookStage({
                             appendBlocked
                               ? t("这张卡需要更多页数")
                               : tutorialPlace
-                                ? t("把脱拉A梦放入第 {slot} 格", { slot: i + 1 })
+                                ? t("把{name}放入第 {slot} 格", { name: guidedCardName, slot: i + 1 })
                                 : t("第 {slot} 格空着 · 从收藏册选一张卡放进来", { slot: i + 1 })
                           }
                         >
@@ -2699,7 +2737,7 @@ export default function BookStage({
             anchor={selected.anchor}
             sheet={mobile}
             busy={affixBusy}
-            guide={tutorialPlace && selectedItem.id === STARTER_CARD_ID}
+            guide={Boolean(tutorialPlace && selectedItem.id === guidedCardId)}
             onAdd={(id) => {
               addCard(id);
               if (mobile) setSelected(null);
@@ -2753,9 +2791,9 @@ export default function BookStage({
           document.body,
         )}
 
-      {tutorialHarvest && phase === "open" && !selectedItem && !drag && !isDraftDirty && (
+      {guidedToastInfo && phase === "open" && !selectedItem && !drag && !isDraftDirty && (
         <div className="gb-guide-toast">
-          <GuideToast text={t("已开始积蓄！回到商店领金币")} actionLabel={t("回商店")} onAction={() => onTutorialBack?.()} />
+          <GuideToast text={guidedToastInfo.text} actionLabel={guidedToastInfo.cta} onAction={() => onTutorialBack?.()} />
         </div>
       )}
 

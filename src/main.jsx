@@ -74,6 +74,7 @@ import { ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY, announcementsForPlayer } from ".
 import { copyTextToClipboard } from "./utils/share-export";
 import ShopHero from "./components/ShopHero";
 import EventProgressBar from "./components/EventProgressBar.tsx";
+import GuideAttendant, { NextGoalStrip } from "./components/GuideAttendant";
 import LiveWorkbench from "./widgets/LiveWorkbench.tsx";
 import SpellDock, { SpellSheet } from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
@@ -1286,8 +1287,16 @@ function Game({ fromTitle, fromCloud }) {
   );
   const selectDuelPreset = useCallback((presetId) => adventureCall("battle/preset", { presetId }), [adventureCall]);
   const chooseEvent = useCallback(
-    (choiceId, from, targetCardId = null) =>
-      adventureCall("event/choose", { choiceId, ...(targetCardId ? { targetCardId } : {}) }, from),
+    (choiceId, from, targetCardId = null, extraPayload = null) =>
+      adventureCall(
+        "event/choose",
+        {
+          choiceId,
+          ...(targetCardId ? { targetCardId } : {}),
+          ...(extraPayload && typeof extraPayload === "object" ? extraPayload : {}),
+        },
+        from,
+      ),
     [adventureCall],
   );
   const mapCall = useCallback(
@@ -1466,6 +1475,10 @@ function Game({ fromTitle, fromCloud }) {
   const backToShop = useCallback(() => {
     playClick();
     window.location.hash = "#shop";
+    window.setTimeout(() => {
+      const guided = document.querySelector('[data-workbench] [data-guide-target="true"]') || document.querySelector("[data-workbench]");
+      if (guided) guided.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
   }, []);
   const openDiceStage = useCallback(() => {
     if (!ownsRiskDice) return;
@@ -2061,6 +2074,40 @@ function Game({ fromTitle, fromCloud }) {
   const displayedCoins = Math.max(0, (session?.coins ?? 0) - heldCoins);
   const adventure = session?.adventure || null;
   const tutorialStep = adventure?.tutorial?.step ?? session?.bookState?.tutorial?.step ?? "done";
+  const tutorialStage = adventure?.tutorial?.stage ?? session?.bookState?.tutorial?.stage ?? (tutorialStep === "done" ? "done" : "open_starter");
+  const tutorialGuidance = adventure?.tutorial?.guidance ?? null;
+  const [goalDismissed, setGoalDismissed] = useState(false);
+  const scrollToShopAnchor = useCallback((selector) => {
+    const el = document.querySelector(selector);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+  const skipOnboarding = useCallback(() => {
+    void adventureCall("adventure/ack", { kind: "tutorial" }, null, { quiet: true });
+  }, [adventureCall]);
+  const handleAttendantAction = useCallback((guidance) => {
+    if (!guidance) return;
+    if (guidance.focusAnchor === "starter") {
+      openStarter();
+      return;
+    }
+    if (guidance.focusAnchor === "book_card") {
+      openBookPage(guidance.targetCardId || null);
+      return;
+    }
+    if (guidance.focusAnchor === "workbench_card") {
+      const target = document.querySelector('[data-workbench] [data-guide-target="true"]') || document.querySelector("[data-workbench]");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (guidance.focusAnchor === "pack_counter") {
+      scrollToShopAnchor("[data-counter-target]");
+      return;
+    }
+    if (guidance.focusAnchor === "journey_bar") {
+      scrollToShopAnchor("[data-event-target]");
+      return;
+    }
+  }, [openBookPage, openStarter, scrollToShopAnchor]);
   const luckVisible = adventure?.luckVisible ?? true;
   const goldDustRelic = Boolean(adventure?.relics?.some((r) => r?.id === "gold_dust_bag"));
   // Queued pack unlocks (contract §3) are celebrated together in ONE banner
@@ -2472,6 +2519,7 @@ function Game({ fromTitle, fromCloud }) {
                     gauge={adventure?.eventGauge}
                     firstSpellPackOpened={Boolean(adventure?.firstSpellPackOpened)}
                     firstSpellDuelCompleted={Boolean(adventure?.firstSpellDuelCompleted)}
+                    tutorialStage={tutorialStage}
                     busy={triggeringJourney || Boolean(busy)}
                     activeTrip={activeTrip}
                     onTrigger={triggerJourney}
@@ -2480,6 +2528,15 @@ function Game({ fromTitle, fromCloud }) {
                   <TravelTools adventure={adventure} byId={byId} ownedCardIds={ownedCardIds}
                     bookState={session.bookState} onInspectCard={showDetail} />
                 </section>
+              )}
+
+              {init === "ready" && session?.starterClaimed && tutorialStage === "done" && !goalDismissed && (
+                <NextGoalStrip
+                  ownedTypes={ownedTypes}
+                  paidPacksCount={Number(session?.paidPacksCount || 0)}
+                  unlockedPacks={session?.book?.unlockedPacks || []}
+                  onDismiss={() => setGoalDismissed(true)}
+                />
               )}
 
               <section className="inventory" data-counter-target="" aria-label={t("卡包")}>
@@ -2508,6 +2565,20 @@ function Game({ fromTitle, fromCloud }) {
                     hasSkullXray={Boolean(session?.book?.hasSkullXray || (session?.book?.deck || []).includes("021"))}
                     revealReady={!opening}
                     stageOpen={stageOverlayOpen}
+                    guidedBuy={["pack1_voucher", "pack2_dragon", "pack3_marimo"].includes(tutorialStage)}
+                    coinHint={
+                      tutorialStage === "harvest_022"
+                        ? { label: t("工作台 022 脱拉A梦已就绪，去领 +16 金币"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
+                        : tutorialStage === "play_bubble"
+                          ? { label: t("去工作台吹 585 泡泡马气球撒金币"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
+                          : tutorialStage === "combo_refresh"
+                            ? { label: t("去工作台发动 051 掌上飞龙刷新并淬成红泡"), onClick: () => scrollToShopAnchor('[data-workbench] [data-guide-target="true"], [data-workbench]') }
+                            : journeyReady
+                              ? { label: t("顶部热气球已满，出发奇遇赚金币"), onClick: () => scrollToShopAnchor("[data-event-target]") }
+                              : session?.starterClaimed && (session?.book?.deck || []).length > 0
+                                ? { label: t("去下方秘宝工作台领取或互动赚金币"), onClick: () => scrollToShopAnchor("[data-workbench]") }
+                                : null
+                    }
                   />
                 )}
               </section>
@@ -2563,6 +2634,7 @@ function Game({ fromTitle, fromCloud }) {
                     spellCount={(adventure?.spells || []).reduce((sum, s) => sum + (Number(s.count) || 0), 0)}
                     dice={liveDice}
                     tutorialStep={tutorialStep}
+                    tutorialStage={tutorialStage}
                     bookAlert={bookAlert}
                     onInteract={interactWidget}
                     onOpenBook={() => openBookPage(null)}
@@ -2736,6 +2808,7 @@ function Game({ fromTitle, fromCloud }) {
             onInspectCard={(card, variant, draft) => setDetail({ card, variant, draft })}
             adventure={adventure}
             tutorialStep={tutorialStep}
+            tutorialStage={tutorialStage}
             guideNewCardIds={activeNewBookCardIds}
             focusCardId={bookFocusCardId}
             onConsumeFocusCard={() => setBookFocusCardId(null)}
@@ -2771,6 +2844,7 @@ function Game({ fromTitle, fromCloud }) {
             onInspect={showDetail}
             onClose={closeOpening}
             tutorialStep={tutorialStep}
+            tutorialStage={tutorialStage}
             onPlaceInBook={placeStarterInBook}
             bookDeck={bookDeckIds}
             goldDustRelic={goldDustRelic}
@@ -3315,6 +3389,21 @@ function Game({ fromTitle, fromCloud }) {
             }}
           />
         ) : null}
+
+        {init === "ready" &&
+          session?.starterClaimed &&
+          tutorialGuidance &&
+          page === "shop" &&
+          !stageOverlayOpen &&
+          !activeTrip &&
+          !adventureStage && (
+            <GuideAttendant
+              guidance={tutorialGuidance}
+              busy={Boolean(busy)}
+              onAction={handleAttendantAction}
+              onSkip={skipOnboarding}
+            />
+          )}
 
         {updateReady && !updateDismissed && !opening && !busy && !adventureStage && !diceStageOpen && (
           <UpdateToast

@@ -5,6 +5,7 @@ import { CoinText } from "./CoinText";
 import { useI18n } from "../i18n/react.jsx";
 import "../i18n/dict-event-rewards.js";
 import CardPickerGrid from "./CardPickerGrid.tsx";
+import BubbleBalloonGame from "./BubbleBalloonGame.jsx";
 import { SubAffixCodex } from "./SubAffixUI";
 import { SUB_AFFIX_DEFS, describeSubAffix, upgradeSubAffixRank } from "../domain/sub-affixes.ts";
 import { acquireScrollLock } from "../utils/scroll-lock";
@@ -1112,7 +1113,7 @@ export default function EventStage({
 
   if (!view) return null;
 
-  async function executeChoice(choice, targetCardId, el) {
+  async function executeChoice(choice, targetCardId, el, extraPayload = null) {
     if (phase !== "choose" || choice.enabled === false || !onChoose) return;
     const origin = anchorPointOf(el);
     const reduced = prefersReducedMotion();
@@ -1123,30 +1124,59 @@ export default function EventStage({
     setPhase("committing");
 
     // Tactile lock-in beat so the player feels their decision stamp before outcome unfolds
-    if (!reduced) {
+    if (!reduced && !extraPayload) {
       await new Promise((resolve) => scheduleTimer(resolve, 240));
       if (!mountedRef.current) return;
     }
 
     setPhase("resolving");
     try {
-      const res = await onChoose(choice.id, origin, targetCardId || null);
+      const res = await onChoose(choice.id, origin, targetCardId || null, extraPayload);
       if (!mountedRef.current) return;
       const outcome = res?.outcome || null;
       const ended = Boolean(res?.ended);
-      setPickingChoice(null);
-      setSelectedTargetId(null);
-      setCommittingChoiceId(null);
-      setResult({ outcome, ended, next: res?.event || null, choiceId: choice.id });
-      setPhase("outcome");
-
+      const nextEventView = res?.event || null;
       const g = outcomeGains(outcome);
+
       if (g.coins !== 0) {
         setPurseDelta({ amount: g.coins, id: Date.now() });
         scheduleTimer(() => {
           if (mountedRef.current) setPurseDelta(null);
         }, 1250);
       }
+
+      // Seamless in-event transition for Event #1 Bubble Horse (White/Red pick -> live balloon -> fail retry)
+      const seamlessChoice =
+        choice.id === "pick_white" ||
+        choice.id === "pick_red" ||
+        choice.id === "retry_white" ||
+        choice.id === "retry_red" ||
+        choice.id === "retry_balloon";
+      if (!ended && nextEventView && (seamlessChoice || nextEventView.node === "retry_failed")) {
+        setPickingChoice(null);
+        setSelectedTargetId(null);
+        setCommittingChoiceId(null);
+        setResult(null);
+        setView(nextEventView);
+        setPhase("choose");
+        if (nextEventView.node === "retry_failed") {
+          setHeroPulse("lost");
+          scheduleTimer(() => {
+            if (mountedRef.current) setHeroPulse(null);
+          }, 550);
+          playBubbleMistake();
+        } else {
+          setHeroPulse(null);
+          playPageTurn();
+        }
+        return;
+      }
+
+      setPickingChoice(null);
+      setSelectedTargetId(null);
+      setCommittingChoiceId(null);
+      setResult({ outcome, ended, next: nextEventView, choiceId: choice.id });
+      setPhase("outcome");
 
       const nextPulse = outcome?.won === false || g.coins < 0 ? "lost" : "won";
       setHeroPulse(nextPulse);
@@ -1221,7 +1251,7 @@ export default function EventStage({
       className={"evm-overlay is-mood-" + mood + " is-tier-" + tier}
       role="dialog"
       aria-modal="true"
-      aria-label={`岛屿奇遇 · ${view.title}`}
+      aria-label={view.title}
       onClick={(e) => {
         if (e.target === e.currentTarget && phase !== "committing" && phase !== "resolving") {
           playClick();
@@ -1230,7 +1260,12 @@ export default function EventStage({
       }}
     >
       <article
-        className={"evm-modal" + (view.portraitId ? " is-meeting" : "") + (pickingChoice ? " is-picking" : "")}
+        className={
+          "evm-modal" +
+          (view.portraitId ? " is-meeting" : "") +
+          (pickingChoice ? " is-picking" : "") +
+          (view.minigame ? " is-minigame" : "")
+        }
         ref={modalRef}
       >
         {/* TOP HALF: Illustrated Card Art Banner + Story */}
@@ -1255,9 +1290,8 @@ export default function EventStage({
           onClose={onClose}
         />
 
-        <div className="evm-content" key={`${view.id}-${step}`}>
+        <div className="evm-content" key={`${view.id}-${step}-${view.node || "start"}-${view.minigame?.attempt ?? 1}`}>
           <section className="evm-story-head">
-            {view.subtitle && <span className="evm-subtitle">{tx(view.subtitle)}</span>}
             <h2 className="gi-title evm-title">{tx(view.title)}</h2>
             {(!view.portraitId || !result?.ended) && <p className="evm-narration">
               <AffixInlineText
@@ -1294,6 +1328,32 @@ export default function EventStage({
                 onConfirm={(c, tid, el) => executeChoice(c, tid, el)}
                 onInspectAffix={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
               />
+            ) : view.minigame?.kind === "bubble_balloon" ? (
+              <div className="evm-minigame-wrap">
+                <div className="evm-decision-head">
+                  <span className="gi-eyebrow">{t("气球充念")}</span>
+                </div>
+                <BubbleBalloonGame
+                  key={`${view.id}-${view.minigame.attempt ?? 1}`}
+                  mode="event"
+                  bubbleColor={view.minigame.bubbleColor === "red" ? "red" : "white"}
+                  ready={phase === "choose"}
+                  busy={phase !== "choose"}
+                  coinMult={1}
+                  attempt={view.minigame.attempt ?? 1}
+                  retryCost={view.minigame.retryCost ?? 3}
+                  onComplete={(res, el) => {
+                    const targetChoice = choices.find((c) => c.id === view.minigame?.choiceId) || choices[0];
+                    if (targetChoice) {
+                      void executeChoice(targetChoice, null, el, {
+                        pressure: res.pressure,
+                        popped: res.popped,
+                        bubbleColor: res.bubbleColor,
+                      });
+                    }
+                  }}
+                />
+              </div>
             ) : (
               <>
                 {view.storyRewardText && (
@@ -1304,7 +1364,7 @@ export default function EventStage({
                 )}
                 <div className="evm-decision-head">
                   <span className="gi-eyebrow">
-                    {view.storyRewardText ? t("额外奖励 · 三选一") : hasDisclosedChoices ? "择一铭刻" : t("做出你的抉择")}
+                    {view.storyRewardText ? t("额外奖励三选一") : hasDisclosedChoices ? "择一铭刻" : t("做出你的抉择")}
                   </span>
                 </div>
                 <ol className="evm-choices" ref={listRef} aria-label="你的选择">

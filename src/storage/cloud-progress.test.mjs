@@ -188,6 +188,8 @@ test("Two isolated devices can follow the same Toy save without overwriting dive
   }
   const a = await device();
   await a.api("starter/open", { method: "POST" });
+  await a.api("book/deck", { method: "POST", body: { deck: ["022"] } });
+  await a.api("widgets/interact", { method: "POST", body: { cardId: "022", action: "primary" } });
   await a.progress.run("startup");
   const b = await device();
   await b.progress.run("startup");

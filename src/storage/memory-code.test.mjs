@@ -224,15 +224,19 @@ test("First-edition (v1) .gi-save.json archives still verify, report edition 1, 
 
 test("Local game API exports, imports with pre-restore rollback, and supports 1-click undo", async () => {
   let clock = 10_000_000;
+  const store = createMemorySnapshotStore();
   const api = createLocalGameApi({
-    store: createMemorySnapshotStore(),
+    store,
     now: () => clock,
     random: () => 0.3,
   });
 
-  await api("auth/guest", { method: "POST" });
+  const guest = await api("auth/guest", { method: "POST" });
   await api("starter/open", { method: "POST" });
-  // Empty deck so coins deduct predictably for exact rollback verification
+  // V2 starts at 0 coins; seed wallet coins and empty deck so deductions stay exact for rollback verification
+  const snap = await store.get();
+  snap.profiles[guest.user.id].coins = 100;
+  await store.put(snap);
   await api("book/deck", { method: "POST", body: { deck: [] } });
   await api("packs/relic/open", { method: "POST" });
 

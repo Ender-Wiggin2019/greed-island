@@ -196,6 +196,15 @@ import {
   endingProgress,
   hasEndingFinish,
 } from "./domain/endings.js";
+import {
+  getAttendantGuidance,
+  isOnboardingActive,
+  isOnboardingFirstJourney,
+  ONBOARDING_AFFIX_EVENT_ID,
+  ONBOARDING_BUBBLE_EVENT_ID,
+  resolveOnboardingPackOverride,
+  resolveOnboardingStage,
+} from "./domain/onboarding-script.ts";
 
 export const DUEL_VISIBLE_CARD_IDS = new Set([
   ...ARMORY_TAG_IDS,
@@ -293,6 +302,30 @@ function int(value, fallback = 0) {
 
 function iso(ms) {
   return new Date(Number(ms)).toISOString();
+}
+
+function compactOnboardingTutorial(bookState, stage) {
+  const prev = bookState?.tutorial && typeof bookState.tutorial === "object" ? bookState.tutorial : {};
+  if (stage === "done") return { step: "done" };
+  if (stage === "open_starter") return { step: "open" };
+  if (stage === "place_022") return { step: "place" };
+  if (stage === "harvest_022") return { step: "harvest" };
+  return {
+    step: prev.step || "done",
+    stage,
+    ...(int(prev.scriptedPacksOpened) > 0 ? { scriptedPacksOpened: int(prev.scriptedPacksOpened) } : {}),
+    ...(prev.bubbleEventDone ? { bubbleEventDone: true } : {}),
+    ...(prev.affixEventDone ? { affixEventDone: true } : {}),
+    ...(prev.bubblePlayed ? { bubblePlayed: true } : {}),
+    ...(prev.comboRefreshed ? { comboRefreshed: true } : {}),
+  };
+}
+
+function syncOnboardingTutorial(bookState, ctx = {}) {
+  if (!bookState?.tutorial || typeof bookState.tutorial !== "object") return "done";
+  const stage = resolveOnboardingStage(bookState, ctx);
+  bookState.tutorial = compactOnboardingTutorial(bookState, stage);
+  return stage;
 }
 
 function catalogMap(catalogById, catalog) {
@@ -994,6 +1027,7 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     bookState?.eventGauge,
     bookState?.stats?.eventsDone,
     buffEval.eventGaugeThresholdMult,
+    { firstJourneyShort: isOnboardingFirstJourney(bookState) },
   );
   const liveStoryFacts = storyFacts({
     owned: liveSets.owned,
@@ -1064,7 +1098,15 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     pendingUnlocks: [...(bookState?.pendingUnlocks || [])],
     accompanyGuidePending: Boolean(bookState?.adventure?.accompanyGuidePending),
     freePacks: { ...(bookState?.freePacks || {}) },
-    tutorial: { step: bookState?.tutorial?.step || "done" },
+    tutorial: (() => {
+      const stage = resolveOnboardingStage(bookState, { ownedCardIds: sets.owned, paidPacksCount });
+      return {
+        step: bookState?.tutorial?.step || "done",
+        stage,
+        scriptedPacksOpened: int(bookState?.tutorial?.scriptedPacksOpened),
+        guidance: getAttendantGuidance(stage, { coins }),
+      };
+    })(),
     luckVisible: Boolean(evaluation.luckVisible),
     luckFloor: evaluation.luckFloor,
     stats: { ...(bookState?.stats || {}) },
@@ -1260,6 +1302,27 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
   if (isScriptedFirstSpellPack) {
     return { chargeCost, freeVoucher, draws: buildFirstSpellPackDraws(), ev, owned, alts, usedLovePotion: false, usedSignpost: false, isScripted: true };
   }
+  // Curated onboarding arc: Packs #1-#4 scripted (585, 607, 051, 673); Packs #5-#9 gentle pool.
+  const onboardingOverride = resolveOnboardingPackOverride(bookState, pack.id, {
+    paidPacksCount,
+    catalogById,
+    alts,
+    isFreeVoucher: freeVoucher,
+  });
+  if (onboardingOverride.scriptedDraw) {
+    const sd = onboardingOverride.scriptedDraw;
+    return {
+      chargeCost,
+      freeVoucher,
+      draws: [{ id: sd.id, variant: sd.variant, skipSubAffix: sd.skipSubAffix }],
+      ev,
+      owned,
+      alts,
+      usedLovePotion: false,
+      usedSignpost: false,
+      isScripted: true,
+    };
+  }
   const isV6 = Number(bookState?.schemaVersion) >= 6;
   const effects = bookState.effects || {};
   const roll = Number(random());
@@ -1337,6 +1400,7 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
     (effects.nextPack?.unownedBoost ? 2 : 1) * (Number(buffEval.unownedWeightMult) || 1)
   ).toFixed(3));
   void priorPaidDraws;
+  const effectiveAllowedCardIds = fullArtAllowedCardIds ?? (onboardingOverride.gentlePoolIds || null);
   const draws = drawPack(catalog, pack, random, altArtProbability, {
     luck: clampLuck(luck),
     ownedCardIds: owned,
@@ -1352,10 +1416,13 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
     signpost,
     unownedBoost: unownedWeightMult > 1.05,
     unownedWeightMult,
-    allowedCardIds: fullArtAllowedCardIds,
+    allowedCardIds: effectiveAllowedCardIds,
     uniqueWithinPack: isFullArtPack,
   });
   if (!draws || draws.length === 0) throw ruleError("PACK_UNAVAILABLE", "这款卡包暂时无法打开", 409);
+  if (onboardingOverride.forceAltForHighlight && draws[0] && draws[0].variant !== "alt") {
+    draws[0].variant = "alt";
+  }
   let extraIdx = 0;
   for (const d of draws) {
     if (d?.extra) {
@@ -1457,6 +1524,15 @@ function cardRewards({
             draw.newLevel = afterInfo.level;
           }
         }
+      }
+      // Starter 022 & Pack #1 (585) arrive clean (no sub-affix yet) so the first
+      // journey shrine truly introduces sub-affixes and A -> S fusion cleanly.
+      const suppressSubAffix = Boolean(draw.skipSubAffix) || (pack?.id === "starter" && cid === "022" && isOnboardingActive(bookState));
+      if (Object.prototype.hasOwnProperty.call(draw, "skipSubAffix")) delete draw.skipSubAffix;
+      if (suppressSubAffix) {
+        draw.v5SubAffix = null;
+        draw.v5SubAffixOutcome = "none";
+        continue;
       }
       // Spell-only / non-deckable packs must not consume a guaranteed affix.
       const useGuaranteed = Boolean(powder);
@@ -1794,6 +1870,15 @@ export function settleOpenedPack({
       keptBuffs.push(tb);
     });
     bookState.activeTempBuffs = keptBuffs;
+  }
+  if (isPaid && !isFreeVoucher && pack?.id === "relic" && isOnboardingActive(bookState)) {
+    bookState.tutorial = {
+      ...(bookState.tutorial || {}),
+      scriptedPacksOpened: int(bookState.tutorial?.scriptedPacksOpened) + 1,
+    };
+  }
+  if (isOnboardingActive(bookState)) {
+    syncOnboardingTutorial(bookState, { ownedCardIds: after.owned, paidPacksCount: paidPacksCountAfter });
   }
   bookState.rev = int(bookState.rev) + 1;
 
@@ -2490,8 +2575,17 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           wBuffMods,
         );
       }
-      if (String(input.cardId || "") === "022" && bookState.tutorial?.step === "harvest") {
-        bookState.tutorial = { step: "done" };
+      if (cardId === "022" && bookState.tutorial?.step === "harvest") {
+        bookState.tutorial = { ...(bookState.tutorial || {}), step: "done", stage: "pack1_voucher" };
+      }
+      if (cardId === "585" && isOnboardingActive(bookState)) {
+        bookState.tutorial = { ...(bookState.tutorial || {}), bubblePlayed: true };
+      }
+      if (cardId === "051" && isOnboardingActive(bookState)) {
+        bookState.tutorial = { ...(bookState.tutorial || {}), comboRefreshed: true };
+      }
+      if (isOnboardingActive(bookState)) {
+        syncOnboardingTutorial(bookState, { ownedCardIds: owned, paidPacksCount: ctx.paidPacksCount });
       }
       checkGmEasterEggUnlocks(bookState, {
         slotOwnedCount: [...owned].filter((id) => /^0\d\d$/.test(id)).length,
@@ -2617,6 +2711,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         jRes.kind === "interactive_event" &&
         !jRes.interactiveStory &&
         !jRes.meetingId &&
+        !jRes.eventId &&
         !(typeof input.eventId === "string" && input.eventId) &&
         (!input.tvAction || input.tvAction === "auto" || (input.tvAction === "confirm" && hadPendingPreview))
       ) {
@@ -2668,7 +2763,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       if (jRes.kind === "interactive_event" || jRes.interactiveStory) {
         const started = startJourneyStoryEvent(bookState, {
           nature: jRes.interactiveStory ? "story" : (jRes.nature === "negative" ? "negative" : "fortune"),
-          eventId: typeof input.eventId === "string" && input.eventId ? input.eventId : null,
+          eventId: typeof input.eventId === "string" && input.eventId ? input.eventId : (jRes.eventId || null),
           storyId: jRes.storyId || null,
           meetingId: jRes.meetingId,
           meetingMode: jRes.meetingMode,
@@ -3135,6 +3230,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     case "event/choose": {
       if (isJourneyEventState(bookState.adventure?.event)) {
         const evNature = bookState.adventure.event.nature;
+        const evIdBefore = bookState.adventure.event.id;
         const intro = bookState.adventure.event.storyId === BISKY_STORY || bookState.adventure.event.mapIntroduction === true;
         const cBuffs = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
         const activeDeck = cBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
@@ -3157,7 +3253,18 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         const factsNow = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
         const res = resolveJourneyEventChoice(
           bookState,
-          { choiceId: input.choiceId, targetCardId: input.targetCardId ?? null },
+          {
+            choiceId: input.choiceId,
+            targetCardId: input.targetCardId ?? null,
+            minigameInput:
+              input.pressure != null || input.popped != null || input.bubbleColor != null
+                ? {
+                    pressure: input.pressure,
+                    popped: input.popped,
+                    bubbleColor: input.bubbleColor,
+                  }
+                : null,
+          },
           {
             bookState,
             collection,
@@ -3255,10 +3362,18 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           };
           const afterCol = applyCollectionDelta(collection, d.collection);
           const afterSets = collectionSets(afterCol, byId);
+          if (evIdBefore === ONBOARDING_BUBBLE_EVENT_ID) {
+            bookState.tutorial = { ...(bookState.tutorial || {}), bubbleEventDone: true };
+            syncOnboardingTutorial(bookState, { ownedCardIds: afterSets.owned, paidPacksCount: ctx.paidPacksCount });
+          } else if (evIdBefore === ONBOARDING_AFFIX_EVENT_ID || isOnboardingActive(bookState)) {
+            bookState.tutorial = { ...(bookState.tutorial || {}), affixEventDone: true };
+            syncOnboardingTutorial(bookState, { ownedCardIds: afterSets.owned, paidPacksCount: ctx.paidPacksCount });
+          }
           const gauge = journeyGaugeForPhase(
             bookState.eventGauge,
             bookState.stats.eventsDone,
             cBuffs.eventGaugeThresholdMult,
+            { firstJourneyShort: isOnboardingFirstJourney(bookState) },
           );
           if (bookState.stats.eventsDone >= ECONOMY.journeyCatchUpAfter) gauge.waitingSince = now;
           gauge.nextMainStoryId = findNextMainStory(
@@ -4019,6 +4134,42 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
     },
     { catalogById: byId, widgets: bookState.widgets, vaults: bookState.vaults, speedByCardId, shortCycleByCardId },
   );
+  // Ensure starter 022's v6 live widget is primed with 1 immediately claimable charge
+  // (previously only legacy vaults["022"].banked was seeded while widgets["022"] sat at 0!).
+  if (res.tutorialPrimed) {
+    const prev022 = bookState.widgets?.["022"];
+    bookState.widgets = {
+      ...(bookState.widgets || {}),
+      "022": {
+        ...(prev022 || { cardId: "022", progress: 0, cooldownUntil: 0, lastTriggeredAt: 0, hatched: false, custom: {} }),
+        cardId: "022",
+        charges: Math.max(1, int(prev022?.charges)),
+        accrualAt: now,
+      },
+    };
+  }
+  // Seed 585 泡泡马's initial White Bubble ripening anchor on first placement so the 2-min timer persists cleanly.
+  if (!editOnly && deck.includes("585")) {
+    const prev585 = bookState.widgets?.["585"];
+    if (!prev585 || !prev585.custom?.readySince) {
+      bookState.widgets = {
+        ...(bookState.widgets || {}),
+        "585": {
+          ...(prev585 || { cardId: "585", progress: 0, charges: 0, accrualAt: now, cooldownUntil: 0, lastTriggeredAt: 0, hatched: false, custom: {} }),
+          cardId: "585",
+          accrualAt: prev585?.accrualAt || now,
+          custom: {
+            ...(prev585?.custom || {}),
+            bubbleSeedColor: prev585?.custom?.bubbleSeedColor || "white",
+            readySince: prev585?.custom?.readySince || now,
+          },
+        },
+      };
+    }
+  }
+  if (!editOnly && isOnboardingActive(bookState)) {
+    syncOnboardingTutorial(bookState, { ownedCardIds: owned });
+  }
   // If a non-tutorial duel is paused at Turn 1 before the first action,
   // refresh opening Book! armory mods from its selected duel preset so any edits apply immediately.
   const pendingBattle = bookState.adventure?.battle;

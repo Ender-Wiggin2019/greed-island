@@ -19,6 +19,8 @@ async function player(store) {
   await api("starter/open", post);
   const state = await store.get();
   const profile = state.profiles[user.id];
+  profile.coins = 100;
+  profile.bookState.tutorial = { step: "done" };
   profile.bookState.deck = ["022"];
   profile.bookState.widgets = { "022": { cardId: "022", charges: 0, accrualAt: now - 600_000 } };
   state.revision++;

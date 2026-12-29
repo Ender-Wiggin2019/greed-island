@@ -96,8 +96,8 @@ test('D1 starter welcome credit is one-time, preserves legacy accounts, and star
     idempotencyKey: 'starter-key', now: 10_000, pocketStartAt: 10_000,
   });
   assert.equal(created.status, 'created');
-  assert.equal(created.opening.welcome_reward, 100);
-  assert.equal((await db.getUserById('new')).coins, 100);
+  assert.equal(created.opening.welcome_reward, 0);
+  assert.equal((await db.getUserById('new')).coins, 0);
   assert.equal((await db.getUserById('new')).coin_accrual_at, 10_000);
 
   const replay = await db.openStarterPack({
@@ -105,8 +105,8 @@ test('D1 starter welcome credit is one-time, preserves legacy accounts, and star
     idempotencyKey: 'starter-key-2', now: 20_000, pocketStartAt: 20_000,
   });
   assert.equal(replay.status, 'replay');
-  assert.equal(replay.opening.welcome_reward, 100);
-  assert.equal((await db.getUserById('new')).coins, 100);
+  assert.equal(replay.opening.welcome_reward, 0);
+  assert.equal((await db.getUserById('new')).coins, 0);
 
   await db.createUser({ id: 'legacy', username: null, usernameNorm: null, passwordHash: null, isGuest: true, coins: 55, economyVersion: 0, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000 });
   const legacy = await db.openStarterPack({
@@ -145,14 +145,14 @@ test('D1 pocket coins stay out of the wallet until claimed and concurrent claims
 
   const now = 10_000 + 30 * 60_000;
   const beforeClaim = await db.settleUser('u1', { now });
-  assert.equal(beforeClaim.coins, 100);
+  assert.equal(beforeClaim.coins, 0);
   assert.equal(beforeClaim.coin_accrual_at, 10_000);
 
   const request = { userId: 'u1', now, intervalMs: 300_000, coinsPerCharge: 10, maxCharges: 3 };
   const claims = await Promise.all([db.claimPocket(request), db.claimPocket(request)]);
   assert.deepEqual(claims.map((claim) => claim.status).sort(), ['claimed', 'empty']);
   assert.equal(claims.find((claim) => claim.status === 'claimed').earnedCoins, 30);
-  assert.equal((await db.getUserById('u1')).coins, 130);
+  assert.equal((await db.getUserById('u1')).coins, 30);
 });
 
 test('D1 Risky Dice locks before owning 025, enforces charge cooldown, and recovers after interval', async () => {
@@ -400,7 +400,7 @@ test('D1 pack writes refuse a stale Book! state, charge the v4 net delta, and re
   assert.equal(starter.status, 'created');
   assert.equal(starter.opening.meta_json, '{"coinDelta":5}');
   user = await db.getUserById('p1');
-  assert.equal(user.coins, 45 + 100 + 5);
+  assert.equal(user.coins, 45 + 5);
   assert.equal(user.book_json, '{"rev":3}');
   assert.equal((await db.openStarterPack({ id: 's2', userId: 'p1', card: { id: '022', variant: 'alt' }, idempotencyKey: 'st2', now: 5, pocketStartAt: 5 })).status, 'replay');
 

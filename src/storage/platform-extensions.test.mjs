@@ -70,9 +70,11 @@ test("cross-backend round-trip: Bilibili extensions survive importing to Web, pl
     random: () => 0.1,
   });
 
-  // 1. Fresh player on Bilibili claims starter + Triple-Like (3x pure_slot) + Charge (1x stereo_art)
+  // 1. Fresh player on Bilibili claims starter, earns initial coins via 022, then claims Triple-Like + Charge
   await biliApi("auth/guest", { method: "POST" });
   await biliApi("packs/starter/open", { method: "POST" });
+  await biliApi("book/deck", { method: "POST", body: { deck: ["022"] } });
+  await biliApi("widgets/interact", { method: "POST", body: { cardId: "022", action: "primary" } });
 
   const tripleClaim = await biliApi("platform/offers/claim", {
     method: "POST",

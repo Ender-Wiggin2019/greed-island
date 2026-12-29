@@ -37,9 +37,9 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(starter.cards.length, 1);
   assert.equal(starter.cards[0].id, "022");
   assert.equal(starter.cards[0].variant, "normal");
-  assert.equal(starter.coins, 100);
-  assert.equal(starter.welcomeReward, 100);
-  assert.equal(starter.coinDelta, 0, "the welcome gift is reported on its own");
+  assert.equal(starter.coins, 0);
+  assert.equal(starter.welcomeReward, 0);
+  assert.equal(starter.coinDelta, 0, "newcomers start at 0 coins until claiming 022");
   assert.deepEqual(starter.book.deck, []);
   assert.equal(starter.pocket.unlocked, false);
   assert.equal(starter.session.adventure.tutorial.step, "place");
@@ -49,8 +49,8 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   // Starter replay returns the recorded event amount without paying twice.
   const starterReplay = await api("starter/open", { method: "POST" });
   assert.equal(starterReplay.replayed, true);
-  assert.equal(starterReplay.welcomeReward, 100);
-  assert.equal(starterReplay.coins, 100);
+  assert.equal(starterReplay.welcomeReward, 0);
+  assert.equal(starterReplay.coins, 0);
 
   // The pocket is a Book! vault now: nothing to claim until 022 is placed.
   await assert.rejects(() => api("pocket/claim", { method: "POST" }), (error) => error.code === "POCKET_LOCKED");
@@ -65,13 +65,13 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(placed.pocket.nextInMs, 5 * 60_000);
   assert.equal(placed.adventure.harvestReady, true);
 
-  // Claim the primed stash (+10 => 110): the tutorial is done.
+  // Claim the primed stash (+10 => 10): the legacy harvest step completes and advances onboarding.
   const welcome = await api("pocket/claim", { method: "POST" });
   assert.equal(welcome.claimed, true);
   assert.equal(welcome.claimedCharges, 1);
   assert.equal(welcome.earnedCoins, 10);
   assert.equal(welcome.coinDelta, 10);
-  assert.equal(welcome.coins, 110);
+  assert.equal(welcome.coins, 10);
   assert.equal(welcome.harvest.totalCoins, 10);
   assert.equal(welcome.pocket.charges, 0);
   assert.equal(welcome.session.adventure.tutorial.step, "done");
@@ -80,10 +80,10 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   const immediate = await api("pocket/claim", { method: "POST" });
   assert.equal(immediate.claimed, false);
   assert.equal(immediate.earnedCoins, 0);
-  assert.equal(immediate.coins, 110);
+  assert.equal(immediate.coins, 10);
   clock += 5 * 60_000;
   const firstPocket = await api("auth/me");
-  assert.equal(firstPocket.coins, 110);
+  assert.equal(firstPocket.coins, 10);
   assert.equal(firstPocket.pocket.charges, 1);
   assert.equal(firstPocket.pocket.claimableCoins, 10);
 
@@ -97,8 +97,8 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(open.cards.every((card) => card.type !== "gm"), true);
   assert.equal(open.pack.cost, 10);
   assert.equal(open.coinDelta, -10);
-  assert.equal(open.coins, 100);
-  assert.equal(open.session.coins, 100);
+  assert.equal(open.coins, 0);
+  assert.equal(open.session.coins, 0);
   const afterOpenCoins = open.coins;
 
   const replay = await api("packs/relic/open", {
@@ -128,7 +128,7 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(capClaim.pocket.charges, 0);
 
   assert.equal((await api("history")).openings.length, 2);
-  assert.equal((await api("history")).openings.find((opening) => opening.pack.id === "starter").welcomeReward, 100);
+  assert.equal((await api("history")).openings.find((opening) => opening.pack.id === "starter").welcomeReward, 0);
   assert.equal((await api("collection")).totalCopies, 2);
 
   const registered = await api("auth/register", {
@@ -193,8 +193,8 @@ test("starter is an exact 022 event, paid 022 does not unlock the pocket, and mi
 
   const starter = await api("starter/open", { method: "POST" });
   assert.equal(starter.cards[0].id, "022");
-  assert.equal(starter.welcomeReward, 100);
-  assert.equal(starter.coins, 190);
+  assert.equal(starter.welcomeReward, 0);
+  assert.equal(starter.coins, 90);
 
   const missing = createLocalGameApi({
     store: createMemorySnapshotStore(),
@@ -370,8 +370,8 @@ test("local starter opening is idempotent across concurrent API instances", asyn
     second("starter/open", { method: "POST", headers: { "Idempotency-Key": "tab-starter" } }),
   ]);
   assert.equal([openingA, openingB].filter((opening) => !opening.replayed).length, 1);
-  assert.equal([openingA, openingB].reduce((sum, opening) => sum + opening.welcomeReward, 0), 200);
-  assert.equal((await first("auth/me")).coins, 100);
+  assert.equal([openingA, openingB].reduce((sum, opening) => sum + opening.welcomeReward, 0), 0);
+  assert.equal((await first("auth/me")).coins, 0);
   assert.equal((await first("history")).openings.length, 1);
   assert.equal((await first("collection")).totalCopies, 1);
 });
@@ -614,8 +614,10 @@ test("local game API gates Risky Dice behind placing 025 in Book! and enforces 5
     (err) => err.code === "DICE_LOCKED" && err.status === 409,
   );
 
-  // Open starter + relic pack -> draws 025; remains locked until placed in Book!
+  // Open starter -> place 022 & claim primed startup coins -> buy relic pack -> draws 025
   await api("starter/open", { method: "POST" });
+  await api("book/deck", { method: "POST", body: { deck: ["022"] } });
+  await api("widgets/interact", { method: "POST", body: { cardId: "022", action: "primary" } });
   const opened = await api("packs/relic/open", { method: "POST" });
   assert.equal(opened.cards[0].id, "025");
   assert.equal((await api("auth/me")).dice.unlocked, false);

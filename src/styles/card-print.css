@@ -66,6 +66,27 @@
 .gi-card-root .gi-effect-type {
   font: 700 calc(2.6 * var(--print-unit, 6.4px))/1 var(--serif);
 }
+.gi-card-root .gi-effect-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1.5px solid #16132e;
+  background: #ffd23f;
+  color: #16132e;
+  font: 700 calc(2.3 * var(--print-unit, 6.4px))/1.15 var(--font-display);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  flex: none;
+}
+.gi-card-root .gi-effect-role.is-interactive,
+.gi-card-root .gi-effect-role.is-combo { background: #ff8f8a; }
+.gi-card-root .gi-effect-role.is-zero_page { background: #c9f59b; }
+.gi-card-root .gi-effect-role.is-instant { background: #ffe98a; }
+.gi-card-root .gi-effect-role.is-aura { background: #8ff5e8; }
+.gi-card-root .gi-effect-role.is-shop { background: #b9e2ff; }
+.gi-card-root .gi-effect-role.is-spell { background: #d9c6ff; }
+.gi-card-root .gi-effect-role.is-collect { background: #e8e2f5; }
 .gi-card-root .gi-effect-type svg { width: 16.64px; height: 16.64px; }
 .gi-card-root .gi-effect-en {
   font: italic calc(2.55 * var(--print-unit, 6.4px))/1 Georgia, serif;
