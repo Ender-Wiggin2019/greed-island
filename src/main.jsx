@@ -296,7 +296,7 @@ function Game({ fromTitle, fromCloud }) {
     const seen = new Set(basePacks.map((p) => p.id));
     const extras = [
       ...(tenDrawUnlocked ? [TEN_DRAW_PACK] : []),
-      ...endgamePackConfigs,
+      ...endgamePackConfigs(),
     ].filter((p) => !seen.has(p.id));
     return extras.length ? [...basePacks, ...extras] : basePacks;
   }, [basePacks, tenDrawUnlocked]);

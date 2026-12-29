@@ -17,6 +17,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { TOY_SENSITIVE_AUDIT_TERMS } from "../toy-copy-sanitize.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP_DIR = path.resolve(HERE, "..");
@@ -132,6 +133,11 @@ for (const abs of textFiles) {
   for (const needle of FORBIDDEN_STRINGS) {
     if (text.includes(needle)) {
       failures.push(`${rel} still contains forbidden external/PWA reference "${needle}"`);
+    }
+  }
+  for (const needle of TOY_SENSITIVE_AUDIT_TERMS) {
+    if (text.includes(needle)) {
+      failures.push(`${rel} still contains unsanitized moderation-risk term "${needle}"`);
     }
   }
   if (abs.endsWith(".js")) {

@@ -20,6 +20,11 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import { packConfigs } from "../../src/game-rules.js";
 import { HASHED_PREFIX, listPublicFiles, sha256Hex, shortHash } from "../../shared/pwa/assets-node.mjs";
+import {
+  sanitizeToyCardLocales,
+  sanitizeToyCardsArray,
+  sanitizeToySourceFile,
+} from "./toy-copy-sanitize.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(APP_DIR, "..", "..");
@@ -212,28 +217,38 @@ function giToyAssetsPlugin() {
   };
 }
 
-function stripCardSourceUrlsPlugin() {
+function toyContentSanitizePlugin() {
   const cardsJsonPath = path.resolve(ROOT, "data", "cards.json");
+  const cardLocalesJsonPath = path.resolve(ROOT, "data", "card-locales.json");
   return {
-    name: "gi-toy-strip-external-card-sources",
+    name: "gi-toy-content-sanitize",
     enforce: "pre",
     load(id) {
-      if (path.resolve(id.split("?")[0]) !== cardsJsonPath) return null;
-      const cards = JSON.parse(readFileSync(cardsJsonPath, "utf8"));
-      const cleaned = Array.isArray(cards)
-        ? cards.map((card) => {
-            if (!card || typeof card !== "object") return card;
-            const copy = { ...card };
-            delete copy.source;
-            return copy;
-          })
-        : cards;
-      return JSON.stringify(cleaned);
+      const cleanId = path.resolve(id.split("?")[0]);
+      if (cleanId === cardsJsonPath) {
+        const cards = JSON.parse(readFileSync(cardsJsonPath, "utf8"));
+        return JSON.stringify(sanitizeToyCardsArray(cards));
+      }
+      if (cleanId === cardLocalesJsonPath) {
+        const locales = JSON.parse(readFileSync(cardLocalesJsonPath, "utf8"));
+        return JSON.stringify(sanitizeToyCardLocales(locales));
+      }
+      return null;
+    },
+    transform(code, id) {
+      const cleanId = path.resolve(id.split("?")[0]);
+      if (!cleanId.startsWith(ROOT + path.sep)) return null;
+      const rel = path.relative(ROOT, cleanId).split(path.sep).join("/");
+      const sanitized = sanitizeToySourceFile(rel, code);
+      if (sanitized === null) return null;
+      return { code: sanitized, map: null };
     },
   };
 }
 
 function toyStubOverridesPlugin() {
+  const i18nNoop = path.join(APP_DIR, "src/stubs/i18n-noop.js");
+  const i18nDir = path.resolve(ROOT, "src/i18n");
   const map = new Map([
     [path.resolve(ROOT, "src/components/ArrivalRegistration.jsx"), path.resolve(ROOT, "src/components/ArrivalRegistration.toy.jsx")],
     [path.resolve(ROOT, "shared/ui/HelpPage.jsx"), path.join(APP_DIR, "src/ToyHelpPage.jsx")],
@@ -249,6 +264,12 @@ function toyStubOverridesPlugin() {
       const resolved = await this.resolve(source, importer, { ...opts, skipSelf: true });
       if (!resolved?.id) return null;
       const cleanId = path.resolve(resolved.id.split("?")[0]);
+      if (cleanId.startsWith(i18nDir + path.sep)) {
+        const base = path.basename(cleanId);
+        if (base === "init.js" || base.startsWith("dict-") || base.startsWith("patterns-")) {
+          return i18nNoop;
+        }
+      }
       const stub = map.get(cleanId);
       return stub ?? null;
     },
@@ -267,7 +288,7 @@ export default defineConfig(({ command }) => ({
   root: APP_DIR,
   base: "./",
   publicDir: command === "serve" ? SERVE_PUBLIC_DIR : false,
-  plugins: [toyStubOverridesPlugin(), stripCardSourceUrlsPlugin(), giToyAssetsPlugin()],
+  plugins: [toyStubOverridesPlugin(), toyContentSanitizePlugin(), giToyAssetsPlugin()],
   resolve: {
     alias: [
       { find: "@gi/core/crypto", replacement: path.join(ROOT, "packages/core/src/crypto.js") },
