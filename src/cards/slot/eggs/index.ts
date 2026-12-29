@@ -19,6 +19,7 @@ function defineMasterEgg(spec: {
   title: string;
   shortTitle: string;
   accent: ActiveBuffAccent;
+  maxLevel?: number;
   scalablePrimary?: boolean;
   hazyOmens: readonly [string, string, string];
   awakeBuff: { label: string; detail: string; accent: ActiveBuffAccent };
@@ -34,7 +35,7 @@ function defineMasterEgg(spec: {
       shortTitle: spec.shortTitle,
       category: "egg",
       mode: "half_tile",
-      maxLevel: 7,
+      maxLevel: spec.maxLevel ?? 7,
       accent: spec.accent,
       icon: "egg",
       isTimedOutput: true,
@@ -76,6 +77,7 @@ export const EGG_CARDS: readonly CardDefinition[] = Object.freeze([
     title: "政治家之蛋",
     shortTitle: "大师蛋·政",
     accent: "sun",
+    maxLevel: 5,
     hazyOmens: ["蛋身沉稳如玉石", "隐隐传来低沉回响", "王冠裂纹正在舒展"],
     awakeBuff: { label: "议会特权 · 书页扩容", detail: "破壳觉醒：Book! 书页容量额外增加（随等级成长）", accent: "sun" },
   }),

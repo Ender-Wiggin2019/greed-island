@@ -67,11 +67,17 @@ test("diffCardGrowth reports 055 copies, skips unhatched eggs, and tracks hatche
   assert.equal(diffCardGrowth({}, { "055": 1 })[0].toLevel, 2);
   const list = diffCardGrowth({ "022": 1, "037": 0, "009": 5 }, { "022": 3, "037": 6, "009": 2, "049": 1 });
   assert.deepEqual(list.map((e) => e.cardId), ["022", "049"]);
-  // Hatched master egg 039 going from 12 -> 15 EXP reports Lv.1 -> Lv.3 growth!
-  const eggGrowth = diffCardGrowth({ "039": 12 }, { "039": 15 });
+  // Hatched 7-tier master egg 040 (12 -> 15 EXP) reports Lv.1 -> Lv.3; 5-tier 039 (12 -> 39) reports Lv.1 -> Lv.5 (+2 -> +4 pages)
+  const eggGrowth = diffCardGrowth({ "040": 12 }, { "040": 15 });
   assert.equal(eggGrowth.length, 1);
   assert.equal(eggGrowth[0].fromLevel, 1);
   assert.equal(eggGrowth[0].toLevel, 3);
+  const capEggGrowth = diffCardGrowth({ "039": 12 }, { "039": 39 });
+  assert.equal(capEggGrowth.length, 1);
+  assert.equal(capEggGrowth[0].fromLevel, 1);
+  assert.equal(capEggGrowth[0].toLevel, 5);
+  assert.equal(capEggGrowth[0].stat?.from, "+2 页");
+  assert.equal(capEggGrowth[0].stat?.to, "+4 页");
   assert.equal(diffCardGrowth(null, { "022": 3 }).length, 0);
 });
 

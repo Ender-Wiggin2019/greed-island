@@ -516,8 +516,8 @@ test("P0-8: 1010 increments cardExp, 1037 refills empty B-rank consumables, 1034
   assert.equal(b045?.growth?.nextExp, 13);
   assert.equal(b039?.growth?.awakened, true);
   assert.equal(b039?.growth?.level, 1);
-  assert.equal(b039?.growth?.maxLevel, 7);
-  assert.equal(b039?.growth?.nextExp, 13);
+  assert.equal(b039?.growth?.maxLevel, 5);
+  assert.equal(b039?.growth?.nextExp, 15);
 });
 
 test("User Bug 1: hatched 039 大政治家的蛋 grants +2 pages past old 14-page cap, supports 035 mimic, and syncs on candy/dup EXP", () => {
@@ -537,6 +537,16 @@ test("User Bug 1: hatched 039 大政治家的蛋 grants +2 pages past old 14-pag
   assert.equal(unhatchedPipe.totalCapacity, 15);
   assert.equal(pipe.totalCapacity, 17);
   assert.equal(pipe.byCardId.get("039")?.bonusPages, 2);
+
+  // Maxed 039 (Lv.5, exp=39) grants +4 pages and stays capped at +4 even with 000 Ruler's Blessing (+1 level)
+  const maxPipe = evaluateBookPipeline({
+    deck: ["000", "039"],
+    basePages: 6,
+    cardExp: { "039": 39 },
+    widgets: { "039": { cardId: "039", progress: 12, hatched: true } },
+  });
+  assert.equal(maxPipe.byCardId.get("039")?.bonusPages, 4);
+  assert.equal(maxPipe.totalCapacity, 10);
 
   // Hatched 039 works via widgets["039"].hatched alone even if cardExp wasn't yet synced
   const widgetOnlyPipe = evaluateBookPipeline({

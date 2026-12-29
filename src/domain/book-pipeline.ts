@@ -391,11 +391,14 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
       });
     }
     const behaviorId = mimicCardId ?? cardId;
-    // When 035 mimics a 3-tier SS card (002/001/081/000), map 035's 7-tier level cleanly onto 1..3
+    // When 035 mimics a shorter-tier card (3-tier SS 002/001/081/000 or 5-tier 039),
+    // map 035's 7-tier level proportionally onto the target's level range.
     const behaviorLevel =
       mimicCardId && (behaviorId === "002" || behaviorId === "001" || behaviorId === "081" || behaviorId === "000")
         ? Math.min(3, Math.max(1, Math.round(((Math.min(7, effectiveLevel) - 1) / 6) * 2) + 1))
-        : effectiveLevel;
+        : mimicCardId && behaviorId === "039"
+          ? Math.min(5, Math.max(1, Math.round(((Math.min(7, effectiveLevel) - 1) / 6) * 4) + 1))
+          : effectiveLevel;
 
     // Page cost & bonus pages (dynamic by level!)
     let bonusPages = subMods.bonusPages;

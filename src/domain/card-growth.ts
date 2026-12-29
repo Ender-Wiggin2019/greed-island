@@ -21,6 +21,7 @@ import {
   formatCardLevelValue,
   getCardGrowthSpec,
   resolveCardEffectLine,
+  resolveCardLevelValue,
 } from "../cards/core/growth-curves.ts";
 
 const MASTER_EGG_SET: ReadonlySet<string> = new Set(EGG_WIDGET_IDS.filter((id) => id !== "007"));
@@ -158,19 +159,19 @@ export function buildGrowthEntry(cardId: string, beforeExp: number, afterExp: nu
 
   let stat: GrowthStat | null = null;
   const known = LEVEL_STATS[id];
-  if (known) {
+  if (spec) {
+    stat = {
+      label: spec.statLabel,
+      from: spec.unit === "coin" ? String(Math.round(resolveCardLevelValue(id, b.level))) : formatCardLevelValue(id, b.level),
+      to: spec.unit === "coin" ? String(Math.round(resolveCardLevelValue(id, a.level))) : formatCardLevelValue(id, a.level),
+      unit: spec.unit === "coin" ? "coin" : "text",
+    };
+  } else if (known) {
     stat = {
       label: known.label,
       from: formatStat(levelValue(id, b.level), known.unit),
       to: formatStat(levelValue(id, a.level), known.unit),
       unit: known.unit === "coin" ? "coin" : "text",
-    };
-  } else if (spec) {
-    stat = {
-      label: spec.statLabel,
-      from: spec.unit === "coin" ? String(Math.round(spec.values[b.level - 1] ?? 0)) : formatCardLevelValue(id, b.level),
-      to: spec.unit === "coin" ? String(Math.round(spec.values[a.level - 1] ?? 0)) : formatCardLevelValue(id, a.level),
-      unit: spec.unit === "coin" ? "coin" : "text",
     };
   }
 

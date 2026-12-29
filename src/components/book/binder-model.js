@@ -212,7 +212,7 @@ export function buildBinderEntries({
           growth = {
             cardId: id,
             level: 1,
-            maxLevel: 7,
+            maxLevel: primary?.maxLevel ?? 7,
             exp: eggProgress,
             nextExp: 12,
             stepCopies: eggProgress,
