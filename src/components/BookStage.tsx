@@ -33,6 +33,7 @@ export interface BookStageProps {
   onClose?: () => void;
   adventure?: Record<string, unknown> | null;
   tutorialStep?: string;
+  tutorialStage?: string;
   guideNewCardIds?: string[];
   focusCardId?: string | null;
   onConsumeFocusCard?: () => void;

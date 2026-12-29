@@ -381,7 +381,7 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     status: "minigame",
     minigameKind: "risk_dice",
     unlockEventId: "dorias_triple_dice",
-    unlockEventTitle: "多利亚斯暗室 · 命运骰台",
+    unlockEventTitle: "多利亚斯命运骰台",
     achievementId: "dorias_lucky_roller",
     achievementLabel: "十九面天选者",
     rewardCardId: "025",

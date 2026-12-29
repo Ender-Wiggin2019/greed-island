@@ -1541,6 +1541,27 @@
 }
 
 
+@media (max-width: 560px) {
+  .evm-modal.is-minigame .evm-hero {
+    height: 98px;
+  }
+  .evm-modal.is-minigame .evm-content {
+    padding: 10px 12px 12px;
+    gap: 8px;
+  }
+  .evm-modal.is-minigame .evm-story-head {
+    gap: 4px;
+  }
+  .evm-modal.is-minigame .evm-title {
+    font-size: 20px;
+  }
+  .evm-modal.is-minigame .evm-narration {
+    padding: 8px 10px;
+    font-size: 12.5px;
+    line-height: 1.44;
+  }
+}
+
 @media (max-height: 690px) {
   .evm-modal.is-meeting .evm-hero { height: clamp(90px, 17vh, 116px); height: clamp(90px, 17dvh, 116px); }
   .evm-modal.is-meeting .evm-content { padding: 9px 12px 12px; gap: 7px; }

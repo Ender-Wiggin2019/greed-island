@@ -28,6 +28,15 @@ import {
   unlockIslandMapState,
   type DiscoverableMapSiteId,
 } from "./island-map.ts";
+import {
+  ONBOARDING_AFFIX_EVENT_ID,
+  ONBOARDING_BUBBLE_EVENT_ID,
+  ONBOARDING_EVENT1_MAX,
+  ONBOARDING_EVENT2_MAX,
+  isOnboardingFirstJourney,
+  pendingOnboardingJourneyKind,
+  type OnboardingBookLike,
+} from "./onboarding-script.ts";
 
 export const EVENT_GAUGE_MAX = 100;
 export const EVENT_GAUGE_MAX_OVERFLOW = 2;
@@ -345,12 +354,12 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     independentMilestone: true,
     autoTriggeredOnMap: true,
     unlockMapSiteId: "limeiro_quiz",
-    title: "利梅罗城堡 · 支配者问答大会",
-    subtitle: "终局召请 · 指定口袋 99/100 自动触发",
+    title: "支配者问答大会",
+    subtitle: "",
     unlockPackId: null,
     triggerDescription: "集齐除 № 000 之外的全部 99 张指定口袋卡（001–099）后自动触发全岛召请",
-    narration: "你已集齐除 000 号之外的全部 99 张指定口袋卡！云海之上的利梅罗白城向全岛发出召请——登殿参加十题满分支配者问答大会！",
-    rewardText: "自动开启地图常驻终局试炼「利梅罗城堡 · 支配者问答大会」",
+    narration: "你已集齐 99 张指定口袋卡！云海之上的利梅罗白城发来召请，登殿参加支配者问答大会。",
+    rewardText: "自动开启地图常驻终局试炼「支配者问答大会」",
     rewardCoins: 0,
     qualifies: (f) => countNonRulerSlots(f.ownedCardIds) >= RULER_QUIZ_SLOT_TARGET,
   },
@@ -404,8 +413,16 @@ export function normalizeEventGauge(raw?: Partial<EventGauge> | null): EventGaug
   };
 }
 
-export function journeyGaugeMax(eventsDone = 0, thresholdMult = 1): number {
+export function journeyGaugeMax(
+  eventsDone = 0,
+  thresholdMult = 1,
+  opts?: { firstJourneyShort?: boolean },
+): number {
   let base = EVENT_GAUGE_MAX;
+  if (opts?.firstJourneyShort) {
+    if (eventsDone === 0) base = ONBOARDING_EVENT1_MAX;
+    else if (eventsDone === 1) base = ONBOARDING_EVENT2_MAX;
+  }
   if (eventsDone >= 45) base = 220;
   else if (eventsDone >= 25) base = 170;
   else if (eventsDone >= 10) base = 130;
@@ -428,9 +445,10 @@ export function journeyGaugeForPhase(
   raw?: Partial<EventGauge> | null,
   eventsDone = 0,
   thresholdMult = 1,
+  opts?: { firstJourneyShort?: boolean },
 ): EventGauge {
   const gauge = normalizeEventGauge(raw);
-  const max = journeyGaugeMax(eventsDone, thresholdMult);
+  const max = journeyGaugeMax(eventsDone, thresholdMult, opts);
   if (gauge.max === max) return gauge;
   // A full bar is already a departure. Preserve it and any stored departures.
   const wasFull = gauge.current === gauge.max;
@@ -489,15 +507,18 @@ export function advanceEventProgress(
     stats?: { eventsDone?: number };
     pendingEventPreview?: unknown;
     islandMap?: unknown;
+    tutorial?: OnboardingBookLike["tutorial"];
   },
   action: EventProgressAction,
   ctx: { cardsCount?: number; amount?: number; eventGaugeGain?: number; facts?: MainStoryFacts; now?: number; fullJourney?: boolean } = {},
   bookMods: { eventProgressMult?: number; eventGaugeThresholdMult?: number } = {},
 ): { gauge: EventGauge; delta: number; becameReady: boolean } {
+  const firstJourneyShort = isOnboardingFirstJourney(bookState);
   const gauge = journeyGaugeForPhase(
     bookState.eventGauge,
     bookState.stats?.eventsDone ?? ctx.facts?.eventsDone,
     bookMods.eventGaugeThresholdMult,
+    { firstJourneyShort },
   );
   const storyFacts = ctx.facts ? withMapSiteFacts(ctx.facts, bookState.islandMap) : undefined;
   if (storyFacts) gauge.completedMainStoryIds = [...completedStoryIds(gauge, storyFacts)];
@@ -631,6 +652,8 @@ export interface TriggerJourneyResult {
   storyId?: string | null;
   meetingId?: string;
   meetingMode?: "magnet" | "clash" | null;
+  /** Optional forced dynamic event ID (e.g. onboarding first affix shrine). */
+  eventId?: string | null;
   interactiveStory?: boolean;
   storyCoreReward?: {
     coinsDelta: number;
@@ -670,12 +693,12 @@ function rollDynamicNature(
 function makePreview(kind: "fortune" | "negative" | "duel", rerolled: boolean, random: () => number): PendingEventPreview {
   const seed = Math.floor(random() * 1_000_000);
   if (kind === "duel") {
-    return { id: `tv-${seed}`, kind, title: "频道 · 旅途相遇", hint: "前方有猎人出没，打个招呼就能继续旅途。想切磋时再去地图赴约。", rerolled, seed };
+    return { id: `tv-${seed}`, kind, title: "旅途相遇频道", hint: "前方有猎人出没，打个招呼即可继续，想切磋再去地图赴约。", rerolled, seed };
   }
   if (kind === "negative") {
-    return { id: `tv-${seed}`, kind, title: "频道 · 岛屿波折（负面）", hint: "雪花屏透出小麻烦的气息——按遥控器换台，或靠护身秘宝化解！", rerolled, seed };
+    return { id: `tv-${seed}`, kind, title: "岛屿波折频道", hint: "雪花屏透出小麻烦的气息，可按遥控器换台或靠秘宝化解。", rerolled, seed };
   }
-  return { id: `tv-${seed}`, kind, title: "频道 · 福缘奇遇（正面）", hint: "暖金色信号！前方是一场稳赚不赔的岛屿好礼奇遇。", rerolled, seed };
+  return { id: `tv-${seed}`, kind, title: "福缘奇遇频道", hint: "暖金色信号，前方是一场稳赚不赔的岛屿好礼奇遇。", rerolled, seed };
 }
 
 /** Applies post-event passive side effects & unspoiled canon hidden easter eggs (163 sick villagers, 100 blank map, 263 healthy villagers, 076 wandering ruby). */
@@ -782,6 +805,8 @@ export function triggerJourneyEvent(
     islandMap?: unknown;
     adventure?: { battle?: unknown; event?: unknown };
     nenArena?: { profile?: { known?: string[] } };
+    tutorial?: OnboardingBookLike["tutorial"];
+    stats?: { eventsDone?: number };
   },
   opts: {
     facts: MainStoryFacts;
@@ -801,7 +826,13 @@ export function triggerJourneyEvent(
   const random = typeof opts.random === "function" ? opts.random : Math.random;
   const mods: JourneyEventMods = { ...opts.mods, activeDeck: opts.activeDeck };
   const tvAction = opts.tvAction || "auto";
-  const gauge = journeyGaugeForPhase(bookState.eventGauge, opts.facts.eventsDone, mods.eventGaugeThresholdMult);
+  const firstJourneyShort = isOnboardingFirstJourney(bookState);
+  const gauge = journeyGaugeForPhase(
+    bookState.eventGauge,
+    opts.facts.eventsDone,
+    mods.eventGaugeThresholdMult,
+    { firstJourneyShort },
+  );
   const storyFacts = withMapSiteFacts({
     ...opts.facts,
     firstSpellPackOpened: bookState.firstSpellPackOpened || opts.facts.firstSpellPackOpened,
@@ -892,6 +923,51 @@ export function triggerJourneyEvent(
   // stays on the map until explicitly accepted, even after more journeys.
   if (!intro && !confirmingPreview && bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gate.allowed)
     return meeting("collector", "clash");
+
+  // Opening onboarding encounters (45-pt Event #1 after 2 paid packs, then 30-pt Event #2):
+  //   1) Encounter #1: Interactive Bubble Horse Balloon Trial -> win 585 (or retry for 3 coins on pop!)
+  //   2) Encounter #2: 2-step Starlight Affix Shrine -> teaches sub-affixes & A -> S synthesis!
+  const onboardingKind = pendingOnboardingJourneyKind(bookState);
+  if (onboardingKind && opts.interactive && !confirmingPreview && !intro && storyFacts.uniqueOwned < 12) {
+    if (onboardingKind === "bubble") {
+      gauge.max = ONBOARDING_EVENT2_MAX;
+      gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
+      bookState.eventGauge = gauge;
+      return {
+        kind: "interactive_event",
+        nature: "fortune",
+        eventId: ONBOARDING_BUBBLE_EVENT_ID,
+        title: "林间遇马",
+        subtitle: "",
+        narration: "城外浅滩起了一层薄雾。一匹野生泡泡马停在林边，朝你吐出一白一红两颗念泡。",
+        rewardText: "选择白泡或红泡完成充念试炼，收服 585 泡泡马",
+        coinsDelta: 0,
+        luckDelta: 0,
+        freePacks: {},
+        grantedCards: [],
+        gate,
+        gauge,
+      };
+    }
+    gauge.max = journeyGaugeMax(2, mods.eventGaugeThresholdMult);
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
+    bookState.eventGauge = gauge;
+    return {
+      kind: "interactive_event",
+      nature: "fortune",
+      eventId: ONBOARDING_AFFIX_EVENT_ID,
+      title: "星光刻铭台",
+      subtitle: "",
+      narration: "溪畔的古老石碑亮起三道星纹。挑一道刻进你的卡牌，为它添上新能力。",
+      rewardText: "为一张秘宝卡铭刻副词条，并可体验同名词条合成升阶",
+      coinsDelta: 0,
+      luckDelta: 0,
+      freePacks: {},
+      grantedCards: [],
+      gate,
+      gauge,
+    };
+  }
 
   const mainStory = nextStory;
   if (mainStory) {
@@ -1092,7 +1168,7 @@ export function triggerJourneyEvent(
       const res: TriggerJourneyResult = {
         kind: "twist",
         nature: "negative",
-        title: `${tw.title} · 黑暗翡翠转嫁`,
+        title: `${tw.title}（黑暗翡翠转嫁）`,
         subtitle: "灾祸化横财",
         narration: `${tw.narration} 然而黑暗翡翠幽光一闪，将厄运尽数转嫁出去，反倒为你招来一笔横财！`,
         rewardText: `黑暗翡翠转嫁灾祸：反赚 +${windfall} 金币！`,
@@ -1113,7 +1189,7 @@ export function triggerJourneyEvent(
       const res: TriggerJourneyResult = {
         kind: "twist",
         nature: "negative",
-        title: `${tw.title} · 化险为夷`,
+        title: `${tw.title}（化险为夷）`,
         subtitle: "识破危机",
         narration: `${tw.narration} 凭随身秘宝的庇护，你从容识破并全身而退，顺手拾获一袋零钱。`,
         rewardText: `免疫惩罚，反得 +${bonus} 金币`,

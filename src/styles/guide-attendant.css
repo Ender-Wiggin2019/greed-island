@@ -1,0 +1,547 @@
+/* ==========================================================================
+   GUIDE ATTENDANT — Attendant Eeta (伊妲) floating RPG character dialogue box
+   + post-graduation next-goal strip. Island Pop cel-shaded sticker aesthetic.
+   ========================================================================== */
+
+.gi-attendant-dock {
+  position: fixed;
+  inset: auto 0 18px 0;
+  z-index: 42;
+  display: flex;
+  justify-content: center;
+  padding: 0 18px;
+  pointer-events: none;
+}
+
+.gi-attendant-dock.is-collapsed {
+  justify-content: flex-start;
+  padding: 0 18px;
+}
+
+/* Reserve bottom scroll clearance & lift feedback toasts when dialogue box is open */
+:root:has(.gi-attendant-dock:not(.is-collapsed)) main {
+  padding-bottom: 132px;
+}
+
+:root:has(.gi-attendant-dock:not(.is-collapsed)) .gi-wtoast-layer,
+:root:has(.gi-attendant-dock:not(.is-collapsed)) .gi-wtoast-layer[popover] {
+  bottom: calc(var(--tabbar-h, 0px) + 124px + env(safe-area-inset-bottom, 0px));
+}
+
+.gi-attendant-dialog {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  width: min(610px, 100%);
+  pointer-events: none;
+  animation: gi-attendant-enter 0.28s var(--ease-pop) both;
+}
+
+/* Expressive bust portrait breaking boldly out above its sun medallion */
+.gi-attendant-portrait {
+  position: relative;
+  flex: none;
+  width: 92px;
+  height: 106px;
+  margin: 0 -4px -2px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.16s var(--ease-pop);
+}
+
+.gi-attendant-portrait:hover {
+  transform: translateY(-3px) scale(1.03);
+}
+
+.gi-attendant-portrait:active {
+  transform: scale(0.96);
+}
+
+.gi-attendant-halo {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 68px;
+  height: 68px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: var(--line) solid var(--ink-900);
+  background: radial-gradient(circle at 46% 36%, var(--sun-hi) 0 48%, var(--sun) 49% 100%);
+  box-shadow: var(--pop-2), 0 10px 22px rgba(10, 6, 34, 0.45);
+}
+
+.gi-attendant-portrait img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  filter:
+    drop-shadow(0 0 1.5px var(--ink-900))
+    drop-shadow(0 3px 0 rgba(22, 19, 46, 0.55));
+  animation: gi-eeta-idle 3.4s ease-in-out infinite;
+}
+
+/* Classic RPG comic speech bubble */
+.gi-attendant-bubble {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 20px 16px 14px 18px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow:
+    inset 0 -4px 0 var(--paper-2),
+    var(--pop-3),
+    0 14px 30px rgba(10, 6, 34, 0.5);
+  pointer-events: auto;
+  animation: gi-bubble-pop 0.22s var(--ease-pop) both;
+}
+
+/* Razor-sharp SVG speech pointer connecting bubble to Eeta */
+.gi-attendant-tail {
+  position: absolute;
+  left: -14px;
+  bottom: 20px;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.gi-attendant-tail-fill {
+  fill: var(--paper);
+}
+
+.gi-attendant-tail-stroke {
+  fill: none;
+  stroke: var(--ink-900);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* Floating tilted nameplate sticker perched on the top-left rim (aligned flush with speech padding-left) */
+.gi-attendant-nametag {
+  position: absolute;
+  top: -14px;
+  left: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.gi-attendant-speaker {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 13px 2px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-xs);
+  background: var(--sea-hi);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  font: 400 14px/1.15 var(--font-display);
+  letter-spacing: 0.05em;
+  transform: rotate(-1.5deg);
+  transform-origin: left bottom;
+}
+
+/* Whisper-quiet utility controls tucked cleanly on the top-right rim */
+.gi-attendant-rim-tools {
+  position: absolute;
+  top: -13px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.gi-attendant-rim-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border: 2px solid var(--ink-900);
+  background: var(--paper-2);
+  color: var(--ink-700);
+  box-shadow: var(--pop-1);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-pop), opacity 0.14s var(--ease-out);
+}
+
+.gi-attendant-rim-btn.is-text {
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  font: 700 11px/1 var(--font-body);
+}
+
+.gi-attendant-rim-btn.is-icon {
+  width: 24px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink-900);
+}
+
+.gi-attendant-rim-btn:hover {
+  transform: translateY(-1px);
+  color: var(--ink-900);
+}
+
+.gi-attendant-rim-btn:active {
+  transform: translateY(1px);
+}
+
+/* Pure dialogue interior: single spoken line + single primary CTA */
+.gi-attendant-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gi-attendant-speech {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  text-indent: 0;
+  font: 600 15px/1.42 var(--font-body);
+  color: var(--ink-900);
+}
+
+.gi-attendant-ghost,
+.gi-attendant-live {
+  grid-area: 1 / 1;
+}
+
+.gi-attendant-ghost {
+  visibility: hidden;
+  user-select: none;
+}
+
+/* Classic RPG dialogue continuation triangle (pure CSS, zero emoji risk) */
+.gi-attendant-caret {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-top: 4.5px solid transparent;
+  border-bottom: 4.5px solid transparent;
+  border-left: 7px solid var(--coral);
+  animation: gi-caret-bob 0.9s ease-in-out infinite;
+}
+
+.gi-attendant-cta {
+  flex: none;
+  min-height: 36px;
+  padding: 0 10px 0 13px;
+  gap: 3px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Collapsed floating corner companion button */
+.gi-attendant-fab {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 4px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2), 0 10px 22px rgba(10, 6, 34, 0.45);
+  cursor: pointer;
+  transition: transform 0.16s var(--ease-pop);
+}
+
+.gi-attendant-fab:hover {
+  transform: translateY(-2px);
+}
+
+.gi-attendant-fab:active {
+  transform: translateY(1px);
+}
+
+.gi-attendant-fab-art {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: radial-gradient(circle at 46% 36%, var(--sun-hi) 0 50%, var(--sun) 51% 100%);
+  overflow: hidden;
+  display: block;
+}
+
+.gi-attendant-fab-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 8%;
+}
+
+.gi-attendant-fab-name {
+  font: 400 14px/1.1 var(--font-display);
+  color: var(--ink-900);
+}
+
+.gi-attendant-fab-arrow {
+  color: var(--ink-700);
+  flex: none;
+}
+
+/* Slim post-graduation milestone strip on Shop */
+.gi-goal-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: min(1040px, calc(100% - 24px));
+  margin: 0 auto 12px;
+  padding: 8px 12px 8px 14px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--on-night);
+  box-shadow: var(--pop-2);
+}
+
+.gi-goal-strip-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.gi-goal-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sea);
+  color: var(--ink-900);
+  font: 700 11px/1.1 var(--font-display);
+}
+
+.gi-goal-text {
+  font: 600 13px/1.35 var(--font-body);
+  color: var(--on-night);
+  font-variant-numeric: tabular-nums;
+}
+
+.gi-goal-text b {
+  color: var(--sun);
+  font-weight: 700;
+}
+
+.gi-goal-dismiss {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--on-night-3);
+  font: 700 14px/1 var(--font-body);
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.gi-goal-dismiss:hover {
+  color: var(--on-night);
+}
+
+/* Guided workbench tile callout */
+.gi-dev.is-guided {
+  border-color: var(--sun);
+  box-shadow: 0 0 0 2px var(--ink-900), 0 0 22px rgba(255, 210, 63, 0.35);
+}
+
+.gi-dev-guide-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.gi-dev-guide-hint {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+
+/* Actionable earn-coins hint under PackCounter when coins < cost */
+.counter-coin-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 7px 12px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  font: 700 13px/1.25 var(--font-display);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-pop);
+}
+
+.counter-coin-hint:hover {
+  transform: translateY(-1px);
+}
+
+@keyframes gi-attendant-enter {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gi-bubble-pop {
+  from {
+    opacity: 0.65;
+    transform: translateX(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes gi-eeta-idle {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes gi-caret-bob {
+  0%, 100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  50% {
+    transform: translateX(2.5px);
+    opacity: 0.65;
+  }
+}
+
+@media (max-width: 640px) {
+  .gi-attendant-dock {
+    bottom: calc(var(--tabbar-h, 64px) + 18px + env(safe-area-inset-bottom, 0px));
+    padding: 0 10px;
+  }
+
+  .gi-attendant-dock.is-collapsed {
+    padding: 0 10px;
+  }
+
+  :root:has(.gi-attendant-dock:not(.is-collapsed)) main {
+    padding-bottom: calc(var(--tabbar-h, 64px) + 150px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root:has(.gi-attendant-dock:not(.is-collapsed)) .gi-wtoast-layer,
+  :root:has(.gi-attendant-dock:not(.is-collapsed)) .gi-wtoast-layer[popover] {
+    bottom: calc(var(--tabbar-h, 64px) + 140px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .gi-attendant-dialog {
+    gap: 8px;
+  }
+
+  .gi-attendant-portrait {
+    width: 72px;
+    height: 88px;
+    margin: 0 -4px -2px 0;
+  }
+
+  .gi-attendant-halo {
+    width: 54px;
+    height: 54px;
+    bottom: 2px;
+  }
+
+  .gi-attendant-bubble {
+    padding: 18px 14px 10px 14px;
+    border-radius: 15px;
+  }
+
+  .gi-attendant-tail {
+    left: -13px;
+    bottom: 18px;
+    width: 15px;
+    height: 20px;
+  }
+
+  .gi-attendant-nametag {
+    top: -13px;
+    left: 14px;
+    gap: 5px;
+  }
+
+  .gi-attendant-speaker {
+    padding: 2px 10px 1px;
+    font-size: 12.5px;
+  }
+
+  .gi-attendant-rim-tools {
+    top: -12px;
+    right: 12px;
+    gap: 4px;
+  }
+
+  .gi-attendant-rim-btn {
+    height: 22px;
+  }
+
+  .gi-attendant-rim-btn.is-icon {
+    width: 22px;
+  }
+
+  .gi-attendant-content {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .gi-attendant-speech {
+    font-size: 13.5px;
+    line-height: 1.4;
+  }
+
+  .gi-attendant-cta {
+    align-self: flex-end;
+    min-height: 30px;
+    padding: 0 9px 0 11px;
+    font-size: 12.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gi-attendant-dialog,
+  .gi-attendant-bubble,
+  .gi-attendant-portrait img,
+  .gi-attendant-caret {
+    animation: none;
+  }
+}

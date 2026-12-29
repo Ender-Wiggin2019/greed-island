@@ -19,7 +19,7 @@ import type {
 } from "../domain/types.ts";
 import { CARD_CATALOG, getCatalogCard } from "../domain/cards-catalog.ts";
 import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
-import { resolveGenieCardWishPlan, type GenieCardWishPlan } from "../domain/widgets-engine.ts";
+import { resolveGenieCardWishPlan, BUBBLE_RIPEN_MS, type GenieCardWishPlan } from "../domain/widgets-engine.ts";
 import { SLIMMING_POTION_ID, canSlimCard } from "../domain/book-limits.ts";
 import { PAUSE_PRESERVE_CARD_IDS } from "../domain/card-tags.ts";
 import {
@@ -36,7 +36,8 @@ import {
   slimmingTierForLevel,
 } from "../cards/core/growth-curves.ts";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
-import { playBubblePop, playClick, playDialClick, playSwitchLever } from "../utils/sound.js";
+import { playClick, playDialClick, playSwitchLever } from "../utils/sound.js";
+import BubbleBalloonGame from "../components/BubbleBalloonGame.jsx";
 import { useI18n } from "../i18n/react.jsx";
 import "../i18n/dict-ui-book.js";
 
@@ -183,7 +184,6 @@ export default function WidgetDrawerModal({
   const [wizardStep, setWizardStep] = useState<"source" | "target">("source");
   const [affixChoiceId, setAffixChoiceId] = useState<string>("");
   const [replaceSlotIndex, setReplaceSlotIndex] = useState<number>(0);
-  const [poppedCount, setPoppedCount] = useState(0);
   const [sweptStars, setSweptStars] = useState<number[]>([]);
   const [restaurantMenu, setRestaurantMenu] = useState({ starter: "海露汤", main: "秘境烤肉" });
 
@@ -1548,36 +1548,39 @@ export default function WidgetDrawerModal({
       </button>
     );
   } else if (cardId === "585") {
-    /* ===== 585 泡泡马 ===== */
+    /* ===== 585 泡泡马 · 红白气球蓄力充念 ===== */
+    const bColor = view.custom?.bubbleColor === "red" ? "red" : "white";
+    const ripenRemainingMs = Number(view.custom?.ripenRemainingMs) || 0;
+    const coinMult = Number(view.custom?.coinMult) || 1;
+    const dragonTempered = Boolean(view.custom?.dragonTempered);
+    const cdText = view.cooldownRemainingMs > 0
+      ? t("泡泡马蓄气冷却中（剩余 {time}）", { time: formatCountdown(view.cooldownRemainingMs) })
+      : t("泡泡马休息中，等冷却结束再吹新泡");
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
-        <span className="gi-eyebrow">
-          {view.ready ? t("按 1 → 4 顺序戳破红白念泡赢取金币") : t("泡泡马休息中，等冷却结束再吹新泡")}
-        </span>
-        <div className="gi-bubble-row">
-          {[0, 1, 2, 3].map((idx) => {
-            const popped = idx < poppedCount;
-            const next = view.ready && idx === poppedCount;
-            return (
-              <button
-                key={idx}
-                type="button"
-                className={`gi-bubble-orb ${idx % 2 === 0 ? "is-red" : "is-white"}${popped ? " is-popped" : ""}`}
-                disabled={!next || busy}
-                onClick={(e) => {
-                  playBubblePop(idx % 2 === 0 ? "red" : "white");
-                  const nextCount = poppedCount + 1;
-                  setPoppedCount(nextCount);
-                  if (nextCount >= 4) {
-                    submit({ cardId, action: "primary" }, e.currentTarget);
-                  }
-                }}
-              >
-                {idx + 1}
-              </button>
+        <BubbleBalloonGame
+          mode="workbench"
+          bubbleColor={bColor}
+          ready={view.ready}
+          busy={busy}
+          coinMult={coinMult}
+          ripenRemainingMs={ripenRemainingMs}
+          ripenTotalMs={BUBBLE_RIPEN_MS}
+          dragonTempered={dragonTempered}
+          cooldownText={cdText}
+          onComplete={(res: { pressure: number; popped: boolean; bubbleColor: "white" | "red" }, el: HTMLElement | null) => {
+            submit(
+              {
+                cardId,
+                action: "primary",
+                pressure: res.pressure,
+                popped: res.popped,
+                bubbleColor: res.bubbleColor,
+              },
+              el,
             );
-          })}
-        </div>
+          }}
+        />
       </div>
     );
   } else if (cardId === "046") {

@@ -350,6 +350,9 @@ export interface WidgetInteractionPayload {
   menu?: { starter?: string; main?: string; dessert?: string };
   channel?: number;
   sweepRatio?: number;
+  pressure?: number;
+  popped?: boolean;
+  bubbleColor?: "white" | "red";
   /** Optional 0-based equipped slot index to replace when 066 Slimming Potion applies native expand to a full-slot card. */
   replaceSlotIndex?: number | null;
   /** Optional sub-affix ID chosen directly by 005 Hideout at Lv.7. */

@@ -412,10 +412,10 @@ export function computeDiceConsume({
   };
 }
 
-// The opening gift is a one-time wallet credit, separate from Toraemon's
-// time-based pocket. Keeping it in the shared rules avoids local/server
-// implementations drifting on the starter event amount.
-export const STARTER_WELCOME_COINS = 100;
+// Newcomers arrive in Masadora with 0 coins so placing starter 022 into Book!
+// and claiming its primed charge immediately proves the core "Book! -> coins ->
+// pack" loop. Keeping this constant in shared rules keeps local/server aligned.
+export const STARTER_WELCOME_COINS = 0;
 
 export const STARTER_PACK = Object.freeze({
   id: "starter",

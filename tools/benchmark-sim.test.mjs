@@ -58,7 +58,7 @@ test("runBenchmark covers all 6 archetypes, produces health scorecard, markdown,
   const diffs = compareBenchmarks(tighter, base);
   assert.ok(diffs.length > 0);
   const m0Diff = diffs.find((d) => d.archetype === "shop_default" && d.minute === 0);
-  assert.ok(m0Diff && m0Diff.paidPacksDelta < 0, "halving starterCoins reduces minute-0 paid packs");
+  assert.ok(m0Diff && m0Diff.paidPacksDelta > 0, "raising starterCoins from 0 to 50 increases minute-0 paid packs");
 
   const md = formatMarkdownReport(tighter, diffs);
   assert.match(md, /节奏健康度评分卡/);

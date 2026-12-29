@@ -1427,6 +1427,23 @@ export function normalizeBookState(raw, {
   const step = isObj(raw.tutorial) && TUTORIAL_STEPS.has(raw.tutorial.step)
     ? raw.tutorial.step
     : deck.length > 0 || legacy?.hasProgress || raw.betaMigration ? "done" : "open";
+  const rawStage = isObj(raw.tutorial) && typeof raw.tutorial.stage === "string" ? raw.tutorial.stage : null;
+  const keepExtendedTutorial = Boolean(
+    rawStage &&
+    rawStage !== "done" &&
+    !["open_starter", "place_022", "harvest_022"].includes(rawStage),
+  );
+  const tutorial = keepExtendedTutorial
+    ? {
+        step,
+        stage: rawStage,
+        ...(clampInt(raw.tutorial?.scriptedPacksOpened, 0, 99) > 0 ? { scriptedPacksOpened: clampInt(raw.tutorial.scriptedPacksOpened, 0, 99) } : {}),
+        ...(raw.tutorial?.bubbleEventDone ? { bubbleEventDone: true } : {}),
+        ...(raw.tutorial?.affixEventDone ? { affixEventDone: true } : {}),
+        ...(raw.tutorial?.bubblePlayed ? { bubblePlayed: true } : {}),
+        ...(raw.tutorial?.comboRefreshed ? { comboRefreshed: true } : {}),
+      }
+    : { step };
 
   const shatteredLog = (Array.isArray(raw.shatteredLog) ? raw.shatteredLog : [])
     .filter((e) => isObj(e) && e.cardId && UNIVERSAL_AFFIXES[e.affixId])
@@ -1475,7 +1492,7 @@ export function normalizeBookState(raw, {
     adventure,
     nenArena: normalizeArenaState(raw.nenArena),
     stats,
-    tutorial: { step },
+    tutorial,
     shatteredLog,
     counters,
     roam,
@@ -2431,7 +2448,12 @@ export function applyHarvestToBookState(bookState, harvest) {
   state.stats.harvestCoinsTotal += total;
   state.stats.bestHarvest = Math.max(state.stats.bestHarvest, total);
   state.stats.lastHarvest = total;
-  if (state.tutorial.step !== "done") state.tutorial = { step: "done" };
+  if (state.tutorial.step !== "done") {
+    state.tutorial = {
+      step: "done",
+      stage: "pack1_voucher",
+    };
+  }
   return levelUps;
 }
 
@@ -2860,7 +2882,9 @@ export function applyPackOpenToBook({
   // --- 7. Bookkeeping ---
   state.stats.newCards += a.newCount;
   state.settledPacks += 1;
-  if (state.tutorial.step === "open" && a.total > 0) state.tutorial = { step: "place" };
+  if (state.tutorial.step === "open" && a.total > 0) {
+    state.tutorial = { step: "place" };
+  }
 
   const order = active.map((s) => s.cardId);
   const bookTriggers = [...triggers.values()]

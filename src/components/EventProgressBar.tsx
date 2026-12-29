@@ -2,6 +2,10 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "reac
 import { ECONOMY } from "../domain/economy-config.ts";
 import type { EventGauge } from "../domain/types.ts";
 import { MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
+import {
+  ONBOARDING_EVENT1_MAX,
+  ONBOARDING_EVENT2_MAX,
+} from "../domain/onboarding-script.ts";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound.js";
 
@@ -14,6 +18,7 @@ export interface EventProgressBarProps {
   gauge: EventGauge | null | undefined;
   firstSpellPackOpened?: boolean;
   firstSpellDuelCompleted?: boolean;
+  tutorialStage?: string;
   busy?: boolean;
   /** A story or TV preview already in progress: the strip becomes a "continue" call. */
   activeTrip?: ActiveTrip | null;
@@ -22,9 +27,9 @@ export interface EventProgressBarProps {
 }
 
 const LOCKED_NEXT = {
-  fortune: "下一站 · 福缘奇遇",
-  duel: "下一站 · 战斗预约",
-  story: "下一站 · 主线剧情",
+  fortune: "下一站：福缘奇遇",
+  duel: "下一站：战斗预约",
+  story: "下一站：主线剧情",
 };
 
 /* ---------- Sky route geometry (pixel space, height fixed) ---------- */
@@ -244,6 +249,7 @@ export default function EventProgressBar({
   gauge,
   firstSpellPackOpened = false,
   firstSpellDuelCompleted = false,
+  tutorialStage = "done",
   busy = false,
   activeTrip = null,
   onTrigger,
@@ -277,13 +283,36 @@ export default function EventProgressBar({
       (biskyTrialPending ? { title: "比斯吉的试炼" } : null)
     : null;
 
+  const isEvent1Short = safe.max === ONBOARDING_EVENT1_MAX;
+  const isEvent2Short = safe.max === ONBOARDING_EVENT2_MAX;
+  const isFirstShortVoyage = isEvent1Short || isEvent2Short;
+  const isGuidedBubble =
+    ready &&
+    (tutorialStage === "event1_bubble" ||
+      (isEvent1Short &&
+        (tutorialStage === "harvest_022" ||
+          tutorialStage === "pack1_voucher" ||
+          tutorialStage === "pack2_dragon")));
+  const isGuidedAffix =
+    ready &&
+    !isGuidedBubble &&
+    (tutorialStage === "event2_affix" || isEvent2Short);
+
   let tone = "idle";
   let eyebrow = safe.chapter7Journeys != null && !safe.nextMainStoryId
-    ? t("第七章 · 旅途 {cur}/{max}", { cur: safe.chapter7Journeys, max: ECONOMY.chapter7Journeys })
-    : t("岛屿旅途");
+    ? t("第七章旅途 {cur}/{max}", { cur: safe.chapter7Journeys, max: ECONOMY.chapter7Journeys })
+    : isEvent1Short
+      ? t("首次旅途")
+      : isEvent2Short
+        ? t("星光旅途")
+        : t("岛屿旅途");
   let title = safe.waitingSince != null
     ? t("满 {mins} 分钟，收获秘宝可补满", { mins: ECONOMY.journeyCatchUpMinutes })
-    : t("付费拆包、照料秘宝可推进旅途");
+    : isEvent1Short
+      ? t("领 022 并拆 2 包基础包即可出发")
+      : isEvent2Short
+        ? t("吹念泡与飞龙刷新即可出发")
+        : t("付费拆包、照料秘宝可推进旅途");
   let cta = "";
   let isleKind = safe.lockedNextType || "any";
 
@@ -295,21 +324,33 @@ export default function EventProgressBar({
       : t("未知之地");
     cta = t("继续");
     isleKind = activeTrip.kind === "trial" ? "story" : "fortune";
+  } else if (isGuidedBubble) {
+    tone = "ready";
+    eyebrow = t("林间奇遇");
+    title = t("林间遇马");
+    cta = t("出发");
+    isleKind = "story";
+  } else if (isGuidedAffix) {
+    tone = "ready";
+    eyebrow = t("星光奇遇");
+    title = t("星光刻铭台");
+    cta = t("出发");
+    isleKind = "story";
   } else if (ready && nextStory && (biskyTrialPending || !isSpotlight)) {
     tone = "ready";
-    eyebrow = t("抵达 · 故事会面");
+    eyebrow = t("故事会面");
     title = tx(nextStory.title);
     cta = t("出发");
     isleKind = "story";
   } else if (isSpotlight) {
     tone = "ready";
-    eyebrow = t("抵达 · 故事会面");
+    eyebrow = t("故事会面");
     title = t("河滩上的傲慢集卡客");
     cta = t("出发");
     isleKind = "story";
   } else if (ready) {
     tone = "ready";
-    eyebrow = charges > 1 ? t("抵达小岛 · 可出发 {charges} 次", { charges }) : t("抵达小岛 · 可出发");
+    eyebrow = charges > 1 ? t("抵达小岛（可出发 {charges} 次）", { charges }) : t("抵达小岛");
     title = safe.lockedNextType ? t(LOCKED_NEXT[safe.lockedNextType]) : t("前方有奇遇在等你");
     cta = t("出发");
   } else if (safe.lockedNextType) {
@@ -353,7 +394,8 @@ export default function EventProgressBar({
       className={[
         "gi-trail",
         "is-" + tone,
-        isSpotlight ? "is-tutorial" : "",
+        isSpotlight || isGuidedAffix ? "is-tutorial" : "",
+        isGuidedAffix ? "gi-guide-glow" : "",
         arriving ? "is-arriving" : "",
       ].filter(Boolean).join(" ")}
       data-event-target=""

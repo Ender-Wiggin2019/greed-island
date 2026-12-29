@@ -125,11 +125,11 @@ export default function FirstArrival({
           <div className="gi-arrival-panel is-ring"><img src="/art/intro/ring.webp" alt={t("身份戒指亮起")} /></div>
           <div className="gi-arrival-ping" aria-hidden="true">{t("叮！")}</div>
           <div className="gi-arrival-greeting">
-            <em>{t("接待员")}</em><h1>{t("欢迎来到贪婪之岛！")}</h1>
+            <em>{t("接待员 · 伊妲")}</em><h1>{t("欢迎来到贪婪之岛！")}</h1>
             <p>
               {departureGift ? (
                 <>{t("V2 启程礼")} <Coins value={departureGift} /> {t("已到账，V1 存档保留。")}</>
-              ) : t("第一次来吧？我来帮你登记。")}
+              ) : t("在岛上，只要拆开卡包、把秘宝放进 Book! 攒金币，就能开启奇遇并收集百张传说卡牌。")}
             </p>
           </div>
           <button type="button" className="gi-btn gi-arrival-action" onClick={() => { playClick(); setStep("register"); }}>
@@ -151,7 +151,7 @@ export default function FirstArrival({
               badges={{ current: 0, total: badgeCount }} />
           </div>
           <p className="gi-arrival-farewell">
-            <b>{t("{name}，准备好了吗？", { name: pass.name })}</b><br />{t("下一站，魔法都市玛莎多拉！")}
+            <b>{t("{name}，准备好了吗？", { name: pass.name })}</b><br />{t("虽然现在是 0 金币起手，但玛莎多拉已备好你的免费初遇卡包！")}
           </p>
           <button className="gi-btn gi-arrival-action" type="button"
             onClick={() => { playClick(); setStep("city"); }}>{t("前往玛莎多拉")}</button>
