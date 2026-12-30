@@ -47,6 +47,7 @@ import { createEmptyBookState } from "../../book-engine.js";
 import { applyAffixEquip } from "../../adventure-actions.js";
 import {
   CARD_GROWTH_SPECS,
+  CURVE_FIXED_1,
   CURVE_SS_3,
   EGG_HATCH_EXP,
   MASTER_EGG_IDS,
@@ -270,7 +271,9 @@ test("[Card Contract 5 / Phase B] Zero-Dead-Level CI Gate: all 114 cards have st
 
   const ssSet = new Set(SS_THREE_TIER_IDS);
   const eggSet = new Set(MASTER_EGG_IDS);
-  assert.equal(ssSet.size, 7);
+  const fixedSet = new Set(["012", "014", "015"]);
+  assert.equal(ssSet.size, SS_THREE_TIER_IDS.length);
+  assert.equal(ssSet.has("017"), false);
   assert.equal(eggSet.size, 9);
 
   for (const spec of specs) {
@@ -281,28 +284,34 @@ test("[Card Contract 5 / Phase B] Zero-Dead-Level CI Gate: all 114 cards have st
 
     if (ssSet.has(spec.id)) {
       assert.equal(spec.maxLevel, 3, `SS card ${spec.id} must be Lv.1..Lv.3`);
-      assert.deepEqual([...spec.thresholds], [...CURVE_SS_3], `SS card ${spec.id} must use [0,4,12]`);
-      assert.equal(spec.maxExp, 12);
+      assert.deepEqual([...spec.thresholds], [...CURVE_SS_3], `SS card ${spec.id} must use [0,8,24]`);
+      assert.equal(spec.maxExp, 24);
     } else if (spec.id === "039") {
       assert.equal(spec.maxLevel, 5, "039 Politician Egg must be Lv.1..Lv.5 (+2..+4 pages)");
       assert.deepEqual([...spec.values], [2, 2.5, 3, 3.5, 4]);
       assert.equal(resolveCardLevelValue("039", 6), 4, "039 must stay hard-capped at +4 pages even past maxLevel");
+    } else if (fixedSet.has(spec.id)) {
+      assert.equal(spec.maxLevel, 1, `fixed-effect card ${spec.id} must be Lv.1 only`);
+      assert.deepEqual([...spec.thresholds], [...CURVE_FIXED_1], `fixed-effect card ${spec.id} must use [0]`);
+      assert.equal(spec.maxExp, 0, `fixed-effect card ${spec.id} must not accrue new EXP`);
     } else {
       assert.equal(spec.maxLevel, 7, `non-SS card ${spec.id} must be Lv.1..Lv.7`);
     }
 
     if (eggSet.has(spec.id)) {
-      assert.equal(spec.hatchExp, EGG_HATCH_EXP, `Master Egg ${spec.id} must have hatchExp=12`);
-      assert.equal(spec.maxExp, 39, `Master Egg ${spec.id} maxExp must be 12+27=39`);
+      assert.equal(spec.hatchExp, EGG_HATCH_EXP, `Master Egg ${spec.id} must have hatchExp=24`);
+      assert.equal(spec.maxExp, 78, `Master Egg ${spec.id} maxExp must be 24+54=78`);
       // Unhatched -> Awake Lv.1 -> Lv.Max transitions cleanly
-      assert.equal(computeCardLevelById(spec.id, 11, { hatched: false }).isEggUnhatched, true);
-      assert.equal(computeCardLevelById(spec.id, 12, { hatched: true }).level, 1);
-      assert.equal(computeCardLevelById(spec.id, 12 + spec.thresholds[1], { hatched: true }).level, 2);
-      assert.equal(computeCardLevelById(spec.id, 39, { hatched: true }).level, spec.maxLevel);
+      assert.equal(computeCardLevelById(spec.id, 23, { hatched: false }).isEggUnhatched, true);
+      assert.equal(computeCardLevelById(spec.id, 24, { hatched: true }).level, 1);
+      assert.equal(computeCardLevelById(spec.id, 24 + spec.thresholds[1], { hatched: true }).level, 2);
+      assert.equal(computeCardLevelById(spec.id, 78, { hatched: true }).level, spec.maxLevel);
     }
 
     const ladder = buildCardGrowthLadder(spec.id);
-    assert.equal(ladder.length, spec.maxLevel, `${spec.id} ladder length mismatch`);
+    const expectedLadderLength = spec.id === "000" ? 1 : spec.maxLevel;
+    assert.equal(ladder.length, expectedLadderLength, `${spec.id} ladder length mismatch`);
+    if (spec.id === "000") continue;
 
     // Zero-Dead-Level check: EVERY adjacent Lv.k -> Lv.(k+1) MUST strictly change value, formatted text, or effect!
     for (let lv = 1; lv < spec.maxLevel; lv += 1) {
@@ -341,7 +350,7 @@ test("[Card Contract 6 / Phase B] Golden Burst, Endgame 10-Pull Packs, and Reser
   const burstState: WidgetEngineBookState = {
     deck: ["001", "035", "081", "030", "048", "022", "049", "099"],
     cushionTargetId: "022",
-    cardExp: { "001": 12, "035": 32, "081": 12, "048": 27, "022": 27, "049": 27, "099": 32 },
+    cardExp: { "001": 24, "035": 64, "081": 24, "048": 54, "022": 54, "049": 54, "099": 64 },
     stats: { maxSingleHarvestCoins: 700 },
     widgets: {
       "035": { cardId: "035", targetCardId: "001" },
@@ -358,7 +367,7 @@ test("[Card Contract 6 / Phase B] Golden Burst, Endgame 10-Pull Packs, and Reser
   assert.equal(standard.coinsDelta, 813);
   assert.ok(!standard.burstReward?.triggered);
   assert.equal(standard.freePacks.rare ?? 0, 0);
-  burstState.cardExp!["030"] = 24;
+  burstState.cardExp!["030"] = 54;
   const burstRes = interactWithWidget(
     burstState,
     { cardId: "022", action: "primary" },

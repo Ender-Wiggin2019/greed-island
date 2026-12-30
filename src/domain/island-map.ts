@@ -773,15 +773,15 @@ export const LIMEIRO_QUIZ_BANK: readonly LimeiroQuizQuestion[] = Object.freeze([
   // --- A. 孵蛋、工作台与秘宝数值 ---
   {
     id: "q_master_egg_steps",
-    question: "Book! 中培育「大师之蛋」（№ 037–045），需手动温养满几格破壳？",
+    question: "Book! 中培育「大师之蛋」（№ 037–045），基础状态下，手动温养多少次可以破壳？",
     cardIds: ["037"],
     options: [
-      { id: "a", text: "8 格" },
-      { id: "b", text: "10 格" },
-      { id: "c", text: "12 格" },
+      { id: "a", text: "8 次" },
+      { id: "b", text: "10 次" },
+      { id: "c", text: "12 次" },
     ],
     answerId: "c",
-    explanation: "大师之蛋基础每 3 分钟温养 1 次，满 12 格破壳觉醒。",
+    explanation: "大师之蛋每 3 分钟可温养一次。基础温养获得 2 点进度，累计 24 点破壳。",
   },
   {
     id: "q_pregnancy_stone_cycle",
@@ -792,8 +792,8 @@ export const LIMEIRO_QUIZ_BANK: readonly LimeiroQuizQuestion[] = Object.freeze([
       { id: "b", text: "每 12 小时" },
       { id: "c", text: "每 24 小时" },
     ],
-    answerId: "b",
-    explanation: "「№ 007 怀孕之石」基础孕育周期为 12 小时。",
+    answerId: "a",
+    explanation: "「№ 007 怀孕之石」基础孕育周期为 6 小时。",
   },
   {
     id: "q_starter_toraemon",
@@ -904,15 +904,15 @@ export const LIMEIRO_QUIZ_BANK: readonly LimeiroQuizQuestion[] = Object.freeze([
   },
   {
     id: "q_sever_shears",
-    question: "激活「№ 014 断缘之剪」后，可对哪类卡牌执行「剪卡」暂移出卡池？",
+    question: "「№ 014 断缘之剪」蓄力完成后，剪掉一张重复卡有什么效果？",
     cardIds: ["014"],
     options: [
-      { id: "a", text: "任意已收录卡，含地图限定卡" },
-      { id: "b", text: "常规卡（不含限定保留卡与 GM 卡）" },
-      { id: "c", text: "仅限 H 级与 G 级道具卡" },
+      { id: "a", text: "换回一张基础包券" },
+      { id: "b", text: "让被剪的卡种获得经验" },
+      { id: "c", text: "让断缘之剪多储存一次使用机会" },
     ],
     answerId: "b",
-    explanation: "断缘之剪只能剪除常规卡，限定保留卡不在常规卡池中，无法剪除。",
+    explanation: "剪刀每蓄力 2 小时可用一次。剪掉一张重复卡，该卡种获得 2 点基础经验。",
   },
   {
     id: "q_luck_passbook",
@@ -951,15 +951,15 @@ export const LIMEIRO_QUIZ_BANK: readonly LimeiroQuizQuestion[] = Object.freeze([
   },
   {
     id: "q_capricious_genie",
-    question: "向「№ 015 任性魔神」许愿时，提供哪三大心愿方向三选一？",
+    question: "在工作台上，怎样唤醒「№ 015 任性魔神」向它许愿？",
     cardIds: ["015"],
     options: [
-      { id: "a", text: "升级副词条、重置冷却、免费扩页" },
-      { id: "b", text: "全幅异画、咒语礼袋、旅途满格" },
-      { id: "c", text: "稀有卡包、指定卡牌、财富金币" },
+      { id: "a", text: "投入一枚金币" },
+      { id: "b", text: "长按灯芯，等它发光" },
+      { id: "c", text: "左右摩擦灯身" },
     ],
     answerId: "c",
-    explanation: "任性魔神可在稀有包券、缺失指定卡与含加成的财富金币间三选一。",
+    explanation: "每 2 小时可许愿一次。左右摩擦灯身唤醒魔神，它会送你一张可能需要的卡牌。",
   },
 
   // --- B. 隐藏彩蛋与蜕变机制 ---

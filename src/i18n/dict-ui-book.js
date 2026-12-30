@@ -1260,6 +1260,21 @@ registerDict({
   "持有 ×{n} · 消耗 1 张": { ja: "所持 ×{n} · 1枚消費", en: "Owned ×{n} · Uses 1 copy" },
   "已有 {n} 条副词条": { ja: "サブ効果 {n} 個所持", en: "{n} sub-affix(es)" },
   "暂无副词条": { ja: "サブ効果なし", en: "No sub-affixes" },
+  "转移 1 条副词条 · 来源卡保留": { ja: "サブ効果を1つ移す · 元カードは残る", en: "Transfer 1 sub-affix · Source card kept" },
+  "当前没有带有可转移副词条的源卡牌（来源卡会保留，黄金辞典自身不可作为源卡）。去商店拆包或用神隐之洞觉醒副词条后再来吧。": {
+    ja: "継承可能なサブ効果を持つ元カードがありません（元カードは残り、黄金辞典自身は元カードにできません）。パック開封や神隠しの洞でサブ効果を覚醒してからお試しください。",
+    en: "No source cards with transferable sub-affixes (the source card is kept, and Golden Dictionary cannot be its own source). Open packs or awaken a sub-affix in Spirited Away Hollow, then try again.",
+  },
+  "第 1 步 · 选择提供 1 条副词条的源卡牌（传承后来源卡保留）": {
+    ja: "ステップ1 · サブ効果を1つ提供する元カードを選択（継承後も元カードは残る）",
+    en: "Step 1 · Select a source card providing 1 sub-affix (the source card is kept)",
+  },
+  "来源卡保留": { ja: "元カードは残る", en: "Source card kept" },
+  "第 2 步 · 选择接收「{affix}」的卡牌": { ja: "ステップ2 · 「{affix}」を受け取るカードを選択", en: "Step 2 · Select a card to receive \"{affix}\"" },
+  "没有卡牌可以接收这条副词条。请选择其他词条。": {
+    ja: "このサブ効果を受け取れるカードがありません。別の効果を選んでください。",
+    en: "No card can receive this sub-affix. Select a different affix.",
+  },
   "当前没有带有可转移副词条的源卡牌（脱拉A梦与黄金辞典自身受保护，不可作为源卡销毁）。去商店拆包或用神隐之洞觉醒副词条后再来吧。": {
     ja: "継承可能なサブ効果を持つ元カードがありません（トラエモンと黄金辞典は保護対象のため消費不可）。パック開封や神隠しの洞でサブ効果を覚醒させてからご利用ください。",
     en: "No source cards with transferable sub-affixes (Toraemon and Golden Dictionary are protected). Open packs or use Spirited Away Hollow to awaken sub-affixes first.",
@@ -1319,6 +1334,27 @@ registerDict({
     en: "Click any regular Specified Slot card to sever it from pack pools, or click again to restore ({progress})",
   },
   "暂无可剪除的常规指定卡。": { ja: "切断可能な通常指定カードがありません。", en: "No regular Specified Slot cards available to sever." },
+  "剪卡": { ja: "重複カードを1枚切断", en: "Clip 1 duplicate card" },
+  "选择一张重复卡牌，剪掉 1 张并给该卡经验（{progress}）": {
+    ja: "重複カードを選択し、1枚を切断してそのカードに経験値（{progress}）",
+    en: "Select a duplicate card, clip 1 copy for that card's EXP ({progress})",
+  },
+  "暂无可剪除的重复卡牌。": { ja: "切断できる重複カードがありません。", en: "No duplicate cards available to clip." },
+  "当前经验 {current}/{max} · 本次 +{gain}，扣 {variant} 1 张": {
+    ja: "経験値 {current}/{max} · 今回 +{gain}、{variant}を1枚使用",
+    en: "EXP {current}/{max} · +{gain} this time, uses 1 {variant} copy",
+  },
+  "当前经验 {current}/{max}，本次获得 +{gain} 点经验；将扣 {variant} 1 张，至少保留 1 张。该卡仍可继续从卡池抽到。": {
+    ja: "経験値 {current}/{max}、今回 +{gain}。{variant}を1枚切断しますが、最低1枚は残ります。このカードは引き続きプールから引けます。",
+    en: "EXP {current}/{max}; gain +{gain}. Clips 1 {variant} copy, leaving at least 1. This card can still be drawn from the pull pool.",
+  },
+  "蓄力 2 小时后，选择一张重复卡牌剪掉 1 张并获得该卡经验；满级卡不会消耗副本。": {
+    ja: "2時間チャージ後、重複カードを選んで1枚を切断し、そのカードに経験値を付与。最大Lvカードはコピーを消費しません。",
+    en: "After charging for 2 hours, choose a duplicate card to clip 1 copy for EXP; max-level cards never consume a copy.",
+  },
+  "剪掉 1 张「{name}」": { ja: "「{name}」の重複カードを1枚切断", en: "Clip 1 duplicate of \"{name}\"" },
+  "请选择重复卡牌": { ja: "重複カードを選択してください", en: "Select a duplicate card" },
+  "普通版": { ja: "通常版", en: "Normal" },
   "预约派送单": { ja: "予約配送伝票", en: "Pre-Order Slip" },
   "№ {num} · {rank} 级": { ja: "№ {num} · {rank} ランク", en: "No. {num} · Rank {rank}" },
   "预约卡牌已送达！现在签收直接收入卡册。": {
@@ -1483,6 +1519,24 @@ registerDict({
     en: "Gain 75 Coins immediately (scales with active deck bonuses)",
   },
   "向魔神许愿": { ja: "魔人に願う", en: "Make a Wish" },
+  "左右摩擦灯身 · 许愿仪式": { ja: "ランプを左右にこする · 願いの儀式", en: "Rub the lamp · Wish ritual" },
+  "在灯身上左右来回摩擦，完成 6 次方向变化后，才可以向魔神许愿。": {
+    ja: "ランプを左右にこすり、6回方向を変えると魔人に願えます。",
+    en: "Rub the lamp left and right; alternate directions 6 times before making a wish.",
+  },
+  "左右摩擦灯身": { ja: "ランプを左右にこする", en: "Rub the lamp" },
+  "摩擦灯身完成 · 可以许愿": { ja: "こすり終わり · 願いをかけられます", en: "Ritual complete · Make a wish" },
+  "左右摩擦灯身 {n}/6": { ja: "ランプを左右にこする {n}/6", en: "Rub the lamp {n}/6" },
+  "左右来回滑动，键盘可用 ←/→ 交替，不要只向一个方向": {
+    ja: "左右に動かし、キーボードは ←/→ を交互に使ってください",
+    en: "Slide left and right; keyboard users can alternate ←/→.",
+  },
+  "完成摩擦灯身后发动许愿，结果会在结算时显示": {
+    ja: "ランプをこすり終えて願いを発動。結果は精算時に表示されます",
+    en: "Make the wish after rubbing the lamp; the result appears at settlement.",
+  },
+  "先完成左右摩擦灯身": { ja: "先にランプを左右にこすってください", en: "Rub the lamp first" },
+  "魔神冷却中": { ja: "魔人はクールダウン中", en: "Genie is cooling down" },
   "魔神小憩冷却中": { ja: "魔人は休憩中", en: "Genie is resting" },
   "挑一个失物包裹签收": { ja: "受け取る失し物小包を選択", en: "Choose a lost parcel to claim" },
   "卡册遗失包裹": { ja: "バインダー忘れ物小包", en: "Lost Binder Parcel" },
@@ -1527,9 +1581,24 @@ registerDict({
   "立即开坛售酒": { ja: "今すぐ開栓して売却", en: "Tap & Sell Vintage" },
   "尚未发酵出第 1 阶": { ja: "第1段階の発酵待ち", en: "Aging toward Tier 1" },
   "鱼塘 · {progress}": { ja: "池 · {progress}", en: "Pond · {progress}" },
-  "池中已有 {n} 尾鱼正在持续繁殖（最多 24 尾），留下 2 尾鱼苗后可捕捞其余鱼群。": {
-    ja: "池には {n} 匹の魚が繁殖中です（最大24匹）。稚魚を2匹残して残りを収穫できます。",
-    en: "{n} fish are breeding in the pond (max 24). Keep 2 fry and harvest the rest for Coins.",
+  "鱼群观测": { ja: "魚群観測", en: "School readout" },
+  "鱼塘观测：{n} 尾，共 {max} 尾容量": { ja: "池の観測：{n} 匹 / 容量 {max} 匹", en: "Pond readout: {n} fish / {max} capacity" },
+  "可捕捞鱼群": { ja: "収穫できる魚群", en: "Harvestable school" },
+  "当前预估": { ja: "現在の見積り", en: "Current estimate" },
+  "下一轮繁殖": { ja: "次の繁殖", en: "Next cycle" },
+  "已达容量": { ja: "容量上限", en: "At capacity" },
+  "尾": { ja: "匹", en: "fish" },
+  "池中已有 {n} 尾鱼；留下 2 尾鱼苗后可捕捞，其余鱼群按规模折算金币。": {
+    ja: "池には {n} 匹。2 匹の稚魚を残して収穫でき、残りは群れの規模に応じてコイン換算されます。",
+    en: "The pond has {n} fish. Keep 2 fry, then harvest the rest for a school-size Coin payout.",
+  },
+  "池中已有 {n} 尾鱼正在指数繁殖；至少繁殖出第 3 尾后才能捕捞。": {
+    ja: "池には {n} 匹が指数繁殖中。3 匹目が増えるまで収穫できません。",
+    en: "The pond has {n} fish and is multiplying exponentially; wait for fish 3 before harvesting.",
+  },
+  "池中已有 {n} 尾鱼正在持续繁殖（最多 2,048 尾），留下 2 尾鱼苗后可捕捞其余鱼群。": {
+    ja: "池には {n} 匹の魚が繁殖中です（最大2,048匹）。稚魚を2匹残して残りを収穫できます。",
+    en: "{n} fish are breeding in the pond (max 2,048). Keep 2 fry and harvest the rest for Coins.",
   },
   "池中已有 {n} 尾鱼正在持续繁殖；至少繁殖出第 3 尾后才能捕捞。": {
     ja: "池には {n} 匹の魚が繁殖中です。3匹以上に増えてから収穫できます。",
@@ -1864,6 +1933,7 @@ registerPatterns(
     [/^配置\s*(\d+)$/, "デッキ $1"],
     [/^(\d+)\s*天\s*(\d+)\s*时$/, "$1日 $2時間"],
     [/^(\d+)\s*时\s*(\d+)\s*分$/, "$1時間 $2分"],
+    [/^魔神冷却中 · 还需 (.+)$/, (_, eta) => `魔人はクールダウン中 · 残り ${eta.replace(/小时/g, "時間").replace(/分钟/g, "分")}`],
     [/^(扩容|增幅|迅捷|丰饶|悟性|旅运|吉兆)\s+(A|S|SS)$/, (_, name, rank, _off, _str, { tx }) => `${tx(name)} ${rank}`],
     [/^(.+?)\s+(\d+)\s*份$/, (_, act, n, _off, _str, { tx }) => `${tx(act)} (${n})`],
     [/^重复卡\s*×(\d+)$/, "重複カード ×$1"],
@@ -1887,6 +1957,7 @@ registerPatterns(
     [/^配置\s*(\d+)$/, "Preset $1"],
     [/^(\d+)\s*天\s*(\d+)\s*时$/, "$1d $2h"],
     [/^(\d+)\s*时\s*(\d+)\s*分$/, "$1h $2m"],
+    [/^魔神冷却中 · 还需 (.+)$/, (_, eta) => `Genie cooling down · ${eta.replace(/小时/g, "h").replace(/分钟/g, "min")} remaining`],
     [/^(扩容|增幅|迅捷|丰饶|悟性|旅运|吉兆)\s+(A|S|SS)$/, (_, name, rank, _off, _str, { tx }) => `${tx(name)} ${rank}`],
     [/^(.+?)\s+(\d+)\s*份$/, (_, act, n, _off, _str, { tx }) => `${tx(act)} (${n})`],
     [/^重复卡\s*×(\d+)$/, "Duplicate ×$1"],

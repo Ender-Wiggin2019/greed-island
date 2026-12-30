@@ -339,35 +339,31 @@ test("pocket/claim (legacy alias) keeps the old fields on top of the harvest", a
   assert.deepEqual(res.pocket, res.session.pocket);
 });
 
-test("book/sever needs 014 in Book! and persists the board", async () => {
+test("book/sever is disabled for v6 and cannot mutate the modern duplicate recycler", async () => {
   const collection = { "014|normal": 1, "003|normal": 1 };
   const off = hunter({ collection });
   await assert.rejects(
     () => off.api("book/sever", post({ cardId: "003", on: true })),
-    (err) => err instanceof GameApiError && err.code === "SEVER_INVALID" && err.status === 409 && err.details?.reason === "inactive",
+    (err) => err instanceof GameApiError && err.code === "LEGACY_WIDGET_ROUTE_DISABLED" && err.status === 409,
   );
 
   const { api } = hunter({ collection, book: { deck: ["014"] } });
-  const res = await api("book/sever", post({ cardId: "003", on: true }));
-  assert.deepEqual(res.severed, ["003"]);
-  assert.equal(res.coinDelta, 0);
-  assert.deepEqual(res.session.adventure.sever.cards, ["003"]);
-  assert.deepEqual((await api("auth/me")).bookState.severed, ["003"]);
-  const back = await api("book/sever", post({ cardId: "003", on: false }));
-  assert.deepEqual(back.severed, []);
+  await assert.rejects(
+    () => api("book/sever", post({ cardId: "003", on: true })),
+    (err) => err instanceof GameApiError && err.code === "LEGACY_WIDGET_ROUTE_DISABLED" && err.status === 409,
+  );
+  assert.deepEqual((await api("auth/me")).bookState.severed, []);
 });
 
-test("genie/wish spends one 015 wish per copy", async () => {
+test("genie/wish is disabled for v6 and cannot bypass the modern two-hour wish", async () => {
   const { api } = hunter({ coins: 10, collection: { "015|normal": 1 } });
   assert.equal((await api("auth/me")).adventure.genie.wishes, 1);
-  const res = await api("genie/wish", post({ choice: "coins" }));
-  assert.deepEqual(res.wish, { choice: "coins", coins: 260 });
-  assert.equal(res.coinDelta, 260);
-  assert.equal(res.coins, 270);
-  assert.equal(res.session.adventure.genie.wishes, 0);
+  await assert.rejects(
+    () => api("genie/wish", post({ choice: "coins" })),
+    (err) => err instanceof GameApiError && err.code === "LEGACY_WIDGET_ROUTE_DISABLED" && err.status === 409,
+  );
+  assert.equal((await api("auth/me")).coins, 10);
   assert.equal(await copies(api, "015"), 1, "the genie card stays in the binder");
-  await assert.rejects(() => api("genie/wish", post({ choice: "coins" })), (err) => err.code === "GENIE_NO_WISH" && err.status === 409);
-  assert.equal((await api("auth/me")).coins, 270);
 });
 
 test("spells/cast consumes a copy through spellsUsed only", async () => {
@@ -585,10 +581,10 @@ test("025 rolls advance the journey without leveling the die, even across a full
 
   // Explicit growth rewards still work, and the next roll must keep them intact.
   await api("consumables/use", post({ cardId: "032", targetCardId: "025" }));
-  assert.equal((await api("auth/me")).bookState.cardExp["025"], 1);
+  assert.equal((await api("auth/me")).bookState.cardExp["025"], 2);
   tick(start.dice.intervalMs);
   await api("luck/event", post({ event: "risk_dice" }));
-  assert.equal((await api("auth/me")).bookState.cardExp["025"], 1);
+  assert.equal((await api("auth/me")).bookState.cardExp["025"], 2);
 });
 
 test("025 preserves spent charges and partial recovery when removed and re-equipped", async () => {
@@ -908,7 +904,7 @@ test("saving after chapter 6 can reach chapter 7 without buying any packs", asyn
   }
 });
 
-test("015 Genie route grants non-slot card once regular slots are complete, then grants missing full-art once all regular cards are collected", async () => {
+test("015 Genie route grants non-slot card once regular slots are complete, then grants a duplicate once ordinary cards are collected", async () => {
   const regularSlots = CARD_CATALOG.filter((c) => c.type === "slot" && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
   const nonSlots = CARD_CATALOG.filter((c) => (c.type === "item" || c.type === "spell") && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
   const lastNonSlot = nonSlots[nonSlots.length - 1];
@@ -926,6 +922,11 @@ test("015 Genie route grants non-slot card once regular slots are complete, then
     },
   });
 
+  // Load the placed card once so its first-charge anchor is persisted at the
+  // placement time rather than being created on the later interaction.
+  await api("auth/me");
+  // A newly placed Genie must charge for two hours before its first wish.
+  tick(2 * 60 * MIN);
   // First wish: regular slots are all collected, only 1 non-slot card remains -> grants lastNonSlot (normal).
   const first = await api("widgets/interact", post({ cardId: "015", action: "primary", choice: "card" }));
   assert.equal(first.widget.grantedCards[0]?.id, lastNonSlot);
@@ -934,15 +935,15 @@ test("015 Genie route grants non-slot card once regular slots are complete, then
   assert.ok(first.session.bookState.catalogUnlocked.includes(lastNonSlot));
   assert.equal(await copies(api, lastNonSlot, "normal"), 1);
 
-  // Second wish (after cooldown): all 151 regular cards collected -> grants missing full-art (022 or lastNonSlot) as variant "alt".
-  tick(15 * MIN);
+  // Second wish (after the two-hour cooldown): all ordinary cards collected ->
+  // missing Full-Art does not create a third tier; replay an eligible normal card.
+  tick(2 * 60 * MIN);
   const second = await api("widgets/interact", post({ cardId: "015", action: "primary", choice: "card" }));
-  const altGrant = second.widget.grantedCards[0];
-  assert.equal(altGrant?.variant, "alt");
-  assert.ok(altGrant?.id === "022" || altGrant?.id === lastNonSlot);
-  assert.equal(second.widget.meta?.genieWishTier, "alt");
-  assert.ok(second.session.bookState.catalogAltUnlocked.includes(altGrant.id));
-  assert.equal(await copies(api, altGrant.id, "alt"), 1);
+  const duplicateGrant = second.widget.grantedCards[0];
+  assert.equal(duplicateGrant?.variant, "normal");
+  assert.equal(second.widget.meta?.genieWishTier, "duplicate");
+  assert.equal(second.widget.meta?.duplicate, true);
+  assert.equal(await copies(api, duplicateGrant.id, "normal"), 2);
 });
 
 const tradeMap = { unlocked: true, gateVersion: 2, unlockedSites: ["masadora_shop", "antokiba_trade"] };

@@ -686,8 +686,28 @@ export const CODEC_SCHEMA_V6 = Object.freeze({
   GROWABLE_BY_ID: new Map(GROWABLE_SPECS_V6.map((g, i) => [g.id, Object.freeze({ ...g, index: i })])),
 });
 
-export const LATEST_CODEC_SCHEMA = CODEC_SCHEMA_V6;
+/* ---------- CODEC_SCHEMA_V7 (subVersion = 7: v4 experience units + 017 ladder) ---------- */
+
+// Keep V6 byte-compatible for old GI2 archives. V7 appends a new schema
+// version and changes only the persisted experience ceilings: every v3 meter
+// doubles, while 017 expands from its preserved old Lv.3 point (24) to 88.
+const V7_MAX_EXP_BY_ID = Object.freeze(Object.fromEntries(
+  Object.entries(V6_MAX_EXP_BY_ID).map(([id, maxExp]) => [id, id === "017" ? 88 : maxExp * 2]),
+));
+const GROWABLE_SPECS_V7 = Object.freeze(
+  GROWABLE_SPECS_V6.map((g) => Object.freeze({ id: g.id, maxExp: V7_MAX_EXP_BY_ID[g.id] ?? g.maxExp * 2 })),
+);
+
+export const CODEC_SCHEMA_V7 = Object.freeze({
+  ...CODEC_SCHEMA_V6,
+  subVersion: 7,
+  GROWABLE_SPECS: GROWABLE_SPECS_V7,
+  GROWABLE_BY_ID: new Map(GROWABLE_SPECS_V7.map((g, i) => [g.id, Object.freeze({ ...g, index: i })])),
+});
+
+export const LATEST_CODEC_SCHEMA = CODEC_SCHEMA_V7;
 export const CODEC_SCHEMA_V6_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V6);
+export const CODEC_SCHEMA_V7_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V7);
 
 /**
  * Audits live game domain registries and runtime `bookState` keys against the

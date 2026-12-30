@@ -177,8 +177,8 @@ function FullWidgetsGalleryStory() {
           { cardId: "263", name: "健康的村民", copies: 3 },
         ]}
         severableCards={[
-          { cardId: "022", name: "脱拉A梦", severed: false },
-          { cardId: "049", name: "掌上人鱼", severed: Boolean(bookState.severed?.includes("049")) },
+          { cardId: "022", name: "脱拉A梦", severed: false, normalCopies: 2, altCopies: 0, copies: 2, currentExp: 0, maxExp: 24, expGain: 2 },
+          { cardId: "049", name: "掌上人鱼", severed: Boolean(bookState.severed?.includes("049")), normalCopies: 2, altCopies: 0, copies: 2, currentExp: 3, maxExp: 24, expGain: 2 },
         ]}
         onSubmit={(p, el) => runInteraction(p, el)}
         onClose={() => setDrawerCardId(null)}

@@ -854,9 +854,9 @@ registerDict({
     ja: "対決にあと3勝すると200コインとレアパック引換券を獲得",
     en: "Win 3 duels to claim 200 coins and a Rare Pack voucher",
   },
-  "接下来 5 次照料秘宝，Book! 成长卡经验 +1": {
-    ja: "次の5回の秘宝の世話で Book! 成長カードの経験値 +1",
-    en: "Next 5 relic tends grant +1 EXP to Book! growth cards",
+  "接下来 5 次照料秘宝，Book! 成长卡基础经验 +2": {
+    ja: "次の5回の秘宝の世話で Book! 成長カードの経験値 +2",
+    en: "Next 5 relic tends grant +2 EXP to Book! growth cards",
   },
   "再拆 8 包后开封，按返奖额度最多获得 260 金币": {
     ja: "あと8パック開封で解禁、最大260コインの払戻し",

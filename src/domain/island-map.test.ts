@@ -608,8 +608,9 @@ test("Dorias Casino edge_roll accumulates pot coins, busts on face >= 17, and cl
   const now = 1_760_000_000_000;
   const bookState: Record<string, any> = emptyBookState();
   bookState.islandMap = unlockIslandMapState(null, now, "dorias_casino");
+  bookState.deck = ["016", "025"];
   bookState.cardExp = { "025": 4 };
-  const collection: Record<string, number> = { "022|normal": 1, "025|normal": 1 };
+  const collection: Record<string, number> = { "022|normal": 1, "025|normal": 1, "016|normal": 1 };
   let coins = 100;
 
   const call = (route: string, body: Record<string, unknown>, rand = 0.25, at = now): Record<string, any> => {
@@ -644,17 +645,17 @@ test("Dorias Casino edge_roll accumulates pot coins, busts on face >= 17, and cl
   const r3 = call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, retryAt + 3000);
   assert.equal(r3.response.won, true);
   assert.equal(r3.coinDelta, 60, "edge_roll pot adds +60 bonus coins on clear");
-  assert.equal(bookState.cardExp["025"], 6, "clearing Dorias Casino resonates with #025 (+2 EXP)");
+  assert.equal(bookState.cardExp["025"], 9, "casino resonance gives 4 XP and the adjacent advisor adds 1");
 
-  // The resonance follows 025's B/C/D growth curve to 24, and a full card
+  // The resonance follows 025's B/C/D growth curve to 48, and a full card
   // receives neither overflow EXP nor a misleading resonance message.
   const capRetryAt = retryAt + MAP_RETRY_INTERVAL_MS + 5000;
-  bookState.cardExp["025"] = 23;
+  bookState.cardExp["025"] = 47;
   call("map/minigame-start", { siteId: "dorias_casino" }, 0.2, capRetryAt);
   call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, capRetryAt + 1000);
   call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, capRetryAt + 2000);
   const capped = call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, capRetryAt + 3000);
-  assert.equal(bookState.cardExp["025"], 24, "the final resonance point reaches 025 max EXP");
+  assert.equal(bookState.cardExp["025"], 48, "the final resonance point reaches 025 max EXP");
   assert.match(String(capped.response.text || ""), /经验 \+1/);
 
   const maxRetryAt = capRetryAt + MAP_RETRY_INTERVAL_MS + 5000;
@@ -662,6 +663,6 @@ test("Dorias Casino edge_roll accumulates pot coins, busts on face >= 17, and cl
   call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, maxRetryAt + 1000);
   call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, maxRetryAt + 2000);
   const maxed = call("map/minigame-play", { siteId: "dorias_casino", choice: "edge_roll" }, 0.2, maxRetryAt + 3000);
-  assert.equal(bookState.cardExp["025"], 24, "a maxed 025 does not gain overflow resonance EXP");
+  assert.equal(bookState.cardExp["025"], 48, "a maxed 025 does not gain overflow resonance EXP");
   assert.doesNotMatch(String(maxed.response.text || ""), /025 风险骰子/);
 });

@@ -138,7 +138,7 @@ test("the live luck meter and the jackpot receipt identify exactly the same floo
   assert.deepEqual(result.luckMeta.floorContributors, book.floorContributors);
 });
 
-test("a memory code preserves priced partial progress, album pity and earned fractional experience", () => {
+test("GI2 preserves priced partial progress and migrates old fractional experience into v4 units", () => {
   const collection = owns("022", "001", "013");
   const bookState = fixture(collection, { deck: ["001", "022"], counters: { "discovery:relic": 2, "growth:022": 625 },
     widgets: { "022": { cardId: "022", accrualAt: now - 150_000 } } });
@@ -148,7 +148,33 @@ test("a memory code preserves priced partial progress, album pity and earned fra
   const restored = decodeMemoryCode(code).progress.bookState;
   assert.deepEqual(restored.widgets["022"].accrualLedger, { version: 1, units: .5, coins: 16 });
   assert.equal(restored.counters["discovery:relic"], 2);
-  assert.equal(restored.counters["growth:022"], 625);
+  // The fixture is an imported growthVersion=3 save. prepareBookState performs
+  // the lossless 2x conversion: 625 legacy remainder -> +1 whole v4 unit and
+  // 250 remainder. The marker must remain v4 after GI2 round-trip.
+  assert.equal(restored.growthVersion, 4);
+  assert.equal(restored.cardExp["022"], 1);
+  assert.equal(restored.counters["growth:022"], 250);
+
+  // A genuinely current v4 save must not be migrated a second time. This is
+  // the companion new-format proof for fractional experience persistence.
+  const currentBook = fixture(collection, {
+    growthVersion: 4,
+    deck: ["001", "022"],
+    cardExp: {},
+    counters: { "growth:022": 625 },
+    widgets: { "022": { cardId: "022", accrualAt: now - 150_000 } },
+  });
+  const currentCode = encodeFullMemoryCode({
+    coins: 100,
+    luck: 13,
+    starterClaimed: true,
+    paidPacksCount: 18,
+    collection,
+    bookState: currentBook,
+  });
+  const currentRestored = decodeMemoryCode(currentCode).progress.bookState;
+  assert.equal(currentRestored.growthVersion, 4);
+  assert.equal(currentRestored.counters["growth:022"], 625);
 });
 
 test("binding a cushion or equipping a boost updates the producer record immediately", () => {

@@ -6,7 +6,9 @@
  *   & presets, widgets, consumables, overlays, story chapters, Island Map,
  *   designated trials, trade shop, unlocked packs, free vouchers, GM cards,
  *   stats, milestones) encoded with:
- *     - subVersion 3 (default): frozen v3 schema extending v2 with native
+ *     - subVersion 7 (default): frozen v7 schema extending v6 with v4
+ *       experience-unit ceilings and 017's seven-tier ladder;
+ *     - subVersion 3: frozen v3 schema extending v2 with native
  *       Nen Arena / Rhythm Duel tables + rANS entropy coding + automatic
  *       lossless residual overflow patch;
  *     - subVersion 2 (legacy decode-compatible): frozen v2 schema +
@@ -21,7 +23,7 @@ import { clampLuck, MAX_LUCK, RISK_DICE_CHARGE, TORAEMON_POCKET } from "../game-
 import { CompactCodecError, lzCompress, lzDecompress } from "./compact-lz.js";
 import { RansCodecError } from "./compact-rans.js";
 import { decodeProgressV2Payload, encodeProgressV2Payload } from "./memory-code-codec.js";
-import { CODEC_SCHEMA_V2, CODEC_SCHEMA_V3, CODEC_SCHEMA_V4, CODEC_SCHEMA_V5, CODEC_SCHEMA_V6 } from "./memory-code-schema.js";
+import { CODEC_SCHEMA_V2, CODEC_SCHEMA_V3, CODEC_SCHEMA_V4, CODEC_SCHEMA_V5, CODEC_SCHEMA_V6, CODEC_SCHEMA_V7 } from "./memory-code-schema.js";
 import {
   bytesToUtf8,
   concatBytes,
@@ -105,7 +107,8 @@ const GI2_SUBVERSION_RANS_V3 = 3;
 const GI2_SUBVERSION_RANS_V4 = 4;
 const GI2_SUBVERSION_RANS_V5 = 5;
 const GI2_SUBVERSION_RANS_V6 = 6;
-const GI2_SUBVERSION = GI2_SUBVERSION_RANS_V6;
+const GI2_SUBVERSION_RANS_V7 = 7;
+const GI2_SUBVERSION = GI2_SUBVERSION_RANS_V7;
 const GI2_SALT_LENGTH = 4;
 const GI2_MAC_LENGTH = 16; // 128-bit keyed HMAC-SHA256 tag
 const GI2_MAX_DECOMPRESSED_BYTES = 512_000;
@@ -531,7 +534,7 @@ export function encodeFullMemoryCode(
   { salt = null, subVersion = GI2_SUBVERSION, onDiagnostics = null } = {},
 ) {
   const targetSubVersion = Number(subVersion);
-  const maxCoinsLimit = targetSubVersion >= GI2_SUBVERSION_RANS_V6 ? (CODEC_SCHEMA_V6.maxCoins ?? 1_000_000_000) : MAX_COINS;
+  const maxCoinsLimit = targetSubVersion >= GI2_SUBVERSION_RANS_V6 ? (CODEC_SCHEMA_V7.maxCoins ?? 1_000_000_000) : MAX_COINS;
   const safeCoins = Math.max(0, Math.min(maxCoinsLimit, Math.floor(Number(coins) || 0)));
   const safeLuck = clampLuck(luck);
   const claimed = Boolean(starterClaimed);
@@ -569,10 +572,13 @@ export function encodeFullMemoryCode(
     targetSubVersion === GI2_SUBVERSION_RANS_V3 ||
     targetSubVersion === GI2_SUBVERSION_RANS_V4 ||
     targetSubVersion === GI2_SUBVERSION_RANS_V5 ||
-    targetSubVersion === GI2_SUBVERSION_RANS_V6
+    targetSubVersion === GI2_SUBVERSION_RANS_V6 ||
+    targetSubVersion === GI2_SUBVERSION_RANS_V7
   ) {
     const schema =
-      targetSubVersion === GI2_SUBVERSION_RANS_V6
+      targetSubVersion === GI2_SUBVERSION_RANS_V7
+        ? CODEC_SCHEMA_V7
+        : targetSubVersion === GI2_SUBVERSION_RANS_V6
         ? CODEC_SCHEMA_V6
         : targetSubVersion === GI2_SUBVERSION_RANS_V5
           ? CODEC_SCHEMA_V5
@@ -803,7 +809,9 @@ function decodeMemoryCodeV2Rans(envelope, hasOverflow, subVersion = GI2_SUBVERSI
     }
   }
   const schema =
-    subVersion === GI2_SUBVERSION_RANS_V6
+    subVersion === GI2_SUBVERSION_RANS_V7
+      ? CODEC_SCHEMA_V7
+      : subVersion === GI2_SUBVERSION_RANS_V6
       ? CODEC_SCHEMA_V6
       : subVersion === GI2_SUBVERSION_RANS_V5
         ? CODEC_SCHEMA_V5
@@ -904,7 +912,8 @@ function decodeMemoryCodeV2(b64Part) {
     subVersion === GI2_SUBVERSION_RANS_V3 ||
     subVersion === GI2_SUBVERSION_RANS_V4 ||
     subVersion === GI2_SUBVERSION_RANS_V5 ||
-    subVersion === GI2_SUBVERSION_RANS_V6
+    subVersion === GI2_SUBVERSION_RANS_V6 ||
+    subVersion === GI2_SUBVERSION_RANS_V7
   ) {
     return decodeMemoryCodeV2Rans(envelope, Boolean(envFlags & 0x01), subVersion);
   }

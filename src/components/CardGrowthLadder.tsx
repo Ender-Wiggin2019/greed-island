@@ -11,7 +11,7 @@ import "../i18n/dict-ui-book.js";
 export interface CardGrowthLadderProps {
   cardId: string;
   currentLevel: number;
-  /** True for unhatched Master Eggs (037-045) before 12 hatch EXP */
+  /** True for unhatched Master Eggs (037-045) before hatching */
   unhatchedEgg?: boolean;
   /** Light surface (CardDetail paper) vs Dark surface (CardInspector drawer) */
   theme?: "light" | "dark";
@@ -45,7 +45,7 @@ export default function CardGrowthLadder({
         <div className="gi-gl-next">
           <span className="gi-gl-tag">{t("孵化后成长")}</span>
           <span className="gi-gl-next-text">
-            {t("攒满 12 经验破壳觉醒后，仍可继续升级至 Lv.{max} 持续增强效果。", { max: spec.maxLevel })}
+            {t("攒满 {need} 点经验即可破壳，觉醒后可升至 Lv.{max}。", { need: spec.hatchExp, max: spec.maxLevel })}
           </span>
         </div>
       ) : nextRow ? (

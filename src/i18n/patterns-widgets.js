@@ -128,6 +128,10 @@ const patternsJa = [
     "妖精王 · 成長 +$1%",
   ],
   [
+    /^妖精王 · 左右每次经验 \+(\d+) 点$/,
+    "妖精王 · 左右隣接カードの経験値 +$1",
+  ],
+  [
     /^通行券 · 全店 (\d+) 折$/,
     (_, num) => `回数券 · 全店 ${discountOffPct(num)}%OFF`,
   ],
@@ -380,6 +384,10 @@ const patternsJa = [
     "$1 ランク昇華",
   ],
   [
+    /^黄金辞典传承完成：将「(.+)」的 ([A-Za-z]+) 阶副词条移至「(.+)」，来源卡保留。$/,
+    (_, src, rank, tgt) => `黄金辞典の継承完了：「${card(src, "ja")}」の ${rank} ランクのサブ効果を「${card(tgt, "ja")}」へ移しました。元カードは残ります。`,
+  ],
+  [
     /^黄金辞典传承完成：销毁「(.+)」，将 ([A-Za-z]+) 阶词条移至「(.+)」！$/,
     (_, src, rank, tgt) => `黄金辞典の継承完了：「${card(src, "ja")}」を消費し、${rank} ランクのサブ効果を「${card(tgt, "ja")}」へ移しました！`,
   ],
@@ -486,6 +494,10 @@ const patternsJa = [
     (_, name) => `「${card(name, "ja")}」を排出プールへ戻しました`,
   ],
   [
+    /^剪掉了「(.+)」的一张重复卡，经验 \+(\d+)。$/,
+    (_, name, gain) => `「${card(name, "ja")}」の重複カードを1枚切断し、経験値 +${gain}。`,
+  ],
+  [
     /^当前等级断缘之剪最多剔除 (\d+) 张卡。$/,
     "現在のレベルでは縁切り鋏で除外できるのは最大 $1 枚までです。",
   ],
@@ -560,6 +572,14 @@ const patternsJa = [
   [
     /^([A-Za-z]+) 阶新词条$/,
     "$1 新サブ効果",
+  ],
+  [
+    /^任性魔神补来一张重复卡「(.+)」！$/,
+    (_, name) => `きまぐれ魔人が重複カード「${card(name, "ja")}」を1枚授けた！`,
+  ],
+  [
+    /^任性魔神补来一张你可能需要的卡「(.+)」！$/,
+    (_, name) => `きまぐれ魔人が必要かもしれないカード「${card(name, "ja")}」を1枚授けた！`,
   ],
   [
     /^任性魔神变出一张未收录全幅异画「(.+)」！$/,
@@ -662,6 +682,22 @@ const patternsJa = [
   [
     /^冷却中 · 已记高光 \+(\d+)$/,
     "クールダウン中 · 記録 +$1",
+  ],
+  [
+    /^可以剪掉一张重复卡牌并获得该卡经验$/,
+    "重複カードを1枚切断して経験値を獲得できます",
+  ],
+  [
+    /^剪刀蓄力中 · 还需 (.+)$/,
+    (_, eta) => `縁切り鋏チャージ中 · 残り ${eta.replace(/小时/g, "時間").replace(/分钟/g, "分")}`,
+  ],
+  [
+    /^魔神已就绪 · 左右摩擦后可以许愿$/,
+    "魔人準備完了 · ランプを左右にこすって願えます",
+  ],
+  [
+    /^魔神冷却中 · 还需 (.+)$/,
+    (_, eta) => `魔人はクールダウン中 · 残り ${eta.replace(/小时/g, "時間").replace(/分钟/g, "分")}`,
   ],
   [
     /^魔神已就绪 · 财富心愿可领 \+(\d+) 金币(（精力双倍）)?$/,
@@ -807,6 +843,10 @@ const patternsEn = [
   [
     /^妖精王 · 成长 \+(\d+)%$/,
     "Fairy King · Growth +$1%",
+  ],
+  [
+    /^妖精王 · 左右每次经验 \+(\d+) 点$/,
+    "Fairy King · Adjacent-card EXP +$1",
   ],
   [
     /^通行券 · 全店 (\d+) 折$/,
@@ -1061,6 +1101,10 @@ const patternsEn = [
     "Tier-$1 Reforge",
   ],
   [
+    /^黄金辞典传承完成：将「(.+)」的 ([A-Za-z]+) 阶副词条移至「(.+)」，来源卡保留。$/,
+    (_, src, rank, tgt) => `Golden Dictionary transfer complete: moved a Tier-${rank} Sub-Affix from "${card(src, "en")}" to "${card(tgt, "en")}". The source card was kept.`,
+  ],
+  [
     /^黄金辞典传承完成：销毁「(.+)」，将 ([A-Za-z]+) 阶词条移至「(.+)」！$/,
     (_, src, rank, tgt) => `Golden Dictionary transfer complete: sacrificed "${card(src, "en")}" to move a Tier-${rank} Sub-Affix onto "${card(tgt, "en")}"!`,
   ],
@@ -1167,6 +1211,10 @@ const patternsEn = [
     (_, name) => `Returned "${card(name, "en")}" to the pull pool`,
   ],
   [
+    /^剪掉了「(.+)」的一张重复卡，经验 \+(\d+)。$/,
+    (_, name, gain) => `Clipped one duplicate of "${card(name, "en")}" for +${gain} EXP.`,
+  ],
+  [
     /^当前等级断缘之剪最多剔除 (\d+) 张卡。$/,
     (_, cap) => `Connection Severing Scissors can banish at most ${cap} ${Number(cap) === 1 ? "card" : "cards"} at its current level.`,
   ],
@@ -1241,6 +1289,14 @@ const patternsEn = [
   [
     /^([A-Za-z]+) 阶新词条$/,
     "New Tier-$1 Affix",
+  ],
+  [
+    /^任性魔神补来一张重复卡「(.+)」！$/,
+    (_, name) => `Fickle Genie granted one duplicate card "${card(name, "en")}"!`,
+  ],
+  [
+    /^任性魔神补来一张你可能需要的卡「(.+)」！$/,
+    (_, name) => `Fickle Genie granted one card you may need: "${card(name, "en")}"!`,
   ],
   [
     /^任性魔神变出一张未收录全幅异画「(.+)」！$/,
@@ -1347,6 +1403,22 @@ const patternsEn = [
   [
     /^冷却中 · 已记高光 \+(\d+)$/,
     "Cooldown · Peak +$1",
+  ],
+  [
+    /^可以剪掉一张重复卡牌并获得该卡经验$/,
+    "Clip one duplicate card to grant that card EXP",
+  ],
+  [
+    /^剪刀蓄力中 · 还需 (.+)$/,
+    (_, eta) => `Scissors charging · ${eta.replace(/小时/g, "h").replace(/分钟/g, "min")} remaining`,
+  ],
+  [
+    /^魔神已就绪 · 左右摩擦后可以许愿$/,
+    "Genie ready · Rub the lamp left and right to make a wish",
+  ],
+  [
+    /^魔神冷却中 · 还需 (.+)$/,
+    (_, eta) => `Genie cooling down · ${eta.replace(/小时/g, "h").replace(/分钟/g, "min")} remaining`,
   ],
   [
     /^魔神已就绪 · 财富心愿可领 \+(\d+) 金币(（精力双倍）)?$/,

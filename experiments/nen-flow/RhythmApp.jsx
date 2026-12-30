@@ -314,18 +314,26 @@ export default class RhythmApp extends React.Component {
       source,
     );
   };
-  fleeBow = (source) => {
+  fleeBow = (source) => this.tryEscape("bow_arrow", source);
+  fleeSoul = (source) => this.tryEscape("soul_escape", source);
+  tryEscape = (kind, source) => {
     if (!this.live || this.busy || !this.active) return;
     const view = this.state.view;
-    if (!view?.rhythm || !(Number(view?.player?.bowArrows) > 0)) return;
+    if (!view?.rhythm) return;
+    if (kind === "bow_arrow" && !(view.player?.bowArrows > 0)) return;
+    if (kind === "soul_escape" && (!(view.player?.soulEscapePct > 0) || view.player.soulAttempted)) return;
     if (!["choice", "play", "impact"].includes(this.state.screen)) return;
     if (this.state.screen === "play" && !this.nen && !this.state.paused) return;
     this.music.unlock();
     this.sound("flip");
     this.send(
       view,
-      { kind: "bow_arrow" },
-      ({ outcome, coinDelta }) => {
+      { kind },
+      ({ battle, outcome, coinDelta }) => {
+        if (!outcome && battle) {
+          this.setState({ view: battle });
+          return;
+        }
         this.stop();
         const earned = outcome && Number.isFinite(coinDelta) ? { ...outcome, coins: coinDelta } : outcome;
         this.music.fx("win");
@@ -596,6 +604,7 @@ export default class RhythmApp extends React.Component {
             notice={this.notice}
             use={this.use}
             fleeBow={this.live ? this.fleeBow : null}
+            fleeSoul={this.live ? this.fleeSoul : null}
             pending={pending}
             event={event}
             outcome={outcome}
@@ -649,6 +658,7 @@ export default class RhythmApp extends React.Component {
             live={this.live}
             view={view}
             fleeBow={this.live ? this.fleeBow : null}
+            fleeSoul={this.live ? this.fleeSoul : null}
             pending={pending}
             close={this.resume}
             retry={this.start}

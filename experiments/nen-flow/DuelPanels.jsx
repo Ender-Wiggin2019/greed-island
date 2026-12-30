@@ -1,3 +1,4 @@
+import { SoulEscapeButton } from "../../src/components/duel/SoulEscapeButton.jsx";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { NenGlyph, TrophyCupGlyph, GreedRingGlyph } from "../../src/components/IslandGlyphs.jsx";
 import { Coins } from "../../src/components/Coin.jsx";
@@ -170,7 +171,7 @@ function SpellCard({ spell, i, play, disabled, view }) {
 
 // Keep the exact same portrait, HUD, scenery and hand area throughout
 // the rally. Only the contents of the speech bubble and the dock change.
-export function Battle({ stage, view, screen, g, beat, press, notice, use, fleeBow, pending, event, outcome, next, onOpenReview }) {
+export function Battle({ stage, view, screen, g, beat, press, notice, use, fleeBow, fleeSoul, pending, event, outcome, next, onOpenReview }) {
   const [page, setPage] = useState(0);
   const [target, setTarget] = useState(null);
   const [statusDetail, setStatusDetail] = useState(null);
@@ -343,6 +344,7 @@ export function Battle({ stage, view, screen, g, beat, press, notice, use, fleeB
                   "硬接 · 可能失守"
                 )}
               </button>
+              <SoulEscapeButton className="gi-btn gi-btn--sea" player={view?.player} onAttempt={fleeSoul} pending={pending} />
               {fleeBow && Number(view.player?.bowArrows) > 0 && (
                 <button
                   type="button"

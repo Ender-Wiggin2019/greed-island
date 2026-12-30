@@ -10,7 +10,7 @@ const MIMIC_SCALE = 0.74;
 function evaluate(cardId: string, withMimic = false) {
   const state: WidgetEngineBookState = {
     deck: withMimic ? [cardId, "035"] : [cardId],
-    cardExp: withMimic ? { "035": 32 } : undefined,
+    cardExp: withMimic ? { "035": 64 } : undefined,
     widgets: withMimic
       ? { "035": { cardId: "035", targetCardId: cardId } }
       : undefined,

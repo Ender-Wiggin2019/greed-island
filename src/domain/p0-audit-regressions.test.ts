@@ -229,13 +229,13 @@ test("P0-5: 018 stacks multiplicatively with deck discounts, 035 grows Lv.1..7 d
   // 049's level-1 20% and the Lv.3 copied contribution settle at 1.328×.
   const pipe035 = evaluateBookPipeline({
     deck: ["049", "035"],
-    cardExp: { "035": 4 },
+    cardExp: { "035": 8 },
     widgets: { "035": { cardId: "035", targetCardId: "049" } },
   });
   assert.equal(pipe035.byCardId.get("035")?.effectiveLevel, 3);
   const buffs035 = evaluateActiveBuffs({
     deck: ["049", "035"],
-    cardExp: { "035": 4 },
+    cardExp: { "035": 8 },
     widgets: { "035": { cardId: "035", targetCardId: "049" } },
   }, { now: t0 });
   assert.equal(buffs035.treasuryCoinMult, 1.328);
@@ -266,12 +266,12 @@ test("P0-5: 018 stacks multiplicatively with deck discounts, 035 grows Lv.1..7 d
   // 032 feeding Master Egg (+1 copy) syncs widgets[egg].progress to 12 and clears cooldown so hatch ceremony is ready
   const b032: WidgetEngineBookState = {
     deck: ["032", "037"],
-    cardExp: { "037": 11 },
-    widgets: { "037": { cardId: "037", progress: 11, cooldownUntil: t0 + 3 * MIN, hatched: false } },
+    cardExp: { "037": 22 },
+    widgets: { "037": { cardId: "037", progress: 22, cooldownUntil: t0 + 3 * MIN, hatched: false } },
   };
   ensureConsumableStock(b032, "032");
   useConsumableCard(b032, { cardId: "032", targetCardId: "037" }, { ownedCardIds: new Set(["032", "037"]), now: t0 });
-  assert.equal(b032.widgets?.["037"]?.progress, 12);
+  assert.equal(b032.widgets?.["037"]?.progress, 24);
   assert.equal(b032.widgets?.["037"]?.cooldownUntil, 0);
 });
 
@@ -394,7 +394,7 @@ test("P0-7: 1020 voucher opens locked pure_slot, 064/1030 aren't burned by Spell
   // v4 leaks (038/041/071/004/102) must NOT leak into v6 buildBookSession
   const bookV6LeakCheck = makeBook({
     deck: ["038", "041", "004", "071", "102"],
-    cardExp: { "038": 6, "041": 5 },
+    cardExp: { "038": 12, "041": 10 },
   });
   const session = buildBookSession({
     bookState: bookV6LeakCheck,
@@ -414,7 +414,7 @@ test("P0-8: 1010 increments cardExp, 1037 refills empty B-rank consumables, 1034
   const t0 = 1_750_000_000_000;
   const col = { ...owns("022", "032", "072", "055", "1010", "1037", "1034", "1031", "1027", "1021", "1005"), "1021|normal": 3 };
   const bookState = makeBook({
-    cardExp: { "022": 1 },
+    cardExp: { "022": 2 },
     consumables: { "032": { remaining: 0, max: 5, lockedByRepair: false } },
     widgets: { "072": { cardId: "072", custom: { broken: true } } },
     effects: { signpost: null, nextPack: { extraCards: 3, unownedBoost: false }, clue: null },
@@ -433,7 +433,7 @@ test("P0-8: 1010 increments cardExp, 1037 refills empty B-rank consumables, 1034
 
   // 1010 Mimic increments cardExp on target
   applyAdventureAction("spells/cast", { spellId: "1010", cardId: "022" }, ctx as never);
-  assert.equal(bookState.cardExp["022"], 2, "1010 Mimic must increment target cardExp by +1");
+  assert.equal(bookState.cardExp["022"], 4, "1010 Mimic must credit two XP");
 
   // 1037 Recycle refills B-rank consumable even from remaining === 0
   applyAdventureAction("spells/cast", { spellId: "1037", cardId: "032" }, ctx as never);
@@ -505,11 +505,11 @@ test("P0-8: 1010 increments cardExp, 1037 refills empty B-rank consumables, 1034
     cards: [...CARD_CATALOG] as never,
     owned: new Map([["045-normal", 1], ["039-normal", 1]]) as never,
     deck: ["045", "039"] as never,
-    cardExp: { "045": 12, "039": 12 },
+    cardExp: { "045": 24, "039": 24 },
     altPrimaryBoost: undefined,
     widgets: {
-      "045": { cardId: "045", progress: 12, hatched: true },
-      "039": { cardId: "039", progress: 12, hatched: true },
+      "045": { cardId: "045", progress: 24, hatched: true },
+      "039": { cardId: "039", progress: 24, hatched: true },
     },
   });
   const b045 = binder.find((e) => e.id === "045");
@@ -517,11 +517,11 @@ test("P0-8: 1010 increments cardExp, 1037 refills empty B-rank consumables, 1034
   assert.equal(b045?.growth?.awakened, true);
   assert.equal(b045?.growth?.level, 1);
   assert.equal(b045?.growth?.maxLevel, 7);
-  assert.equal(b045?.growth?.nextExp, 13);
+  assert.equal(b045?.growth?.nextExp, 26);
   assert.equal(b039?.growth?.awakened, true);
   assert.equal(b039?.growth?.level, 1);
   assert.equal(b039?.growth?.maxLevel, 5);
-  assert.equal(b039?.growth?.nextExp, 15);
+  assert.equal(b039?.growth?.nextExp, 30);
 });
 
 test("User Bug 1: hatched 039 大政治家的蛋 grants +2 pages past old 14-page cap, supports 035 mimic, and syncs on candy/dup EXP", () => {
@@ -530,13 +530,13 @@ test("User Bug 1: hatched 039 大政治家的蛋 grants +2 pages past old 14-pag
     deck: ["002", "057", "035", "039"],
     basePages: 6,
     cardExp: {},
-    widgets: { "039": { cardId: "039", progress: 11, hatched: false } },
+    widgets: { "039": { cardId: "039", progress: 22, hatched: false } },
   });
   const pipe = evaluateBookPipeline({
     deck: ["002", "057", "035", "039"],
     basePages: 6,
-    cardExp: { "039": 12 },
-    widgets: { "039": { cardId: "039", progress: 12, hatched: true } },
+    cardExp: { "039": 24 },
+    widgets: { "039": { cardId: "039", progress: 24, hatched: true } },
   });
   assert.equal(unhatchedPipe.totalCapacity, 15);
   assert.equal(pipe.totalCapacity, 17);
@@ -546,8 +546,8 @@ test("User Bug 1: hatched 039 大政治家的蛋 grants +2 pages past old 14-pag
   const maxPipe = evaluateBookPipeline({
     deck: ["000", "039"],
     basePages: 6,
-    cardExp: { "039": 39 },
-    widgets: { "039": { cardId: "039", progress: 12, hatched: true } },
+    cardExp: { "039": 78 },
+    widgets: { "039": { cardId: "039", progress: 24, hatched: true } },
   });
   assert.equal(maxPipe.byCardId.get("039")?.bonusPages, 4);
   assert.equal(maxPipe.totalCapacity, 10);
@@ -557,7 +557,7 @@ test("User Bug 1: hatched 039 大政治家的蛋 grants +2 pages past old 14-pag
     deck: ["022", "039"],
     basePages: 6,
     cardExp: {},
-    widgets: { "039": { cardId: "039", progress: 12, hatched: true } },
+    widgets: { "039": { cardId: "039", progress: 24, hatched: true } },
   });
   assert.equal(widgetOnlyPipe.byCardId.get("039")?.bonusPages, 2);
   assert.equal(widgetOnlyPipe.totalCapacity, 8);
@@ -566,12 +566,12 @@ test("User Bug 1: hatched 039 大政治家的蛋 grants +2 pages past old 14-pag
   const t0 = 1_750_000_000_000;
   const eggBook: WidgetEngineBookState = {
     deck: ["032", "039"],
-    cardExp: { "039": 11 },
-    widgets: { "039": { cardId: "039", progress: 11, hatched: false } },
+    cardExp: { "039": 22 },
+    widgets: { "039": { cardId: "039", progress: 22, hatched: false } },
     consumables: { "032": { remaining: 5, max: 5, lockedByRepair: false } },
   };
   useConsumableCard(eggBook, { cardId: "032", targetCardId: "039" }, { now: t0, ownedCardIds: new Set(["032", "039"]) });
-  assert.equal(eggBook.widgets?.["039"]?.progress, 12);
+  assert.equal(eggBook.widgets?.["039"]?.progress, 24);
   assert.equal(eggBook.widgets?.["039"]?.hatched, true);
 });
 
@@ -580,7 +580,7 @@ test("User Bug 2: small-tile and enlarged-detail levels stay unified for 035, 00
   // 035 at Lv.2 (exp=1, 3-tier): baseLevel must stay 2 (not 3/3 maxed!), levelBonus=0 without 000/067
   const book035: WidgetEngineBookState = {
     deck: ["048", "035"],
-    cardExp: { "035": 1 },
+    cardExp: { "035": 2 },
     widgets: { "035": { cardId: "035", targetCardId: "048" } },
   };
   const buffs035 = evaluateActiveBuffs(book035, { now, basePages: 6, ownedCardIds: new Set(["048", "035"]) });
@@ -595,7 +595,7 @@ test("User Bug 2: small-tile and enlarged-detail levels stay unified for 035, 00
   // Regular card 022 at Lv.2 (exp=1) boosted by 000 (+1): baseLevel=2, levelBonus=1 on both tile & detail helper
   const bookBoost: WidgetEngineBookState = {
     deck: ["000", "022"],
-    cardExp: { "022": 1 },
+    cardExp: { "022": 2 },
   };
   const buffsBoost = evaluateActiveBuffs(bookBoost, { now, basePages: 6, ownedCardIds: new Set(["000", "022"]) });
   const [view022] = evaluateWidgetViews(bookBoost, { now, basePages: 6, ownedCardIds: new Set(["000", "022"]), cardIds: ["022"] });

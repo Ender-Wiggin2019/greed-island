@@ -352,6 +352,47 @@
   opacity: 0.85;
 }
 
+.gi-genie-friction {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: var(--line) solid var(--violet);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--violet) 18%, var(--night-900));
+  color: var(--cream);
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  cursor: ew-resize;
+}
+.gi-genie-friction:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+.gi-genie-friction-track {
+  display: block;
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--panel-2);
+}
+.gi-genie-friction-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--violet), var(--sun));
+  transition: width 180ms var(--ease-out);
+}
+.gi-genie-friction strong {
+  font: 400 15px/1.2 var(--font-display);
+}
+.gi-genie-friction small {
+  color: var(--on-night-2);
+  font: 500 12px/1.3 var(--font-body);
+}
+
 .gi-wmodal-stage-pad {
   padding: 14px;
   border-radius: var(--r-md);
@@ -361,6 +402,110 @@
   flex-direction: column;
   gap: 10px;
 }
+
+/* 008 pond: a readable school-size visual, with the exact count kept as text. */
+.gi-pond-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: var(--line-thin) solid var(--paper-line);
+  border-radius: var(--r-md);
+  background: linear-gradient(180deg, var(--paper), var(--paper-2));
+  color: var(--ink-900);
+}
+.gi-pond-visual-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font: 700 12px/1.2 var(--font-body);
+}
+.gi-pond-visual-head strong { font: 700 15px/1 var(--font-num); }
+.gi-pond-water {
+  position: relative;
+  height: 78px;
+  overflow: hidden;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: linear-gradient(180deg, var(--sea-hi), var(--sea));
+  box-shadow: inset 0 5px 0 rgba(255, 255, 255, 0.2), var(--pop-1);
+}
+.gi-pond-water::before,
+.gi-pond-water::after {
+  content: "";
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  height: 18px;
+  border-top: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  transform: rotate(-2deg);
+  pointer-events: none;
+}
+.gi-pond-water::before { top: 18px; }
+.gi-pond-water::after { top: 47px; opacity: 0.5; transform: rotate(2deg); }
+.gi-pond-water-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  min-width: 4%;
+  border-right: 2px solid var(--ink-900);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(0, 0, 0, 0.1));
+  transition: width 320ms var(--ease-out);
+}
+.gi-pond-school {
+  position: absolute;
+  inset: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 6px;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-out);
+}
+.gi-pond-fish-mark {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 10px;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--ink-900);
+  border-radius: 80% 45% 45% 80%;
+  background: var(--sun-hi);
+  box-shadow: 2px 2px 0 var(--ink-900);
+  transform: rotate(-7deg);
+}
+.gi-pond-fish-mark:nth-child(even) { transform: translateY(12px) rotate(7deg); background: var(--paper); }
+.gi-pond-fish-mark::after {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 1px;
+  width: 7px;
+  height: 7px;
+  border-left: 1.5px solid var(--ink-900);
+  border-bottom: 1.5px solid var(--ink-900);
+  transform: rotate(45deg);
+  background: inherit;
+}
+.gi-pond-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.gi-pond-stats span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 7px;
+  border-radius: var(--r-sm);
+  background: var(--paper-2);
+  border: var(--line-thin) solid var(--paper-line);
+}
+.gi-pond-stats small { color: var(--ink-soft); font-size: 11px; }
+.gi-pond-stats strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 13px/1 var(--font-num); }
+.gi-pond-stats .gi-coins { font-size: 13px; }
 
 .gi-gold-dust-board {
   position: relative;

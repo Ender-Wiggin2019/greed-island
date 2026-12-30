@@ -569,7 +569,7 @@ test('starter 022 keeps the tutorial gift and then pays its live level and full-
   assert.equal(starter.body.cards.length, 1);
   assert.equal(starter.body.cards[0].id, '022');
   assert.equal(starter.body.cards[0].variant, 'alt');
-  assert.equal(starter.body.cards[0].dupExpGain, 3);
+  assert.equal(starter.body.cards[0].dupExpGain, 6);
   assert.equal(starter.body.cards[0].newLevel, 3);
   assert.equal(starter.body.coins, 0);
   assert.equal(starter.body.welcomeReward, 0);
@@ -1118,7 +1118,7 @@ test('verified local memory card can be imported directly into cloud account and
   assert.equal(fullRes.response.status, 200);
   assert.equal(fullRes.body.session.coins, 1_500_000);
   assert.deepEqual(fullRes.body.session.bookState.deck, ['022', '002']);
-  assert.equal(fullRes.body.session.bookState.cardExp['002'], 8);
+  assert.equal(fullRes.body.session.bookState.cardExp['002'], 16);
   assert.deepEqual(fullRes.body.session.bookState.v5Affixes['002'].equipped, ['expand']);
   assert.deepEqual(fullRes.body.session.bookState.unlockedPacks, ['relic', 'spell', 'dorias', 'rare']);
   assert.equal(fullRes.body.session.bookState.freePacks.rare, 3);
@@ -1220,26 +1220,22 @@ function assertAdventureEnvelope(body) {
   for (const key of ['cards', 'packs', 'relicEvents', 'bookTriggers', 'newlyUnlockedPacks']) assert.ok(Array.isArray(body[key]), key);
 }
 
-test('genie/wish spends one 015 wish and credits the coins exactly once', async (t) => {
-  const { client, userId } = await adventureClient(t, { coins: 40 });
+test('a charged 015 grants one missing card and immediately enters cooldown', async (t) => {
+  let now = Date.UTC(2026, 11, 1);
+  const { client, userId } = await adventureClient(t, { coins: 40, clock: () => now });
   grantCard(client, userId, '015');
-  const me = await client.request('/api/auth/me');
-  assert.equal(me.body.adventure.genie.wishes, 1);
-
-  const wish = await post(client, 'genie/wish', { choice: 'coins' });
+  await post(client, 'book/deck', { deck: ['015'] });
+  now += 2 * 3_600_000;
+  const wish = await post(client, 'widgets/interact', { cardId: '015', action: 'primary', choice: 'card' });
   assert.equal(wish.response.status, 200);
   assertAdventureEnvelope(wish.body);
-  assert.deepEqual(wish.body.wish, { choice: 'coins', coins: 260 });
-  assert.equal(wish.body.coinDelta, 260);
-  assert.equal(wish.body.coins, 300);
-  assert.equal(wish.body.session.adventure.genie.wishes, 0);
-  assert.equal(wish.body.session.bookState.wishesUsed, 1);
-  assert.equal(copiesOf(client, userId, '015'), 1); // wishes never take the card away
-
-  const again = await post(client, 'genie/wish', { choice: 'coins' });
+  assert.equal(wish.body.cards.length, 1);
+  assert.notEqual(wish.body.cards[0].id, '015');
+  assert.equal(copiesOf(client, userId, wish.body.cards[0].id), 1);
+  assert.equal(wish.body.coinDelta, 0);
+  const again = await post(client, 'widgets/interact', { cardId: '015', action: 'primary', choice: 'card' });
   assert.equal(again.response.status, 409);
-  assert.equal(again.body.error.code, 'GENIE_NO_WISH');
-  assert.equal((await client.request('/api/auth/me')).body.coins, 300);
+  assert.equal(copiesOf(client, userId, '015'), 1);
 });
 
 test('spells/cast consumes one copy, writes granted cards to the collection, and rejects spent or wrong-phase spells', async (t) => {
@@ -1332,29 +1328,22 @@ test('event/choose walks an event opened by 1039 to its end', async (t) => {
   assert.ok(last.body.session.bookState.adventure.visited.length >= 1);
 });
 
-test('book/sever puts a regular card on the 014 board only while 014 is in Book!', async (t) => {
-  const { client, userId } = await adventureClient(t);
+test('014 spends one duplicate, gives that card two XP, and leaves it in the drawing pool', async (t) => {
+  let now = Date.UTC(2026, 11, 1);
+  const { client, userId } = await adventureClient(t, { clock: () => now });
   grantCard(client, userId, '014');
-  grantCard(client, userId, '003');
-
-  const inactive = await post(client, 'book/sever', { cardId: '003', on: true });
-  assert.equal(inactive.response.status, 409);
-  assert.equal(inactive.body.error.code, 'SEVER_INVALID');
-  assert.equal(inactive.body.error.details.reason, 'inactive');
-
-  const placed = await post(client, 'book/deck', { deck: ['014'] });
-  assert.equal(placed.response.status, 200);
-  assert.equal(placed.body.adventure.sever.active, true);
-
-  const cut = await post(client, 'book/sever', { cardId: '003', on: true });
+  grantCard(client, userId, '003', 3);
+  await post(client, 'book/deck', { deck: ['014'] });
+  now += 2 * 3_600_000;
+  const cut = await post(client, 'widgets/interact', { cardId: '014', action: 'primary', targetCardId: '003' });
   assert.equal(cut.response.status, 200);
   assertAdventureEnvelope(cut.body);
-  assert.deepEqual(cut.body.severed, ['003']);
-  assert.deepEqual(cut.body.session.adventure.sever.cards, ['003']);
-
-  const restored = await post(client, 'book/sever', { cardId: '003', on: false });
-  assert.equal(restored.response.status, 200);
-  assert.deepEqual(restored.body.severed, []);
+  assert.equal(copiesOf(client, userId, '003'), 2);
+  assert.equal(cut.body.bookState?.cardExp?.['003'] ?? cut.body.session.bookState.cardExp['003'], 2);
+  assert.deepEqual(cut.body.session.bookState.severed || [], []);
+  const again = await post(client, 'widgets/interact', { cardId: '014', action: 'primary', targetCardId: '003' });
+  assert.equal(again.response.status, 409);
+  assert.equal(copiesOf(client, userId, '003'), 2);
 });
 
 test('relics/salvage turns duplicate copies into gold dust and keeps at least one copy', async (t) => {
@@ -1408,13 +1397,16 @@ test('adventure/ack clears a pending unlock banner and rejects unknown acknowled
 
 test('a concurrent save change makes adventure routes re-read and re-apply; endless races answer 409', async (t) => {
   const { client, userId } = await adventureClient(t, { coins: 10 });
-  grantCard(client, userId, '015', 2);
   await client.request('/api/auth/me');
+  const initialBook = storedBook(client, userId);
+  initialBook.adventure.relics = [{ id: 'gold_dust_bag', value: 0, since: 0 }];
+  writeBook(client, userId, initialBook);
+  grantCard(client, userId, '003', 4);
   const db = client.app.db;
   const original = db.applyAdventureMutation.bind(db);
   let races = 1;
   db.applyAdventureMutation = async (args) => {
-    if (races > 0 && args.coinDelta > 0) {
+    if (races > 0) {
       races -= 1;
       // Another request lands between our read and our write.
       const book = storedBook(client, userId);
@@ -1425,20 +1417,19 @@ test('a concurrent save change makes adventure routes re-read and re-apply; endl
   };
   t.after(() => { db.applyAdventureMutation = original; });
 
-  const wish = await post(client, 'genie/wish', { choice: 'coins' });
-  assert.equal(wish.response.status, 200);
-  assert.equal(wish.body.coins, 270); // credited once, on the re-applied state
-  assert.equal(wish.body.session.bookState.wishesUsed, 1);
-  assert.ok(wish.body.session.bookState.rev > 100);
+  const salvage = await post(client, 'relics/salvage', { cardId: '003', variant: 'normal', count: 1 });
+  assert.equal(salvage.response.status, 200);
+  assert.equal(copiesOf(client, userId, '003'), 3); // charged once after retry
+  assert.ok(salvage.body.session.bookState.rev > 100);
 
   races = Infinity;
-  const lost = await post(client, 'genie/wish', { choice: 'coins' });
+  const lost = await post(client, 'relics/salvage', { cardId: '003', variant: 'normal', count: 1 });
   assert.equal(lost.response.status, 409);
   assert.equal(lost.body.error.code, 'STATE_CONFLICT');
   races = 0;
   const me = await client.request('/api/auth/me');
-  assert.equal(me.body.coins, 270);
-  assert.equal(me.body.bookState.wishesUsed, 1);
+  assert.equal(me.body.coins, 10);
+  assert.equal(copiesOf(client, userId, '003'), 3);
 });
 
 test('pack opens write extras and bonus draws into the collection atomically and replay the same shape', async (t) => {

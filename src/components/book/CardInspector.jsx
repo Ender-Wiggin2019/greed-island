@@ -7,6 +7,7 @@ import { CoinText } from "../CoinText";
 import { SubAffixRow } from "../SubAffixUI.tsx";
 import CardGrowthLadder from "../CardGrowthLadder.tsx";
 import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
+import { EGG_HATCH_EXP } from "../../cards/core/growth-curves.ts";
 import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
 import { acceptsDirectBoost } from "../../domain/book-pipeline.ts";
 import { hasCardTag } from "../../domain/card-tags.ts";
@@ -152,14 +153,14 @@ export default function CardInspector({
   );
 
   const isMasterEgg = hasCardTag(String(card.id), "egg") && String(card.id) !== "007";
-  const eggHatched = Boolean(isMasterEgg && (item.growth?.awakened || (primary?.exp ?? 0) >= 12));
-  const eggProgress = isMasterEgg ? Math.min(12, Math.max(0, Number(item.growth?.exp ?? primary?.exp) || 0)) : 0;
+  const eggHatched = Boolean(isMasterEgg && (item.growth?.awakened ?? ((primary?.exp ?? 0) >= EGG_HATCH_EXP)));
+  const eggProgress = isMasterEgg ? Math.min(EGG_HATCH_EXP, Math.max(0, Number(item.growth?.exp ?? primary?.exp) || 0)) : 0;
   const pipeSlot = pipeline?.byCardId?.get(String(card.id)) || null;
   const resolvedBaseLv = primary && (!isMasterEgg || eggHatched) ? primary.level : 0;
   const maxLv = primary?.maxLevel ?? 7;
   const levelBonus = (!isMasterEgg || eggHatched) && pipeSlot?.active ? Math.max(0, Math.floor(pipeSlot.effectiveLevel) - resolvedBaseLv) : 0;
   const levelLabel = isMasterEgg && !eggHatched
-    ? t("孵化 {cur}/12", { cur: eggProgress })
+    ? t("孵化 {cur}/{need}", { cur: eggProgress, need: EGG_HATCH_EXP })
     : isMasterEgg
       ? levelBonus > 0
         ? t("觉醒 Lv.{lv}/{max} (+{bonus})", { lv: primary?.level ?? 1, max: maxLv, bonus: levelBonus })

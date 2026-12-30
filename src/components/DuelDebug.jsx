@@ -103,6 +103,7 @@ function buildSandboxCtx(bookState, collection, walletCoins) {
     ...(buffEval.revealCards > 0 ? { revealCards: buffEval.revealCards } : {}),
     ...(buffEval.ignoreWall ? { ignoreWall: true } : {}),
     ...(buffEval.startStun ? { startStun: true } : {}),
+    soulEscapePct: buffEval.soulEscapePct,
     ...(buffEval.alwaysFlee ? { alwaysFlee: true } : {}),
     ...(buffEval.hideStart ? { hideStart: true } : {}),
     ...(buffEval.firstTurnRandomEnemy ? { firstTurnRandomEnemy: true } : {}),

@@ -120,7 +120,7 @@ function InteractiveWorkbenchDemo() {
           }}
           onAction={(el) => {
             playWidgetCue("buff");
-            flyReward({ kind: "exp", label: "经验 +2", from: el });
+            flyReward({ kind: "exp", label: "经验 +4", from: el });
             setLvUpCard("049");
             window.setTimeout(() => setLvUpCard(null), 900);
           }}

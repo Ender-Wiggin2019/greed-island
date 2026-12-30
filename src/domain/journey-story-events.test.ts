@@ -90,13 +90,17 @@ test("journey growth candidates use each card's last real level and reject stale
     const story = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "hollow_echo", ctx });
     const choice = () => buildJourneyEventView(story, ctx)!.choices.find((item) => item.id === "probe_mouth")!;
     const card = choice().targetCandidates?.find((item) => item.cardId === id);
+    if (id === "000" || top.totalExp === 0) {
+      assert.equal(choice().enabled, false, id);
+      continue;
+    }
     assert.equal(card?.maxLevel, top.level, id);
     assert.equal(card?.level, top.level - 1, id);
     ctx.bookState.cardExp[id] = top.totalExp;
     assert.equal(choice().enabled, false, id);
   }
   const ctx = makeCtx({ collection: { "001|normal": 1, "022|normal": 1 } });
-  ctx.bookState.cardExp = { "001": 12, "022": 22 };
+  ctx.bookState.cardExp = { "001": 24, "022": 44 };
   startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "hollow_echo", ctx });
   const before = structuredClone(ctx.bookState);
   const choose = (targetCardId: string) =>
@@ -104,19 +108,20 @@ test("journey growth candidates use each card's last real level and reject stale
   assert.throws(() => choose("001"), { code: "INVALID_TARGET" });
   assert.deepEqual(ctx.bookState, before);
   const { outcome } = choose("022");
-  assert.equal(ctx.bookState.cardExp["022"], 27);
+  assert.equal(ctx.bookState.cardExp["022"], 54);
   assert.equal(outcome.highlights.find(it => it.kind === "exp")?.detail, "升至 Lv.7");
 });
 
 test("whole-deck journey experience skips maxed and unhatched cards and reaches levels six and seven", () => {
   const activeDeck = ["001", "022", "007", "037", "038"];
   const ctx = makeCtx({ activeDeck, collection: Object.fromEntries(activeDeck.map((id) => [id + "|normal", 1])) });
-  ctx.bookState.cardExp = { "001": 12, "022": 24, "007": 18, "037": 9, "038": 12 };
-  ctx.bookState.widgets = { "037": { cardId: "037", progress: 9.5 }, "038": { cardId: "038", hatched: true } };
+  ctx.mods.growthExpBonusByCardId = { "007": 1 };
+  ctx.bookState.cardExp = { "001": 24, "022": 48, "007": 36, "037": 18, "038": 24 };
+  ctx.bookState.widgets = { "037": { cardId: "037", progress: 19 }, "038": { cardId: "038", hatched: true } };
   startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "golden_codex_rubbing", ctx });
   const { outcome } = resolveJourneyEventChoice(ctx.bookState, { choiceId: "read_pages" }, ctx);
-  assert.deepEqual(ctx.bookState.cardExp, { "001": 12, "022": 27, "007": 21, "037": 9, "038": 15 });
-  assert.equal(ctx.bookState.widgets["037"].progress, 9.5);
+  assert.deepEqual(ctx.bookState.cardExp, { "001": 24, "022": 54, "007": 43, "037": 18, "038": 30 });
+  assert.equal(ctx.bookState.widgets["037"].progress, 19);
   assert.match(outcome.highlights.find(it => it.kind === "exp")!.label, /3 张/);
 });
 
@@ -125,25 +130,25 @@ test("journey dust preserves warmed fractions and hatches every eligible egg exa
   const ctx = makeCtx({ collection: Object.fromEntries(eggs.map((id) => [id + "|normal", 1])), activeDeck: eggs });
   ctx.bookState.cardExp = {};
   ctx.bookState.widgets = Object.fromEntries(eggs.map((cardId, index) => [cardId, {
-    cardId, progress: index === 0 ? 1.375 : 11.5, cooldownUntil: ctx.now + 1000,
+    cardId, progress: index === 0 ? 2.75 : 23, cooldownUntil: ctx.now + 1000,
   }]));
   const boost = () => {
     startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "phoenix_moth_dust", ctx });
     return resolveJourneyEventChoice(ctx.bookState, { choiceId: "dust_eggs_spring" }, ctx);
   };
   boost();
-  assert.equal(ctx.bookState.widgets[eggs[0]].progress, 8.375);
+  assert.equal(ctx.bookState.widgets[eggs[0]].progress, 16.75);
   for (const id of eggs.slice(1)) {
     assert.equal(ctx.bookState.widgets[id].hatched, true, id);
     assert.equal(ctx.bookState.widgets[id].cooldownUntil, 0, id);
-    assert.equal(ctx.bookState.cardExp[id], 12, id);
+    assert.equal(ctx.bookState.cardExp[id], 24, id);
   }
   boost();
   assert.equal(ctx.bookState.widgets[eggs[0]].hatched, true);
-  assert.ok(eggs.every(id => ctx.bookState.cardExp![id] === 12));
+  assert.ok(eggs.every(id => ctx.bookState.cardExp![id] === 24));
   const { outcome } = boost();
   assert.ok(outcome.highlights.some(h => h.cardId === "004"));
-  assert.ok(eggs.every(id => ctx.bookState.cardExp![id] === 12));
+  assert.ok(eggs.every(id => ctx.bookState.cardExp![id] === 24));
 });
 
 test("all 25 dynamic journey story events and 11 journey main story milestones reuse valid existing card artwork", () => {

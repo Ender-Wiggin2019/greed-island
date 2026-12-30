@@ -1,8 +1,8 @@
 export default [
   [
-    "使出战中其他卡牌的主效果与副词条均临时提升 # 阶，且主效果提升 +#%",
-    "編成中の他カードのメイン効果とサブ効果を一時的に $1 段階上げ、メイン効果をさらに +$2%",
-    "Temporarily raise other active cards' primary effects and sub-affixes by $1 tier. Primary effect +$2%",
+    "使出战中其他卡牌的主效果提升一级（无视上限）。",
+    "編成中の他カードのメイン効果を一段階上げる（上限無視）。",
+    "Raise other active cards' primary effects by one tier (ignoring caps).",
   ],
   [
     "右侧生物主效果 ×#。同类增幅相加，辅助卡另看实际效果",
@@ -50,14 +50,14 @@ export default [
     "After $1 h, receive $2 guaranteed S-rank Specified Slot card(s)",
   ],
   [
-    "投放鱼苗后定时繁殖（池塘容量 # 尾），捕捞时每尾鱼可售 # 金币",
-    "稚魚を放すと池で定期繁殖（容量 $1 尾）。捕獲した魚ごとに $2 コイン",
-    "Stock fry for timed breeding (pond capacity: $1 fish). Each catch pays $2 Coins",
+    "鱼群每 # 分钟翻倍，最多 #,# 尾。每尾可卖 # 金币。",
+    "魚群は毎 $1 分で倍増し、最大 $2,$3 匹。魚ごとに $4 コイン",
+    "The school doubles every $1 min, up to $2,$3 fish. Each fish sells for $4 Coins",
   ],
   [
-    "定时结出金果，每颗产出 # 金币；集满 # 颗收获时赠送 # 张基础包券",
-    "金の実を定期的に実らせ、実ごとに $1 コイン。$2 個集めて収穫すると通常パック券を $3 枚獲得",
-    "Grows golden fruit on a timer. Each fruit pays $1 Coins, and harvesting $2 fruit grants $3 Basic Pack Voucher(s)",
+    "定时结出金果，每颗产出 # 金币",
+    "金の実を定期的に実らせ、一個につき $1 コイン",
+    "Grows golden fruit on a timer; each fruit pays $1 Coins",
   ],
   [
     "旅途中更易遇到正面奇遇（+#%），稀有和传说故事的出现权重乘以 ×#",
@@ -68,6 +68,21 @@ export default [
     "提高正面奇遇概率（+#%）并标出最优选项，奇遇奖励提升 +#%",
     "良い奇遇の確率 +$1%、最適な選択肢を示し、奇遇報酬 +$2%",
     "Raise positive-encounter chance by +$1%, mark the best choice, and boost encounter rewards by +$2%",
+  ],
+  [
+    "蓄力 # 小时，将来源卡牌的 # 条副词条传承给目标卡牌。",
+    "$1 時間蓄力し、元カードのサブ効果を $2 個対象カードへ継承する。",
+    "Charge for $1 h to transfer $2 sub-affix to the target card.",
+  ],
+  [
+    "每 # 小时许愿一次，魔神会提供 # 张你可能需要的卡牌。",
+    "毎 $1 時間に一度願い、魔神が必要かもしれないカードを $2 枚提供する。",
+    "Make one wish every $1 h; the Genie provides $2 card(s) you may need.",
+  ],
+  [
+    "蓄力 # 小时，剪掉 # 张重复卡牌并给该卡 # 点经验。",
+    "$1 時間蓄力し、重複カードを $2 枚剪断して、そのカードに経験値を $3 与える。",
+    "Charge for $1 h, clip $2 duplicate card(s), and give that card $3 XP.",
   ],
   [
     "蓄力 # 小时，将来源卡牌的 # 条副词条传承给目标卡牌（#% 概率保留来源卡牌）",
@@ -95,24 +110,14 @@ export default [
     "Make a wish every $1 min. Choose $2 Coins, an uncollected card, or $3 Rare Pack Voucher(s)",
   ],
   [
-    "每张出战卡使开包、温养和黄莺糖经验 +#%。右邻满级再加 #%",
-    "編成カードごとにパック開封・温養・ウグイスキャンディーの経験値 +$1%。右隣が最大レベルならさらに +$2%",
-    "Each active card gives +$1% EXP for packs, egg warming, and Parrot Candy. Add $2% if the card on the right is at max level.",
+    "左右相邻的卡牌每次获得经验时，额外获得 # 点。",
+    "左右に隣接するカードは経験値を得るたびに、さらに $1 点を得る。",
+    "Cards immediately to the left or right gain an extra $1 XP whenever they gain experience.",
   ],
   [
-    "蓄力 # 小时，将 # 张未有异画的常规出战卡点化为全幅异画，并赋予 # 条随机 S 级副词条",
-    "$1 時間蓄力し、フルアート未所持の通常編成カード $2 枚をフルアートへ昇華し、ランダムな S ランクのサブ効果を $3 個付与",
-    "Charge $1 h to turn $2 regular active cards without Full Art into Full Art and grant $3 random S-rank sub-affixes",
-  ],
-  [
-    "蓄力 # 小时，将 # 张未有异画的常规出战卡点化为全幅异画，并赋予 # 条 S 级副词条（#% 概率直接升为 SS 级）",
-    "$1 時間蓄力し、フルアート未所持の通常編成カード $2 枚をフルアートへ昇華し、S ランクのサブ効果を $3 個付与（$4% で SS ランクへ昇格）",
-    "Charge $1 h to turn $2 regular active cards without Full Art into Full Art and grant $3 S-rank sub-affixes ($4% chance to become SS rank)",
-  ],
-  [
-    "蓄力 # 小时，将 # 张未有异画的常规出战卡点化为全幅异画，并必定赋予 # 条 SS 级副词条",
-    "$1 時間蓄力し、フルアート未所持の通常編成カード $2 枚をフルアートへ昇華し、SS ランクのサブ効果を $3 個確実に付与",
-    "Charge $1 h to turn $2 regular active cards without Full Art into Full Art and guarantee $3 SS-rank sub-affixes",
+    "等待 # 小时，气息会将一张卡牌变为全幅异画，并赋予 # 条随机 SS 级副词条。",
+    "$1 時間後、カード一枚をフルアートにして、ランダムな SS サブ効果を $2 個付与。",
+    "After $1 hours, turn a card into Full Art and grant it $2 random SS sub-affix(es).",
   ],
   [
     "连续购买同款卡包每次增加 #% 折扣，单卡最高可达 #%",
@@ -120,9 +125,9 @@ export default [
     "Each repeat purchase of the same pack adds $1% discount, capped at $2% per pack",
   ],
   [
-    "遭遇对决事件时 #% 安全灵魂脱身，脱身时赠送 # 点奇运",
-    "対決イベント時は $1% 安全に離脱し、離脱時に奇運 +$2 を獲得",
-    "Escape duel events safely with $1% certainty. Escaping grants +$2 Luck",
+    "对决时 #% 安全脱身。",
+    "対決時、$1% の確率で安全に離脱。",
+    "$1% chance to escape a duel safely.",
   ],
   [
     "任意时段连续离线满 # 小时后，回归即可领取 # 金币安眠奖励",

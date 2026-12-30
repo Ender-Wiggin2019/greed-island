@@ -71,21 +71,20 @@ test("binder: tabs, status filters and pagination", () => {
 });
 
 test("binder: owned growth cards carry their copy-based level (cardExp), unowned ones never do", () => {
-  const shears = catalog.find((c) => String(c.id) === "014");
+  const advisor = catalog.find((c) => String(c.id) === "016");
   const egg = catalog.find((c) => String(c.id) === "037");
-  const own = new Map([["014-normal", 1]]);
-  // Copy-based v6 thresholds: 0->Lv1, 1->Lv2, 3->Lv3, 7->Lv4, 15->Lv5
-  const list = buildBinderEntries({ cards: catalog, owned: own, deck: [], cardExp: { "014": 3, "037": 3 } });
-  const s = list.find((e) => e.id === "014");
+  const own = new Map([["016-normal", 1]]);
+  const list = buildBinderEntries({ cards: catalog, owned: own, deck: [], cardExp: { "016": 6, "037": 3 } });
+  const s = list.find((e) => e.id === "016");
   assert.equal(s.exclusive.level, 3);
   assert.equal(list.find((e) => e.id === String(egg.id)).growth, null);
-  assert.ok(filterBinderEntries(list, { affix: "growth" }).some((e) => e.id === String(shears.id)));
+  assert.ok(filterBinderEntries(list, { affix: "growth" }).some((e) => e.id === String(advisor.id)));
 });
 
 test("binder behavior filters expose creature, gem, short/long/timed yield and Book space sources", () => {
   const ids = ["022", "037", "049", "073", "081", "030", "035", "080", "673", "002", "039", "057", "066"];
   const ownedAll = new Map(ids.map((id) => [`${id}-normal`, 1]));
-  const list = buildBinderEntries({ cards: catalog, owned: ownedAll, deck: ids });
+  const list = buildBinderEntries({ cards: catalog, owned: ownedAll, deck: ids, cardExp: { "002": 24 } });
   const filtered = (affix) => filterBinderEntries(list, { tab: "all", status: "owned", affix });
 
   assert.ok(filtered("creature").some((entry) => entry.id === "049"));
@@ -96,6 +95,7 @@ test("binder behavior filters expose creature, gem, short/long/timed yield and B
   assert.ok(filtered("yield_timed").some((entry) => entry.id === "037"));
 
   const space = filtered("page");
+  assert.ok(space.find((entry) => entry.id === "002").spaceSources.includes("使 Book! 书页容量额外增加 6 页"));
   for (const id of ["002", "035", "039", "057", "066", "080", "673"]) assert.ok(space.some((entry) => entry.id === id), id);
   assert.ok(space.find((entry) => entry.id === "035").spaceSources.includes("变色龙猫固定扩容"));
   assert.ok(space.find((entry) => entry.id === "030").spaceSources.includes("不占页卡牌"));
@@ -117,7 +117,7 @@ test("the binder, dock and workbench distinguish fractional warmth, a ready egg 
   const owned = new Map([[id + "-normal", 1]]);
   const ownedCardIds = new Set([id]);
   const catalogById = new Map([[id, cards[0]]]);
-  for (const [progress, exp, hatched] of [[5.48, 5, false], [12, 5, false], [12, 12, true]]) {
+  for (const [progress, exp, hatched] of [[10.96, 10, false], [24, 10, false], [24, 24, true]]) {
     const state = {
       schemaVersion: 6, deck: [id], cardExp: { [id]: exp },
       widgets: { [id]: { cardId: id, hatched, progress } },
@@ -136,8 +136,8 @@ test("the binder, dock and workbench distinguish fractional warmth, a ready egg 
     } else {
       assert.doesNotMatch(card.primary.effectLine, /全队提速/);
       assert.doesNotMatch(slot.exclusiveAffix.text, /全队提速/);
-      assert.equal(widget.progressLabel, progress + "/12");
-      assert.equal(widget.actionLabel, progress === 12 ? "破壳" : "温养");
+      assert.equal(widget.progressLabel, progress + "/24");
+      assert.equal(widget.actionLabel, progress === 24 ? "破壳" : "温养");
     }
   }
 });

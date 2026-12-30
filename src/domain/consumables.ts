@@ -28,6 +28,7 @@ import type {
 import { PASSIVE_DECK_CARD_IDS, PAUSE_PRESERVE_CARD_IDS, SHORT_YIELD_CARD_IDS, hasCardTag } from "./card-tags.ts";
 import { carryExperience, creditCardExperience, eggProgressOf } from "./growth-credit.ts";
 import { readChargeAccrualLedger } from "./accrual-ledger.ts";
+import { POND_CAP, stagedOutput } from "./staged-production.ts";
 import { getCatalogCard } from "./cards-catalog.ts";
 import {
   evaluateCardSubAffixMods,
@@ -36,7 +37,7 @@ import {
   subAffixRankOrder,
 } from "./sub-affixes.ts";
 import {
-  SANCTUARY_DURATIONS_MS,
+  sanctuaryDurationMs,
   cardRegistry,
   evaluateSanctuaryElapsedMs,
   sanctuaryBoostMs,
@@ -466,11 +467,14 @@ export function useConsumableCard(
     /** Active Book! slots. Consumables may be used from hand, but their area effects only touch equipped cards. */
     activeCardIds?: Set<string> | string[];
     /** Live per-card production speed/capacity, used to reject no-op timer targets. */
+    widgetLevels?: Record<string, number>;
     widgetSpeeds?: Record<string, number>;
     widgetCapacities?: Record<string, number>;
     collection?: Record<string, number>;
     growthMult?: number;
     targetInsightMult?: number;
+    /** Flat v4-unit adjacency bonus supplied by 016's left/right neighbors. */
+    growthExpBonus?: number;
     effectiveLevel?: number;
   } = {},
 ): UseConsumableResult {
@@ -507,6 +511,7 @@ export function useConsumableCard(
     ? Math.floor(Number(ctx.effectiveLevel))
     : consumableLevelOf(bookState, cardId);
 
+  const targetLevelOf = (id: string) => ctx.widgetLevels?.[id] ?? consumableLevelOf(bookState, id);
   const targetId = payload.targetCardId ? String(payload.targetCardId) : null;
   let slimmingNextRank: SubAffixRank | null = null;
   const slimTier = slimmingTierForLevel(effectiveLv);
@@ -605,15 +610,23 @@ export function useConsumableCard(
         throw Object.assign(new Error("这张卡已满级，请选择另一张卡喂糖。"), { code: "INVALID_EXP_TARGET", status: 409 });
       }
       const candy = candyGrantForLevel(effectiveLv);
-      const rolledBase = candy.base + (candy.bonusChance > 0 && random() < candy.bonusChance ? 1 : 0);
+      const rolledBase = candy.base + (candy.bonusChance > 0 && random() < candy.bonusChance ? candy.bonusAmount : 0);
       const insight = ctx.targetInsightMult ??
         evaluateCardSubAffixMods(bookState.v5Affixes?.[targetId] as never, altSet.has(targetId)).growthMult;
-      const gain = carryExperience(bookState, targetId, rolledBase, insight * (Number(ctx.growthMult) || 1));
+      const award = carryExperience(
+        bookState,
+        targetId,
+        rolledBase,
+        insight * (Number(ctx.growthMult) || 1),
+        Number(ctx.growthExpBonus) || 0,
+      );
       const beforeLv = before.level;
-      const afterLv = creditCardExperience(bookState, targetId, gain).level;
-      expAwards.push({ cardId: targetId, amount: gain, leveledUp: afterLv > beforeLv, newLevel: afterLv });
+      const credit = creditCardExperience(bookState, targetId, award);
+      const actualGain = credit.gain;
+      const afterLv = credit.level;
+      expAwards.push({ cardId: targetId, amount: actualGain, leveledUp: afterLv > beforeLv, newLevel: afterLv });
       const tName = getCatalogCard(targetId)?.name || targetId;
-      statusText = `喂食黄莺糖，「${tName}」经验 +${gain}${afterLv > beforeLv ? `，升至 Lv.${afterLv}！` : ""}`;
+      statusText = `喂食黄莺糖，「${tName}」经验 +${actualGain}${afterLv > beforeLv ? `，升至 Lv.${afterLv}！` : ""}`;
       break;
     }
     case "033": {
@@ -715,7 +728,7 @@ export function useConsumableCard(
               progress < EGG_HATCH_EXP,
             );
           }
-          const duration = SANCTUARY_DURATIONS_MS[wid];
+          const duration = sanctuaryDurationMs(wid, targetLevelOf(wid));
           if (!duration || !w || longBoostPct <= 0) return false;
           const elapsed = evaluateSanctuaryElapsedMs({
             now,
@@ -743,8 +756,7 @@ export function useConsumableCard(
         if (wid === "008") {
           const fish = Math.max(0, Math.floor(Number(w.custom?.fishCount) || 0));
           if (fish <= 0) return false;
-          const staged = Number((w.custom?.stagedValue as { units?: unknown } | undefined)?.units) || 0;
-          return fish + Math.max(0, staged) + Math.floor(elapsed / interval) * 2 < 24;
+          return stagedOutput("008", w, now, interval, 1).fish < POND_CAP;
         }
         if (wid === "059") {
           const stored = Math.min(20, Math.floor((Number(w.custom?.storedMin) || 0) + elapsed / (2 * MIN_MS)));
@@ -797,7 +809,7 @@ export function useConsumableCard(
             };
             bookState.widgets[wid] = w;
             const custom = { ...(w.custom || {}) };
-            const boostMs = sanctuaryBoostMs(wid, longBoostPct / 100);
+            const boostMs = sanctuaryBoostMs(wid, longBoostPct / 100, targetLevelOf(wid));
             if (boostMs > 0) {
               custom.pausedElapsedMs = (Number(custom.pausedElapsedMs) || 0) + boostMs;
             }
@@ -1017,7 +1029,7 @@ export function useConsumableCard(
                         return !targetEntry?.hatched && progress > 0 && progress < EGG_HATCH_EXP;
                       }
                       if (!targetEntry) return false;
-                      const duration = SANCTUARY_DURATIONS_MS[targetId];
+                      const duration = sanctuaryDurationMs(targetId, targetLevelOf(targetId));
                       if (!duration) return false;
                       const elapsed = evaluateSanctuaryElapsedMs({
                         now,
@@ -1042,8 +1054,7 @@ export function useConsumableCard(
                       }
                       if (targetId === "008") {
                         const fish = Math.max(0, Math.floor(Number(targetEntry.custom?.fishCount) || 0));
-                        const staged = Number((targetEntry.custom?.stagedValue as { units?: unknown } | undefined)?.units) || 0;
-                        return fish > 0 && fish + Math.max(0, staged) + Math.floor(elapsed / interval) * 2 < 24;
+                        return fish > 0 && stagedOutput("008", targetEntry, now, interval, 1).fish < POND_CAP;
                       }
                       if (targetId === "059") {
                         const stored = Math.min(20, Math.floor((Number(targetEntry.custom?.storedMin) || 0) + elapsed / (2 * MIN_MS)));
@@ -1100,7 +1111,7 @@ export function useConsumableCard(
         statusText = `撕下影武者套票，「美肌温泉」热气大幅蓄满！`;
       } else if (PAUSE_PRESERVE_CARD_IDS.has(targetId)) {
         const custom = { ...(w.custom || {}) };
-        const boostMs = sanctuaryBoostMs(targetId, boostRatio);
+        const boostMs = sanctuaryBoostMs(targetId, boostRatio, targetLevelOf(targetId));
         custom.pausedElapsedMs = (Number(custom.pausedElapsedMs) || 0) + boostMs;
         if (targetId >= "037" && targetId <= "045") {
           const eggSteps = Math.max(4, Math.round(EGG_HATCH_EXP * boostRatio));

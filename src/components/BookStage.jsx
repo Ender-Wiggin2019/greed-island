@@ -51,7 +51,6 @@ import {
   evaluateBookDeck,
 } from "../book-engine";
 import { BOOK_MAX_PAGES } from "../domain/book-limits.ts";
-import { computeCardLevelById, getCardGrowthSpec, resolveCardLevelValue } from "../cards/core/growth-curves.ts";
 import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
 import { acceptsDirectBoost, evaluateBookPipeline } from "../domain/book-pipeline.ts";
 import { evaluateActiveBuffs, supportsPrimaryBoost, ticketDiscount } from "../domain/widgets-engine.ts";
@@ -786,32 +785,8 @@ export default function BookStage({
     [adventure?.growth],
   );
 
-  /* ---------- 014 断缘剪影板 (from the committed deck, so a drag preview never reflows the page) ---------- */
-  const severView = useMemo(() => {
-    const fallback = committedEval.sever || adventure?.sever || { active: false, slots: 0, level: 1, exp: 0, nextExp: null, cards: [] };
-    if (Number(bookState?.schemaVersion) < 6) return fallback;
-    const active = Boolean(adventure?.sever?.active || committedEval.sever?.active);
-    const exp014 = Math.max(0, Math.floor(Number(bookState?.cardExp?.["014"]) || 0));
-    const lv014 = computeCardLevelById("014", exp014);
-    const spec014 = getCardGrowthSpec("014");
-    const baseSlots014 = Math.round(resolveCardLevelValue("014", lv014.level, 2));
-    const slots014 = active ? Math.max(Number(adventure?.sever?.slots) || 0, Number(committedEval.sever?.slots) || 0, baseSlots014) : 0;
-    return {
-      ...fallback,
-      active,
-      slots: slots014,
-      level: lv014.level,
-      exp: lv014.exp,
-      nextExp: lv014.nextExp,
-      stepCopies: lv014.stepCopies,
-      stepNeed: lv014.stepNeed,
-      progress: lv014.progress,
-      thresholds: spec014.thresholds,
-      slotCounts: spec014.values,
-      cards: Array.isArray(bookState?.severed) ? bookState.severed.slice(0, slots014) : (fallback.cards || []),
-    };
-  }, [adventure?.sever, bookState?.cardExp, bookState?.schemaVersion, bookState?.severed, committedEval.sever]);
-  const severOn = Boolean(severView.active);
+  const severView = committedEval.sever || adventure?.sever || { active: false, slots: 0, cards: [] };
+  const severOn = Number(bookState?.schemaVersion) < 6 && Boolean(severView.active);
   const severSlots = Math.max(1, Number(severView.slots) || 1);
   const baseSeverCards = useMemo(() => {
     const src = Number(bookState?.schemaVersion) >= 6

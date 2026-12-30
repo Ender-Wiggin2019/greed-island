@@ -12,12 +12,12 @@ import {
   evaluateActiveBuffs,
   evaluateWidgetViews,
   resolveCardLevelDisplay,
-  resolveGenieCardWishPlan,
   type WidgetEngineBookState,
 } from "../domain/widgets-engine.ts";
 import { isChameleonMimicableCard } from "../domain/card-tags.ts";
 import { getCatalogCard } from "../domain/cards-catalog.ts";
-import { computeCardLevelById } from "../cards/core/growth-curves.ts";
+import { eggProgressOf } from "../domain/growth-credit.ts";
+import { computeCardLevelById, getCardGrowthSpec } from "../cards/core/growth-curves.ts";
 import { CONSUMABLE_SPECS, collectSlimmingAppliedIds, computeRepairDurationMs, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
 import { SLIMMING_POTION_ID } from "../domain/book-limits.ts";
 import { normalizeBookPresets } from "../domain/book-presets.ts";
@@ -275,32 +275,52 @@ export default function LiveWorkbench({
   }, [altCardIds, buffEval.pipeline.byCardId, buffEval.widgetSpeedMult, cardsById, collectionMap, owned, ownedCardIds, safeBook.consumables]);
 
   const severableCards = useMemo(() => {
-    const severedSet = new Set(Array.isArray(safeBook.severed) ? safeBook.severed : []);
-    const list: Array<{ cardId: string; name: string; severed: boolean; rank?: string; number?: string; hasAltArt?: boolean }> = [];
+    const list: Array<{
+      cardId: string;
+      name: string;
+      severed: boolean;
+      rank?: string;
+      number?: string;
+      hasAltArt?: boolean;
+      normalCopies: number;
+      altCopies: number;
+      copies: number;
+      currentExp: number;
+      maxExp: number;
+      expGain: number;
+    }> = [];
     for (const cid of ownedCardIds) {
       const card = cardsById?.get(cid);
-      if (!card || card.type !== "slot" || RESERVED_EVENT_CARD_IDS.has(cid)) continue;
+      const normalCopies = Math.max(0, Number(collectionMap[`${cid}|normal`] || 0));
+      const altCopies = Math.max(0, Number(collectionMap[`${cid}|alt`] || 0));
+      const copies = normalCopies + altCopies;
+      const spec = getCardGrowthSpec(cid);
+      const currentExp = Math.max(Math.floor(Number(safeBook.cardExp?.[cid]) || 0), spec?.hatchExp ? Math.floor(eggProgressOf(safeBook, cid)) : 0);
+      const maxExp = spec?.maxExp ?? 0;
+      if (!card || !isGameDeckCard(card) || RESERVED_EVENT_CARD_IDS.has(cid) || isLockedByRepairShop(safeBook, cid)) continue;
+      if (copies < 2 || !spec || currentExp >= maxExp) continue;
       list.push({
         cardId: cid,
         name: card.name,
-        severed: severedSet.has(cid),
+        severed: false,
         rank: card.rank,
         number: card.number,
         hasAltArt: altCardIds.has(cid),
+        normalCopies,
+        altCopies,
+        copies,
+        currentExp,
+        maxExp,
+        expGain: Math.min(2 + (buffEval.growthExpBonusByCardId[cid] ?? 0), maxExp - currentExp),
       });
     }
     return list;
-  }, [altCardIds, cardsById, ownedCardIds, safeBook.severed]);
+  }, [altCardIds, cardsById, collectionMap, ownedCardIds, safeBook, buffEval]);
 
   const activeDrawerView = useMemo(
     () => (activeDrawerCardId ? views.find((v) => v.cardId === activeDrawerCardId) ?? null : null),
     [activeDrawerCardId, views],
   );
-  const genieWishPlan = useMemo(
-    () => resolveGenieCardWishPlan(safeBook, ownedCardIds, altCardIds),
-    [altCardIds, ownedCardIds, safeBook],
-  );
-
   async function dispatchInteract(payload: WidgetInteractionPayload, source: HTMLElement | null) {
     if (busyCardId) return;
     setBusyCardId(payload.cardId);
@@ -469,7 +489,6 @@ export default function LiveWorkbench({
           slimmedCardIds={activeDrawerView.cardId === SLIMMING_POTION_ID ? collectSlimmingAppliedIds(safeBook) : undefined}
           damagedConsumables={damagedConsumables}
           severableCards={severableCards}
-          genieWishPlan={activeDrawerView.cardId === "015" ? genieWishPlan : undefined}
           unlockedPacks={unlockedPacks}
           walletCoins={walletCoins}
           busy={Boolean(busyCardId)}

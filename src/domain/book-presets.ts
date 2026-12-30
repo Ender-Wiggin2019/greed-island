@@ -26,6 +26,7 @@ import type {
 } from "./types.ts";
 import { PAUSE_PRESERVE_CARD_IDS } from "./card-tags.ts";
 import { readChargeAccrualLedger } from "./accrual-ledger.ts";
+import { LEGACY_POND_CAP, POND_CAP, POND_LEGACY_MODE, pondFishAfterCycles, pondGrowthMode } from "./staged-production.ts";
 import { cardRegistry, preserveCooldownUntil } from "../cards/index.ts";
 
 /** Global 3-minute deck swap cooldown removed in v6 for fluid combo play. */
@@ -68,7 +69,6 @@ export const TIMED_OUTPUT_CARD_IDS: ReadonlySet<string> = new Set([
   "097",
   "099",
   "003",
-  "015",
   "023",
   "059",
   "060",
@@ -447,9 +447,14 @@ export function commitBookPresetDraft(
     if (item.cardId === "008") {
       const fishCount = Math.max(0, Math.floor(Number(nextCustom.fishCount) || 0));
       if (fishCount > 0 && interval && item.reason === "removed") {
-        const maxFish = accrual?.maxCustomValue ?? 24;
-        const growth = accrual?.customGrowthPerCycle ?? 2;
-        const grown = Math.min(maxFish, fishCount + Math.floor(elapsed / interval) * growth);
+        const growthMode = pondGrowthMode({ cardId: "008", custom: nextCustom });
+        const maxFish = growthMode === POND_LEGACY_MODE
+          ? LEGACY_POND_CAP
+          : (accrual?.maxCustomValue ?? POND_CAP);
+        const grown = pondFishAfterCycles(fishCount, Math.floor(elapsed / interval), {
+          maxFish,
+          mode: growthMode,
+        });
         nextCustom.fishCount = grown;
       }
     } else if (item.cardId === "059") {
@@ -480,6 +485,23 @@ export function commitBookPresetDraft(
     };
   }
 
+  // 014/015 are manual two-hour workbench actions, not passive timed output.
+  // Anchor the first placement once, while preserving an existing entry (and
+  // therefore any already-earned charge) across removal/re-add and reorder.
+  for (const cardId of ["014", "015"]) {
+    if (!diff.addedIds.includes(cardId) || bookState.widgets[cardId]) continue;
+    bookState.widgets[cardId] = {
+      cardId,
+      progress: 0,
+      charges: 0,
+      accrualAt: now,
+      cooldownUntil: now + 2 * 60 * 60_000,
+      lastTriggeredAt: 0,
+      hatched: false,
+      custom: {},
+    };
+  }
+
   // A kept short-cycle card can still have changed speed when an aura moves,
   // disappears, or is inserted to its left. Bake whole old-deck cycles now and
   // carry only the fractional remainder into the new interval. Without this
@@ -500,10 +522,15 @@ export function commitBookPresetDraft(
 
       if (cardId === "008") {
         const fishCount = Math.max(0, Math.floor(Number(nextCustom.fishCount) || 0));
-        const maxFish = accrual.maxCustomValue ?? 24;
-        const growth = accrual.customGrowthPerCycle ?? 2;
+        const growthMode = pondGrowthMode({ cardId: "008", custom: nextCustom });
+        const maxFish = growthMode === POND_LEGACY_MODE
+          ? LEGACY_POND_CAP
+          : (accrual.maxCustomValue ?? POND_CAP);
         if (fishCount > 0) {
-          nextCustom.fishCount = Math.min(maxFish, fishCount + Math.floor(elapsed / oldInterval) * growth);
+          nextCustom.fishCount = pondFishAfterCycles(fishCount, Math.floor(elapsed / oldInterval), {
+            maxFish,
+            mode: growthMode,
+          });
         }
         const fishFull = Math.max(0, Math.floor(Number(nextCustom.fishCount) || 0)) >= maxFish;
         const remainder = fishFull ? 0 : Math.floor((elapsed % oldInterval) * nextInterval / oldInterval);

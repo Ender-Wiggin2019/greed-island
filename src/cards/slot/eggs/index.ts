@@ -5,7 +5,7 @@
  *  - Widget manifests (effectLine, cooldownMs, maxLevel, accent)
  *  - Pre-hatch hazy omens (zero spoilers!)
  *  - Post-hatch Master Egg buffs
- *  - 007 Pregnancy Stone 12h sanctuary loop
+ *  - 007 Pregnancy Stone 6h sanctuary loop
  * ============================================================================ */
 
 import type { ActiveBuffAccent } from "../../../domain/types.ts";
@@ -145,16 +145,16 @@ export const EGG_CARDS: readonly CardDefinition[] = Object.freeze([
       accent: "violet",
       icon: "egg",
       isTimedOutput: true,
-      cooldownMs: 12 * HOUR_MS,
+      cooldownMs: 6 * HOUR_MS,
       actionLabel: "诞下",
-      effectLine: "每 12 小时孕育 1 张 A/S 级指定卡牌（满级必定产出 S 级）",
+      effectLine: "每 6 小时孕育 1 张 A/S 级指定卡牌（满级必定产出 S 级）",
     }),
     eggIncubation: {
       isMasterEgg: false,
       hazyOmens: ["石心泛起温润脉动", "星尘在石纹间流转", "秘宝气息已近满溢"],
     },
     sanctuary: {
-      durationMs: 12 * HOUR_MS,
+      durationMs: 6 * HOUR_MS,
       pauseOnRemove: true,
     },
     presentation: {

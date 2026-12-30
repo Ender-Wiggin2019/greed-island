@@ -23,6 +23,7 @@ import { bossMedals } from "../experiments/nen-arena/achievements.js";
 import {
   MAX_BOOK_CARDS,
   applyDeckChange,
+  basePagesFor,
   applySever,
   cardMaxAffixSlots,
   createEmptyBookState,
@@ -81,8 +82,9 @@ import { repeatedChance } from "./domain/effect-scaling.ts";
 import { pocketQuote } from "./domain/production-preview.ts";
 import { buildHarvestPreview, isModernHarvestSource, mergeHarvestPreviewIntoEvaluation } from "./domain/harvest-preview.ts";
 import { normalizeWidgetAccrualLedgers, readChargeAccrualLedger } from "./domain/accrual-ledger.ts";
+import { LEGACY_POND_CAP, POND_CAP, POND_LEGACY_MODE, pondFishAfterCycles, pondGrowthMode } from "./domain/staged-production.ts";
 import { MAX_LUCK, TEN_DRAW_PACK, clampLuck, computeNextLuck, drawPack, eligibleCards, findPackConfig } from "./game-rules.js";
-import { carryExperience, creditCardExperience, eggProgressOf } from "./domain/growth-credit.ts";
+import { carryExperience, creditCardExperience, creditFixedExperience, eggProgressOf } from "./domain/growth-credit.ts";
 import {
   computeCardLevelById,
   EGG_HATCH_EXP,
@@ -103,6 +105,7 @@ import {
   CARD_GROWTH_VERSION,
   duplicateExpForVariant,
   migrateLegacyExpToCopies,
+  migrateV3CopiesToV4,
   migrateV6CopiesToCurrent,
   overflowCoinRefundByRank,
 } from "./domain/cards-catalog.ts";
@@ -222,6 +225,8 @@ import {
   resolveOnboardingPackOverride,
   resolveOnboardingStage,
 } from "./domain/onboarding-script.ts";
+
+const HOUR_MS = 60 * 60 * 1000;
 
 export const DUEL_VISIBLE_CARD_IDS = new Set([
   ...ARMORY_TAG_IDS,
@@ -557,14 +562,14 @@ function spellContext({ bookState, collection, catalog, catalogById, coins, owne
     walletCoins: Math.max(0, int(coins)),
     basePages: ev?.baseSlots || 3,
   });
-  const severActive = Boolean(buffEval.pipeline?.slots?.some((s) => s.active && (s.mimicCardId ?? s.cardId) === "014") || ev?.sever?.active);
+  const isV6 = Number(bookState?.schemaVersion) >= 6;
+  const severActive = !isV6 && Boolean(buffEval.pipeline?.slots?.some((s) => s.active && (s.mimicCardId ?? s.cardId) === "014") || ev?.sever?.active);
   const severed = severActive ? (Array.isArray(bookState?.severed) ? bookState.severed.slice(0, buffEval.severCap) : []) : [];
   const regularCards = catalogList(catalog, catalogById).filter((c) => isRegularCard(c, { severed }) && (c.type === "slot" || c.type === "item"));
   const revengeReadyV6 = Boolean(
     buffEval.pipeline?.slots?.some((s) => s.active && (s.mimicCardId ?? s.cardId) === "055") &&
       (Number(bookState?.widgets?.["055"]?.custom?.grudge) || 0) >= 3,
   );
-  const isV6 = Number(bookState?.schemaVersion) >= 6;
   const duelBonusCoins = {
     ...((!isV6 && ev?.battleMods?.duelBonusCoins && typeof ev.battleMods.duelBonusCoins === "object")
       ? ev.battleMods.duelBonusCoins
@@ -608,7 +613,7 @@ function spellContext({ bookState, collection, catalog, catalogById, coins, owne
     ...(buffEval.doubleCastZeroAlert ? { doubleCastZeroAlert: true } : {}),
     ...(buffEval.duelBonusCoins?.["094"] ? { stealBonusCoins: Math.max(Number(ev?.battleMods?.stealBonusCoins) || 0, buffEval.duelBonusCoins["094"]) } : {}),
     duelBonusCoins,
-    ...(buffEval.soulEscapeLuck > 0 ? { soulEscapeLuck: buffEval.soulEscapeLuck } : {}),
+    ...(buffEval.soulEscapePct > 0 ? { soulEscapePct: buffEval.soulEscapePct } : {}),
     // The Book/session view keeps a legacy 10-point fallback for callers with
     // no 084 equipped.  Only an equipped paladin may feed luck into duel
     // reflection; otherwise ordinary 1004 reflection would mint that fallback.
@@ -956,16 +961,61 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   );
   bookState.cardAdjustmentNotices = prepareCardAdjustmentNotices(raw?.cardAdjustmentNotices, owned);
 
-  // One-time copy-growth migration (v1/v2 -> v3 unified 7-level / SS 3-level curves + 066 native expand).
+  // One-time growth migration. v1/v2 first normalize into the v3 copy meter;
+  // v3 then receives the lossless 2x v4 experience-unit conversion. Keeping
+  // those phases distinct is important for 017: its old 12-point maximum must
+  // become 24 (the preserved old Lv.3 point), not be remapped to v4 Lv.7.
   const prevSchema = int(raw?.schemaVersion ?? bookState.schemaVersion);
   const prevGrowthVersion = int(raw?.growthVersion ?? bookState.growthVersion);
   const effectiveAlts = effectiveAltSet(physicalAlts, bookState);
+  // Pre-v4 saves stored 008's live school only as a raw fish counter. Mark an
+  // unfinished old batch explicitly before the growth migration so 2/4/8/16
+  // (and other sub-24 linear checkpoints) cannot be mistaken for new doubling
+  // output. New v4+ raw counters 32/128/2048 remain untouched.
+  if (prevGrowthVersion < CARD_GROWTH_VERSION) {
+    const pond = bookState.widgets?.["008"];
+    const fishCount = Math.max(0, Math.floor(Number(pond?.custom?.fishCount) || 0));
+    const hasStagedValue = pond?.custom && Object.hasOwn(pond.custom, "stagedValue");
+    const hasExplicitMode = pond?.custom && Object.hasOwn(pond.custom, "growthMode");
+    if (pond && fishCount >= ECONOMY.pondSeed && fishCount <= LEGACY_POND_CAP && !hasStagedValue && !hasExplicitMode) {
+      pond.custom = { ...(pond.custom || {}), growthMode: POND_LEGACY_MODE };
+    }
+  }
   if (prevGrowthVersion < CARD_GROWTH_VERSION) {
     for (const [cid, expVal] of Object.entries(bookState.cardExp)) {
       const hatched = Boolean(bookState.widgets?.[cid]?.hatched);
-      bookState.cardExp[cid] = prevSchema < 6
-        ? migrateLegacyExpToCopies(int(expVal), undefined, false, cid, hatched)
-        : migrateV6CopiesToCurrent(int(expVal), undefined, false, cid, prevGrowthVersion, hatched);
+      const v3Exp = prevGrowthVersion < 3
+        ? (prevSchema < 6
+          ? migrateLegacyExpToCopies(int(expVal), undefined, false, cid, hatched)
+          : migrateV6CopiesToCurrent(int(expVal), undefined, false, cid, prevGrowthVersion, hatched))
+        : int(expVal);
+      bookState.cardExp[cid] = migrateV3CopiesToV4(v3Exp, cid, { hatched });
+    }
+    // carryExperience stores sub-unit progress as an integer remainder out of
+    // 1000. Scale that remainder too, carrying a whole new unit into cardExp
+    // when 2x crosses the thousand boundary (e.g. 500 -> +1, remainder 0).
+    if (bookState.counters && typeof bookState.counters === "object") {
+      for (const [key, rawRemainder] of Object.entries(bookState.counters)) {
+        if (!key.startsWith("growth:")) continue;
+        const remainder = Math.max(0, Math.trunc(Number(rawRemainder) || 0));
+        const scaled = remainder * 2;
+        const carry = Math.floor(scaled / 1000);
+        const nextRemainder = scaled % 1000;
+        const cid = key.slice("growth:".length);
+        if (carry > 0) bookState.cardExp[cid] = Math.max(0, int(bookState.cardExp[cid])) + carry;
+        if (nextRemainder > 0) bookState.counters[key] = nextRemainder;
+        else delete bookState.counters[key];
+      }
+    }
+    // Egg warmth can live only in the widget record on old saves. Scale that
+    // source too, otherwise a partially warmed egg would lose half its cells
+    // when its cardExp entry is absent.
+    if (bookState.widgets && typeof bookState.widgets === "object") {
+      for (const [cid, entry] of Object.entries(bookState.widgets)) {
+        if (!MASTER_EGG_SET.has(String(cid)) || !entry || typeof entry !== "object" || entry.hatched) continue;
+        const progress = Math.max(0, Number(entry.progress) || 0);
+        entry.progress = Math.min(EGG_HATCH_EXP, Number((progress * 2).toFixed(3)));
+      }
     }
     if (prevGrowthVersion < 3) {
       migrateLegacySlimmingOverlays(bookState, effectiveAlts);
@@ -985,13 +1035,17 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   // Ensure every equipped long-cycle sanctuary/egg has an accrual anchor so passive progress never stays stuck at 0.
   for (const cid of bookState.deck || []) {
     const id = String(cid);
-    if ((PAUSE_PRESERVE_CARD_IDS.has(id) || MASTER_EGG_SET.has(id)) && !bookState.widgets[id]) {
+    if ((PAUSE_PRESERVE_CARD_IDS.has(id) || MASTER_EGG_SET.has(id) || id === "014" || id === "015") && !bookState.widgets[id]) {
+      // 014/015 begin charging when first placed in Book!. Existing entries
+      // are deliberately left untouched so a removal/re-add cannot erase an
+      // already earned charge or historical cooldown.
+      const initialCooldownUntil = id === "014" || id === "015" ? now + 2 * HOUR_MS : 0;
       bookState.widgets[id] = {
         cardId: id,
         progress: 0,
         charges: 0,
         accrualAt: now,
-        cooldownUntil: 0,
+        cooldownUntil: initialCooldownUntil,
         lastTriggeredAt: 0,
         hatched: false,
         custom: { pausedElapsedMs: 0, isPaused: false },
@@ -1201,6 +1255,7 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
           eventPositiveBias: buffEval.eventPositiveBias,
           eventRewardMult: buffEval.eventRewardMult,
           rareStoryWeightMult: buffEval.rareStoryWeightMult,
+          growthExpBonusByCardId: buffEval.growthExpBonusByCardId,
           eventGaugeThresholdMult: buffEval.eventGaugeThresholdMult,
           villagerCoinUnits: buffEval.villagerCoinUnits,
           hasIfTvPreview: buffEval.hasIfTvPreview,
@@ -1371,7 +1426,8 @@ export function rollDrawAffixes(bookState, draws, { alts, catalogById, random = 
 
 // The trade counter, card pool preview and pack draw share the same live 014 exclusions.
 function activeSeverBoard(bookState, evaluation, buffs) {
-  const active = Boolean(evaluation.sever?.active ||
+  const isV6 = Number(bookState?.schemaVersion) >= 6;
+  const active = !isV6 && Boolean(evaluation.sever?.active ||
     buffs.pipeline?.slots?.some(s => s.active && (s.mimicCardId ?? s.cardId) === "014"));
   const slots = active ? Math.max(evaluation.sever?.slots || 0, buffs.severCap || 0) : 0;
   return { active, slots, cards: Array.isArray(bookState?.severed) ? bookState.severed.slice(0, slots) : [] };
@@ -1681,7 +1737,8 @@ function cardRewards({
     const slot = buffs.pipeline.byCardId.get(id);
     const insight = slot?.active ? slot.subMods.growthMult : 1;
     const factor = buffs.growthExpMult * insight;
-    return carryExperience(bookState, id, base, factor);
+    const adjacencyBonus = Number(buffs.growthExpBonusByCardId?.[id]) || 0;
+    return carryExperience(bookState, id, base, factor, adjacencyBonus);
   };
   return (list, reserveNow = false) => {
     for (const draw of list) {
@@ -1716,13 +1773,13 @@ function cardRewards({
             const rawRefund = overflowCoinRefundByRank(card.rank, draw.variant === "alt" ? "alt" : "normal");
             const cap = draw.variant === "alt" ? maxOverflowRefundNormal * 3 : maxOverflowRefundNormal;
             const requested = Math.min(rawRefund, cap, overflowRefundBudget - overflowCoinsTotal);
-            const refund = reserveNow ? payReturn(bookState, requested) : requested;
+            const refund = !isDuplicate ? 0 : reserveNow ? payReturn(bookState, requested) : requested;
             overflowCoinsTotal += refund;
             draw.overflowRefundCoins = refund;
           } else {
             const gain = growth(cid, copies);
             const afterInfo = creditCardExperience(bookState, cid, gain);
-            draw.dupExpGain = gain;
+            draw.dupExpGain = afterInfo.gain;
             draw.leveledUp = afterInfo.level > beforeInfo.level;
             draw.newLevel = afterInfo.level;
           }
@@ -2245,7 +2302,10 @@ function absorbDelta(bookState, delta, { owned, alts, catalogById, now }) {
   const keep = { battlesWon: int(bookState.stats?.battlesWon), eventsDone: int(bookState.stats?.eventsDone) };
   for (const e of delta?.adventureEvents || []) {
     if (!BOOK_EVENT_KINDS.has(e.kind)) continue;
-    triggers.push(...onAdventureEvent(bookState, { kind: e.kind, amount: e.amount, now, ownedCardIds: owned, altCardIds: alts, catalogById }));
+    const growthExpBonusByCardId = e.kind === "growthBonus"
+      ? evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, basePages: basePagesFor(owned.size) }).growthExpBonusByCardId
+      : undefined;
+    triggers.push(...onAdventureEvent(bookState, { kind: e.kind, amount: e.amount, growthExpBonusByCardId, now, ownedCardIds: owned, altCardIds: alts, catalogById }));
   }
   if (bookState.stats) Object.assign(bookState.stats, keep);
   return triggers;
@@ -2309,7 +2369,7 @@ function rebindProductionAfterBookMutation(
   return afterBuffs;
 }
 
-function applyMapMinigameReward(bookState, total, byId, reward, siteSpec) {
+function applyMapMinigameReward(bookState, total, byId, reward, siteSpec, diceExperienceBonus) {
   if (!reward) return;
   const grantCard = Boolean(reward.firstClearForStage ?? reward.firstTimeChampion);
   if (grantCard) {
@@ -2362,17 +2422,12 @@ function applyMapMinigameReward(bookState, total, byId, reward, siteSpec) {
     const siteTitle = siteSpec ? siteSpec.name : "地图赛场";
     total.text = `再次制霸「${siteTitle}」！赢得卫冕奖金 +${int(reward.coins)} 金币！`;
   }
-  // Synergy with #025 Risky Dice: instead of colliding with an owned #025 card,
-  // clearing Dorias Casino channels resonance EXP (+2) into #025!
+  // Clearing the casino grants resonance to the recorded die.
   if (siteSpec?.id === "dorias_casino") {
     const owns025 = Boolean(bookState.catalogUnlocked?.includes("025") || reward.canonCardId === "025");
     if (owns025) {
-      if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
-      const prevExp = int(bookState.cardExp["025"]);
-      const maxExp = Math.max(0, int(getCardGrowthSpec("025")?.maxExp ?? 24));
-      const resonance = Math.min(2, Math.max(0, maxExp - prevExp));
+      const resonance = creditFixedExperience(bookState, "025", 4, diceExperienceBonus);
       if (resonance > 0) {
-        bookState.cardExp["025"] = prevExp + resonance;
         total.text = (total.text || "") + ` 「025 风险骰子」产生真骰共鸣，经验 +${resonance}！`;
       }
     }
@@ -2416,7 +2471,7 @@ function ensureMapFrameUnlockedForTrial(bookState, now) {
 
 function applyDesignatedTrialWinEffect(
   spec,
-  { bookState, total, byId, activeDeck = [], random = Math.random, eventGaugeThresholdMult = 1 },
+  { bookState, total, byId, activeDeck = [], growthExpBonusByCardId = {}, random = Math.random, eventGaugeThresholdMult = 1 },
 ) {
   const eff = spec?.winEffect;
   if (!eff) return [];
@@ -2430,21 +2485,12 @@ function applyDesignatedTrialWinEffect(
     parts.push(`奇运 +${int(eff.luck)}`);
   }
   if (int(eff.exp) > 0) {
-    if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
-    const deckCandidates = (activeDeck.length > 0 ? activeDeck : Array.isArray(bookState.deck) ? bookState.deck : [])
-      .map(String)
-      .filter((cid) => byId.has(cid) && byId.get(cid)?.type !== "spell" && byId.get(cid)?.type !== "gm");
-    if (deckCandidates.length > 0) {
-      if (eff.expAll) {
-        for (const cid of deckCandidates) {
-          bookState.cardExp[cid] = Math.max(0, int(bookState.cardExp[cid])) + int(eff.exp);
-        }
-        parts.push(`出战页 ${deckCandidates.length} 张卡经验 +${int(eff.exp)}`);
-      } else {
-        const picked = deckCandidates[Math.floor((typeof random === "function" ? random() : Math.random()) * deckCandidates.length)];
-        bookState.cardExp[picked] = Math.max(0, int(bookState.cardExp[picked])) + int(eff.exp);
-        parts.push(`「${byId.get(picked)?.name || picked}」经验 +${int(eff.exp)}`);
-      }
+    const candidates = activeDeck.filter(cid =>
+      byId.has(cid) && getCardGrowthSpec(cid) && !computeCardLevelById(cid, int(bookState.cardExp?.[cid])).maxed);
+    const targets = eff.expAll ? candidates : candidates.length ? [candidates[Math.floor(random() * candidates.length)]] : [];
+    for (const cid of targets) {
+      const gain = creditFixedExperience(bookState, cid, eff.exp, growthExpBonusByCardId[cid]);
+      if (gain) parts.push(`「${byId.get(cid)?.name || cid}」经验 +${gain}`);
     }
   }
   if (Array.isArray(eff.spellPool) && eff.spellPool.length > 0) {
@@ -2754,6 +2800,14 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
 
     case "book/sever": {
       const cardId = String(input.cardId || "");
+      if (Number(bookState?.schemaVersion) >= 6) {
+        throw ruleError(
+          "LEGACY_WIDGET_ROUTE_DISABLED",
+          "旧版断缘入口已停用，请从工作台打开 014 断缘之剪。",
+          409,
+          { action: "widgets/interact", cardId: "014" },
+        );
+      }
       const on = input.on !== false;
       if (on && !owned.has(cardId) && !byId.has(cardId)) throw ruleError("SEVER_INVALID", "没有这张卡", 400);
       const severBuffs = Number(bookState?.schemaVersion) >= 6
@@ -2784,6 +2838,14 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     }
 
     case "genie/wish": {
+      if (Number(bookState?.schemaVersion) >= 6) {
+        throw ruleError(
+          "LEGACY_WIDGET_ROUTE_DISABLED",
+          "旧版许愿入口已停用，请从工作台打开 015 任性魔神。",
+          409,
+          { action: "widgets/interact", cardId: "015" },
+        );
+      }
       const delta = genieWish(bookState, { choice: input.choice, cardId: input.cardId ?? null, affixId: input.affixId ?? null }, sctx);
       mergeInto(total, delta);
       response = { wish: delta.wish };
@@ -2825,11 +2887,11 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
             onConsumableCardDrawn(bookState, cid, { variant: granted.variant, capacityBonus: cSub.capacityBonus });
           }
           if (isDup || granted.variant === "alt") {
-            const gain = duplicateExpForVariant(granted.variant === "alt" ? "alt" : "normal");
+            const baseGain = duplicateExpForVariant(granted.variant === "alt" ? "alt" : "normal");
             const prevExp = Math.max(0, Math.floor(Number(bookState.cardExp[cid]) || 0));
             const cardIsEgg = hasCardTag(cid, "egg");
             const beforeHatched = cardIsEgg && Boolean(
-              bookState.widgets?.[cid]?.hatched || prevExp >= 12,
+              bookState.widgets?.[cid]?.hatched || prevExp >= EGG_HATCH_EXP,
             );
             const beforeInfo = computeCardLevelById(
               cid,
@@ -2837,7 +2899,9 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
               cardIsEgg ? { hatched: beforeHatched } : undefined,
             );
             if (!beforeInfo.maxed) {
-              const afterInfo = creditCardExperience(bookState, cid, gain);
+              const adjacentBonus = spellBuffsBefore.growthExpBonusByCardId[cid] ?? 0;
+              const afterInfo = creditCardExperience(bookState, cid, baseGain + adjacentBonus);
+              granted.dupExpGain = afterInfo.gain;
               granted.leveledUp = afterInfo.level > beforeInfo.level;
               granted.newLevel = afterInfo.level;
             }
@@ -2999,7 +3063,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
           if (!bookState.catalogAltUnlocked.includes(gid)) bookState.catalogAltUnlocked.push(gid);
         }
-        if (isConsumableCard(gid)) {
+        if (isConsumableCard(gid) && wRes.meta?.blessedAltCardId !== gid) {
           const cSub = evaluateCardSubAffixMods(bookState.v5Affixes?.[gid], g.variant === "alt" || alts.has(gid));
           onConsumableCardDrawn(bookState, gid, { variant: g.variant, capacityBonus: cSub.capacityBonus });
         }
@@ -3079,6 +3143,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         eventPositiveBias: eBuffs.eventPositiveBias,
         eventRewardMult: eBuffs.eventRewardMult,
         rareStoryWeightMult: eBuffs.rareStoryWeightMult,
+        growthExpBonusByCardId: eBuffs.growthExpBonusByCardId,
         eventGaugeThresholdMult: eBuffs.eventGaugeThresholdMult,
         villagerCoinUnits: eBuffs.villagerCoinUnits,
         hasIfTvPreview: eBuffs.hasIfTvPreview,
@@ -3739,6 +3804,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           eventPositiveBias: cBuffs.eventPositiveBias,
           eventRewardMult: cBuffs.eventRewardMult,
           rareStoryWeightMult: cBuffs.rareStoryWeightMult,
+          growthExpBonusByCardId: cBuffs.growthExpBonusByCardId,
           eventGaugeThresholdMult: cBuffs.eventGaugeThresholdMult,
           villagerCoinUnits: cBuffs.villagerCoinUnits,
           hasIfTvPreview: cBuffs.hasIfTvPreview,
@@ -4133,7 +4199,12 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         response = { roundLog: played.roundLog, ended: played.ended, won: played.won };
       }
       bookState.islandMap = played.state;
-      if (played.reward) applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec(siteId));
+      if (played.reward) {
+        const bonus = siteId === "dorias_casino"
+          ? evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, basePages: ev.baseSlots }).growthExpBonusByCardId["025"]
+          : 0;
+        applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec(siteId), bonus);
+      }
       const postFacts = {
         ...pFacts,
         catalogUnlocked: bookState.catalogUnlocked,
@@ -4338,6 +4409,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           total,
           byId,
           activeDeck: winActiveDeck,
+          growthExpBonusByCardId: winBuffs.growthExpBonusByCardId,
           random,
           eventGaugeThresholdMult: winBuffs.eventGaugeThresholdMult,
         });
@@ -4642,7 +4714,8 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
     shortCycleByCardId.set(cardId, {
       oldIntervalMs: effectiveShortAccrualIntervalMs(cardId, bookState, prevBuffs, alts),
       nextIntervalMs: effectiveShortAccrualIntervalMs(cardId, bookState, nextBuffs, alts),
-      maxCharges: cardId === "006" ? 6 : cardId === "008" ? 24 : treasuryCapacity(cardId, prevBuffs),
+      maxCharges: cardId === "006" ? 6 : cardId === "008" ? POND_CAP : treasuryCapacity(cardId, prevBuffs),
+      ...(cardId === "008" ? { maxCustomValue: POND_CAP } : {}),
     });
   }
   const speedByCardId = new Map();
@@ -4860,9 +4933,14 @@ export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collecti
             if (wid === "008") {
               const fish = Math.max(0, Math.floor(Number(w.custom?.fishCount) || 0));
               if (fish > 0) {
-                const grown = Math.min(24, fish + Math.floor(elapsed / oldInt) * 2);
+                const growthMode = pondGrowthMode(w);
+                const maxFish = growthMode === POND_LEGACY_MODE ? LEGACY_POND_CAP : POND_CAP;
+                const grown = pondFishAfterCycles(fish, Math.floor(elapsed / oldInt), {
+                  maxFish,
+                  mode: growthMode,
+                });
                 w.custom = { ...(w.custom || {}), fishCount: grown };
-                w.accrualAt = grown >= 24 ? now : now - Math.floor(((elapsed % oldInt) / oldInt) * nextInt);
+                w.accrualAt = grown >= maxFish ? now : now - Math.floor(((elapsed % oldInt) / oldInt) * nextInt);
               }
             } else {
               const maxCap = wid === "006" ? 6 : treasuryCapacity(wid, prevBuffs, w);

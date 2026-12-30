@@ -20,7 +20,7 @@ import {
   hasCardTag,
 } from "../../domain/card-tags.ts";
 import { eggProgressOf } from "../../domain/growth-credit.ts";
-import { EGG_HATCH_EXP } from "../../cards/core/growth-curves.ts";
+import { EGG_HATCH_EXP, resolveCardEffectLine } from "../../cards/core/growth-curves.ts";
 import { isConsumableCard } from "../../domain/consumables.ts";
 
 const ARMORY_FILTER_IDS = new Set([
@@ -105,6 +105,7 @@ export function specMatches(spec, filter, expand = false, cardId = null) {
   if (TAG_FILTER_IDS.has(filter)) return Boolean(cardId && hasCardFilterTag(String(cardId), filter));
   if (filter === "mult" && cardId && hasCardTag(String(cardId), "creature")) return true;
   if (filter === "page" && cardId && SPACE_CARD_IDS.has(String(cardId))) return true;
+  if (filter === "growth" && (cardId === "014" || cardId === "016")) return true;
   if (!spec) return filter === "page" && expand;
   const has = (o, k) => Boolean(o && o[k]);
   switch (filter) {
@@ -250,7 +251,7 @@ export function buildBinderEntries({
     const filterTags = discovered ? getCardFilterTagIds(id) : [];
     const spaceSources = [];
     if (expand) spaceSources.push("扩容词条");
-    if (id === "002") spaceSources.push("固定增加 4 页");
+    if (id === "002") spaceSources.push(resolveCardEffectLine(id, primary?.level ?? 1));
     if (id === "057") spaceSources.push("固定增加 2 页");
     if (id === "039") spaceSources.push("孵化后增加 2 页");
     if (id === "066") spaceSources.push("可为目标永久减免 1 页");

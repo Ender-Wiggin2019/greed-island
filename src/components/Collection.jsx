@@ -1,3 +1,4 @@
+import { EGG_HATCH_EXP } from "../cards/core/growth-curves.ts";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
@@ -227,7 +228,7 @@ export function CardDetail({
   const levelInfo = resolveCardLevelDisplay(card.id, book, livePipeline);
   const rawBookExp = Math.max(0, Math.floor(Number(book?.cardExp?.[card.id]) || 0));
   const primarySummary = getPrimaryAffixView(card, {
-    exp: levelInfo.isMasterEgg ? (levelInfo.hatched ? Math.max(12, rawBookExp) : levelInfo.eggProgress) : rawBookExp,
+    exp: levelInfo.isMasterEgg ? (levelInfo.hatched ? Math.max(EGG_HATCH_EXP, rawBookExp) : levelInfo.eggProgress) : rawBookExp,
     hasAltArt: hasAltAppearance,
     hatched: levelInfo.hatched,
     altBoost: book?.altPrimaryBoost,
@@ -277,7 +278,8 @@ export function CardDetail({
   let growthLine = "";
   if (ownsCard && primarySummary) {
     if (levelInfo.isMasterEgg && !levelInfo.hatched) {
-      growthLine = t("孵化进度 {cur}/12（破壳后可继续升级至 Lv.{max}）", {
+      growthLine = t("孵化进度 {cur}/{need}（破壳后可继续升级至 Lv.{max}）", {
+        need: EGG_HATCH_EXP,
         cur: levelInfo.eggProgress,
         max: primarySummary.maxLevel,
       });
@@ -479,7 +481,7 @@ export function CardDetail({
                 {ownsCard && (
                   <b className="dap-level">
                     {levelInfo.isMasterEgg && !levelInfo.hatched
-                      ? t("孵化 {cur}/12", { cur: levelInfo.eggProgress })
+                      ? t("孵化 {cur}/{need}", { cur: levelInfo.eggProgress, need: EGG_HATCH_EXP })
                       : levelInfo.isMasterEgg
                         ? t("觉醒 Lv.{lv}/{max}", { lv: primarySummary.level, max: primarySummary.maxLevel })
                         : `Lv.${primarySummary.level}/${primarySummary.maxLevel}`}

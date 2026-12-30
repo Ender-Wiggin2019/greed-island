@@ -128,9 +128,13 @@ registerDict({
   "大师蛋·商": { ja: "卵·商", en: "Egg · Trade" },
   "怀孕之石": { ja: "身重の石", en: "Pregnancy Stones" },
   "诞下": { ja: "誕生", en: "Deliver" },
-  "每 12 小时诞下一张 A/S 级稀有卡": {
-    ja: "12時間ごとに A / S ランクのレア指定カードを 1 枚生み出す",
-    en: "Yields one A or S rank Specified card every 12 hours",
+  "每 6 小时诞下一张 A/S 级稀有卡": {
+    ja: "6時間ごとに A / S ランクのレア指定カードを 1 枚生み出す",
+    en: "Yields one A or S rank Specified card every 6 hours",
+  },
+  "每 6 小时孕育 1 张 A/S 级指定卡牌（满级必定产出 S 级）": {
+    ja: "6時間ごとに A / S ランクの指定カードを 1 枚孕育（最大レベルは S 確定）",
+    en: "Gestates one A or S rank Specified card every 6 hours (guaranteed S at max level)",
   },
   "神隐之洞": { ja: "神隠しの洞", en: "Spirited Away Hollow" },
   "重铸": { ja: "再鍛造", en: "Reforge" },
@@ -249,7 +253,7 @@ registerDict({
     en: "Tracks your Luck Reserve and keeps a floor after Great Luck triggers",
   },
   "断缘之剪": { ja: "縁切り鋏", en: "Connection Severing Scissors" },
-  "剪卡": { ja: "カード除外", en: "Banish" },
+  "剪卡": { ja: "重複カードを1枚切断", en: "Clip 1 duplicate card" },
   "把不想抽到的卡移出卡池": {
     ja: "引きたくないカードを排出プールから除外できる",
     en: "Snip unwanted cards out of the pack pull pool",
@@ -367,11 +371,15 @@ registerDict({
     ja: "稚魚を放つと少しずつ増え、2 匹を超えたら収穫してコインに換金",
     en: "Stock fry and let them multiply; harvest surplus beyond 2 fish for Coins",
   },
+  "鱼群每 4 分钟翻倍，最多 2,048 尾。每尾可卖 7 金币。": {
+    ja: "魚群は毎 4 分で倍増し、最大 2,048 匹。魚ごとに 7 コイン。",
+    en: "The school doubles every 4 min, up to 2,048 fish. Each fish sells for 7 Coins.",
+  },
   "丰收之树": { ja: "豊作の樹", en: "Tree of Plenty" },
   "摇金果": { ja: "実を揺らす", en: "Shake Tree" },
-  "定时结出金果，摇满 6 颗还能获赠卡包券": {
-    ja: "定期的に金の果実が実り、6 個まとめて揺らすとパック券も獲得",
-    en: "Bears golden fruit over time; shaking 6 at once awards a Basic Pack voucher",
+  "定时结出金果，每颗产出 50 金币": {
+    ja: "定期的に金の果実が実り、1 個につき 50 コイン",
+    en: "Bears golden fruit over time; each fruit pays 50 Coins",
   },
   "回忆照相馆": { ja: "思い出写真館", en: "Perfect Memory Studio" },
   "回忆照相": { ja: "思い出写真館", en: "Memory Studio" },
@@ -720,6 +728,7 @@ registerDict({
   "今晚 0–7 点别打开游戏": { ja: "今夜 0〜7 時はゲームを閉じたままで", en: "Keep the game closed 0:00–7:00 tonight" },
 
   "支配者祝福 · 全书 +1 阶": { ja: "支配者の祝福 · 全体 +1 段階", en: "Ruler's Blessing · All +1 Tier" },
+  "支配者祝福 · 主效果 +1 级": { ja: "支配者の祝福 · 主効果 +1 レベル", en: "Ruler's Blessing · Primary effects +1 level" },
   "全书出战卡主效果与副词条同步提升 1 阶": {
     ja: "Book! 編成カードのメイン効果とサブ効果が 1 段階上昇",
     en: "Raises active Book! cards' primary effects and Sub-Affixes by 1 tier",

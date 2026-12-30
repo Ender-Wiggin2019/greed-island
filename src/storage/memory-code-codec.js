@@ -271,7 +271,9 @@ function writeCardExpSection(enc, schema, countsMap, ownedAnyIdx, cardExp) {
   if (allInOwnedGrowable && ownedGrowable.length > 0) {
     const residuals = ownedGrowable.map((g) => {
       const e = countsMap.get(g.id);
-      const pred = Math.min(g.maxExp, Math.max(0, e.normal - 1) + (e.normal > 0 ? 3 * e.alt : 3 * Math.max(0, e.alt - 1)));
+      const normalUnits = schema.subVersion >= 7 ? 2 : 1;
+      const altUnits = schema.subVersion >= 7 ? 6 : 3;
+      const pred = Math.min(g.maxExp, normalUnits * Math.max(0, e.normal - 1) + (e.normal > 0 ? altUnits * e.alt : altUnits * Math.max(0, e.alt - 1)));
       const actual = Math.floor(Number(expMap[g.id]) || 0);
       return actual - pred;
     });
@@ -334,7 +336,9 @@ function readCardExpSection(dec, schema, countsMap) {
     const ownedGrowable = schema.GROWABLE_SPECS.filter((g) => countsMap.has(g.id));
     for (const g of ownedGrowable) {
       const e = countsMap.get(g.id);
-      const pred = Math.min(g.maxExp, Math.max(0, e.normal - 1) + (e.normal > 0 ? 3 * e.alt : 3 * Math.max(0, e.alt - 1)));
+      const normalUnits = schema.subVersion >= 7 ? 2 : 1;
+      const altUnits = schema.subVersion >= 7 ? 6 : 3;
+      const pred = Math.min(g.maxExp, normalUnits * Math.max(0, e.normal - 1) + (e.normal > 0 ? altUnits * e.alt : altUnits * Math.max(0, e.alt - 1)));
       const sym = dec.getSymbol(MODELS.expRes);
       let r = 0;
       if (sym === 1) r = 1;
@@ -558,7 +562,7 @@ function writeBookStateBinary(enc, schema, book, countsMap, ownedAnyIdx, anchorM
   const bVer = Number(book.bookVersion) >= 2 ? Math.floor(Number(book.bookVersion)) : 2;
   const rVer = isSafeNonNegInt(book.rulesVersion) ? book.rulesVersion : 4;
   const sVer = isSafeNonNegInt(book.schemaVersion) ? book.schemaVersion : 6;
-  const defaultGrowthVersion = schema.subVersion >= 6 ? 3 : 2;
+  const defaultGrowthVersion = schema.subVersion >= 7 ? 4 : schema.subVersion >= 6 ? 3 : 2;
   const gVer = isSafeNonNegInt(book.growthVersion) ? book.growthVersion : defaultGrowthVersion;
   const stdVersions = bVer === 2 && rVer === 4 && sVer === 6 && gVer === defaultGrowthVersion;
   enc.putBit(stdVersions, 3600);
@@ -1513,7 +1517,7 @@ function readBookStateBinary(dec, schema, countsMap, ownedAnyIdx, anchorMs) {
   let bookVersion = 2;
   let rulesVersion = 4;
   let schemaVersion = 6;
-  let growthVersion = schema.subVersion >= 6 ? 3 : 2;
+  let growthVersion = schema.subVersion >= 7 ? 4 : schema.subVersion >= 6 ? 3 : 2;
   if (!dec.getBit(3600)) {
     bookVersion = dec.getVarUInt(999);
     rulesVersion = dec.getVarUInt(999);

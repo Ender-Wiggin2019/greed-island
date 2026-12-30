@@ -64,7 +64,7 @@ const GAUGE_UNITS: Record<string, { max: number; unit: string }> = {
   "098": { max: 100, unit: "" },
   "089": { max: 0, unit: "" },
   "006": { max: 6, unit: "阶" },
-  "008": { max: 24, unit: "尾" },
+  "008": { max: 2048, unit: "尾" },
   "076": { max: 0, unit: "" },
 };
 const TOOL_IDS = new Set(["035", "014", "091"]);
@@ -102,7 +102,7 @@ function intentFor(view: WidgetRuntimeView, instrument: InstrumentKind): TileInt
 function ribbonFor(view: WidgetRuntimeView, intent: TileIntent): string {
   const id = view.cardId;
   if (id === "025") return "可掷骰";
-  if (EGG_IDS.has(id) && id !== "007") return view.progressLabel.startsWith("12/") ? "可破壳" : "可温养";
+  if (EGG_IDS.has(id) && id !== "007") return view.actionLabel === "破壳" ? "可破壳" : "可温养";
   if (id === "007") return "可诞下";
   if (intent === "claim") return "可领取";
   return "可发动";

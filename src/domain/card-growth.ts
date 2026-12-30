@@ -7,7 +7,7 @@
  *  - Growth helpers = 往返明信片, 银犬, 黄莺糖, 虚拟餐厅…
  *
  * Curves and per-level values come strictly from `growth-curves.ts` (single
- * source of truth: D–S Lv.1→Lv.7, SS Lv.1→Lv.3, Master Eggs hatch 12 → Lv.1→Lv.7).
+ * source of truth: D–S Lv.1→Lv.7, SS Lv.1→Lv.3, Master Eggs hatch 24 → Lv.1→Lv.7).
  * Pure — no React, no state.
  * ========================================================================== */
 
@@ -28,8 +28,8 @@ const MASTER_EGG_SET: ReadonlySet<string> = new Set(EGG_WIDGET_IDS.filter((id) =
 
 /**
  * Birth Egg (007) hatches with its own animation.
- * Master Eggs (037–045) use the hatch overlay for 0..12 EXP, then report
- * permanent Lv.1 → Lv.7 growth once EXP exceeds 12!
+ * Master Eggs (037–045) use the hatch overlay for 0..24 EXP, then report
+ * permanent Lv.1 → Lv.7 growth once EXP exceeds 24!
  */
 export function isGrowthTracked(cardId: string, afterExp?: number): boolean {
   const id = String(cardId);
@@ -250,11 +250,11 @@ export function mergeGrowthEntries(pending: GrowthEntry[], incoming: GrowthEntry
 /** Rules copy for the first-growth guide and the 规则 tab (single source). */
 export const GROWTH_RULES = Object.freeze({
   steps: [
-    { key: "dup", title: "重复抽到同名卡", detail: "每多 1 张获得经验（高阶卡包经验更高）", tone: "sun" },
-    { key: "alt", title: "抽到全幅异画", detail: "一次 = 经验 +3，并解锁双副词条槽", tone: "pink" },
+    { key: "dup", title: "重复抽到同名卡", detail: "普通重复卡获得 2 点基础经验", tone: "sun" },
+    { key: "alt", title: "抽到全幅异画", detail: "获得 6 点基础经验，并解锁第二个副词条槽", tone: "pink" },
     { key: "feed", title: "成长卡牌喂经验", detail: "往返明信片、银犬、黄莺糖、虚拟餐厅…", tone: "sea" },
   ],
-  ladder: "D–S 级最高 Lv.7，SS 级最高 Lv.3（4 / 8 经验）；稀有度越高每级所需经验越多",
+  ladder: "点开卡牌，可查看升至下一级所需的经验和效果。",
   payoff: "每升一级都有明确数值提升，部分卡牌满级还解锁专属特权",
   overflow: "满级后再抽到同名卡，会自动折算为金币",
 });

@@ -24,11 +24,13 @@ import {
   computeCardLevelFromExp,
   overflowCoinRefundByRank,
 } from "./cards-catalog.ts";
+import { getCardGrowthSpec } from "../cards/core/growth-curves.ts";
 
 const catalogById = new Map(catalog.map((c) => [String(c.id), c]));
 const REGULAR_CARDS = catalog.filter((c) => c.type !== "gm");
 const SLOT_CARDS = REGULAR_CARDS.filter((c) => c.type === "slot");
 const SPELL_CARDS = REGULAR_CARDS.filter((c) => c.type === "spell");
+const MAX_022_EXP = getCardGrowthSpec("022")?.maxExp ?? 54;
 
 // Untyped JS module helpers (adventure-actions.js)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -212,17 +214,36 @@ test("Layer-3 Anti-Softlock Playthrough Bot: 100 seeds complete all 8 Main Story
         assert.ok(!triggerRes.response.battle, `Seed ${seed}: Entered battle despite having 0 battle spells!`);
       }
 
-      // Adversarial Stress Test #3 (step 25): acquire & deplete 032 黄莺糖 to 0 via real API -> stays in deck at 0/5 for 036 recovery + permanent dex unlock!
+      // Adversarial Stress Test #3 (step 25): a maxed 022 must reject 032's
+      // target validation without consuming the bottle, then a still-growing
+      // card must let the same bottle drain to 0 via the real API. This keeps
+      // the empty-bottle/036 recovery guarantee under the maxed-022 edge case.
       if (step === 25) {
         addPulledCard("032", "normal");
-        saveDeck(bookState, ["022", "032"], { collection, catalog, catalogById, now });
+        addPulledCard("049", "normal");
+        bookState.cardExp["022"] = MAX_022_EXP;
+        bookState.cardExp["049"] = 0;
+        saveDeck(bookState, ["022", "032", "049"], { collection, catalog, catalogById, now });
+        assert.equal(
+          computeCardLevelFromExp(bookState.cardExp["022"], 7, false, "022").maxed,
+          true,
+          `Seed ${seed}: 022 fixture must be maxed before the consumable pressure check`,
+        );
+        const stockBeforeReject = bookState.consumables["032"]?.remaining;
+        assert.throws(
+          () => runAction("widgets/interact", { cardId: "032", action: "use", targetCardId: "022" }),
+          (err: { code?: string }) => err.code === "INVALID_EXP_TARGET",
+          `Seed ${seed}: a maxed 022 must reject 032 without spending stock`,
+        );
+        assert.equal(bookState.consumables["032"]?.remaining, stockBeforeReject);
         while ((bookState.consumables["032"]?.remaining ?? 0) > 0) {
-          const u = runAction("widgets/interact", { cardId: "032", action: "use", targetCardId: "022" });
+          const u = runAction("widgets/interact", { cardId: "032", action: "use", targetCardId: "049" });
           if (u.response.widget?.meta?.depleted) {
             totalConsumablesDepleted += 1;
           }
         }
         assert.equal(bookState.consumables["032"].remaining, 0);
+        assert.equal(bookState.cardExp["022"], MAX_022_EXP, `Seed ${seed}: rejected maxed 022 must stay maxed`);
         assert.ok(bookState.deck.includes("032"), `Seed ${seed}: Depleted 032 should stay in deck as empty bottle for 036 recovery`);
         assert.ok(bookState.catalogUnlocked.includes("032"), `Seed ${seed}: Depleted 032 lost permanent dex entry`);
       }

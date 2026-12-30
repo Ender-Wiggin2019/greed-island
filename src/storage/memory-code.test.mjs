@@ -589,7 +589,7 @@ test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-
   assert.equal(restoredMe.bookState.widgets["007"].custom.pausedElapsedMs, 12_345_000);
   assert.equal(restoredMe.bookState.activeOverlays.length, 1);
   assert.equal(restoredMe.bookState.activeOverlays[0].targetCardId, "017");
-  assert.equal(restoredMe.bookState.cardExp[COLLECTIBLE_IDS[5]], cardExp[COLLECTIBLE_IDS[5]]);
+  assert.equal(restoredMe.bookState.cardExp[COLLECTIBLE_IDS[5]], cardExp[COLLECTIBLE_IDS[5]] * 2, "the v3 snapshot restores its progress in v4 units");
   const restoredAffix6 = restoredMe.bookState.v5Affixes[COLLECTIBLE_IDS[6]];
   const expectedAffix6 = v5Affixes[COLLECTIBLE_IDS[6]];
   assert.deepEqual(restoredAffix6.equipped, expectedAffix6.equipped);
@@ -769,6 +769,39 @@ test("GI2 full-progress code at 166/166 maxed stays compact under 3800 chars", (
   assert.equal(decoded.progress.bookState.gmUnlocked.length, 4);
   assert.equal(decoded.progress.bookState.cardExp[COLLECTIBLE_IDS[165]], 15);
   assert.deepEqual(decoded.progress.bookState.v5Affixes[COLLECTIBLE_IDS[165]].equipped, ["expand", "amplify"]);
+});
+
+test("GI2 v4 archive round-trips the expanded 017 seven-tier maximum", () => {
+  const code = encodeFullMemoryCode({
+    coins: 0,
+    luck: 0,
+    collection: { "017|normal": 1 },
+    bookState: {
+      schemaVersion: 6,
+      growthVersion: 4,
+      deck: ["017"],
+      cardExp: { "017": 88 },
+    },
+  });
+  const decoded = decodeMemoryCode(code);
+  assert.equal(decoded.progress.bookState.growthVersion, 4);
+  assert.equal(decoded.progress.bookState.cardExp["017"], 88);
+});
+
+test("GI2 subVersion 6 keeps its historical XP predictor and ceilings", () => {
+  const code = encodeFullMemoryCode({
+    collection: { "017|normal": 1, "022|normal": 2, "022|alt": 1 },
+    bookState: {
+      schemaVersion: 6,
+      growthVersion: 3,
+      deck: ["017", "022"],
+      cardExp: { "017": 12, "022": 9 },
+    },
+  }, { subVersion: 6 });
+  const decoded = decodeMemoryCode(code);
+  assert.equal(decoded.progress.subVersion, 6);
+  assert.equal(decoded.progress.bookState.growthVersion, 3);
+  assert.deepEqual(decoded.progress.bookState.cardExp, { "022": 9, "017": 12 });
 });
 
 test("older Book! archives keep all permanent finishes with zero physical copies", async () => {

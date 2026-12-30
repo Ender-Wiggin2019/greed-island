@@ -51,8 +51,8 @@ test("063 growth choice awards experience only to an owned active growing card",
   );
 
   assert.equal(result.expAwards[0]?.cardId, "022");
-  assert.equal(result.expAwards[0]?.amount, 1);
-  assert.equal(state.cardExp?.["022"], 1);
+  assert.equal(result.expAwards[0]?.amount, 2);
+  assert.equal(state.cardExp?.["022"], 2);
   assert.equal(state.widgets?.["063"]?.cooldownUntil, NOW + 8 * 60_000);
 });
 
@@ -88,8 +88,8 @@ test("098 growth bottle consumes silver only after resolving an owned active non
   );
 
   assert.equal(result.expAwards[0]?.cardId, "022");
-  assert.equal(result.expAwards[0]?.amount, 2);
-  assert.equal(state.cardExp?.["022"], 2);
+  assert.equal(result.expAwards[0]?.amount, 4);
+  assert.equal(state.cardExp?.["022"], 4);
   assert.equal(state.widgets?.["098"]?.custom?.silver, 0);
 });
 
