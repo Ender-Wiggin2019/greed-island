@@ -241,17 +241,17 @@ test("gift packs outside the ladder (milestones) never mint vouchers for unknown
 test("a duplicate 025 still grants the last point toward max level 7", () => {
   const collection = owns("025");
   const bookState = v4State({ collection, deck: ["025"] });
-  bookState.cardExp["025"] = 23;
+  bookState.cardExp["025"] = 47;
   const opened = settleOpenedPack({
     bookState, collection, catalogById, pack: { id: "relic", cost: 10, cardsPerPack: 1 },
     draws: [{ id: "025", variant: "normal" }], isPaid: true, chargeCost: 10, now: NOW, random: () => 0.5,
   });
   assert.equal(opened.draws[0].dupExpGain, 1);
   assert.equal(opened.draws[0].newLevel, 7);
-  assert.equal(bookState.cardExp["025"], 24);
+  assert.equal(bookState.cardExp["025"], 48);
 });
 
-test("pack-earned full-art growth is +3 on a first pull, duplicate, and bonus draw", () => {
+test("pack-earned full-art growth is +6 on a first pull, duplicate, and bonus draw", () => {
   const pack = { id: "relic", cost: 10, cardsPerPack: 5 };
   const bookState = v4State();
 
@@ -266,8 +266,8 @@ test("pack-earned full-art growth is +3 on a first pull, duplicate, and bonus dr
     now: NOW,
     random: () => 0.5,
   });
-  assert.equal(first.draws[0].dupExpGain, 3);
-  assert.equal(bookState.cardExp["048"], 3);
+  assert.equal(first.draws[0].dupExpGain, 6);
+  assert.equal(bookState.cardExp["048"], 6);
 
   const collection = applyCollectionDelta({}, first.collectionDelta);
   const duplicate = settleOpenedPack({
@@ -281,8 +281,8 @@ test("pack-earned full-art growth is +3 on a first pull, duplicate, and bonus dr
     now: NOW + 1,
     random: () => 0.5,
   });
-  assert.equal(duplicate.draws[0].dupExpGain, 3);
-  assert.equal(bookState.cardExp["048"], 6);
+  assert.equal(duplicate.draws[0].dupExpGain, 6);
+  assert.equal(bookState.cardExp["048"], 12);
 
   const bonus = settleOpenedPack({
     bookState,
@@ -295,15 +295,15 @@ test("pack-earned full-art growth is +3 on a first pull, duplicate, and bonus dr
     now: NOW + 2,
     random: () => 0.5,
   });
-  assert.equal(bonus.draws[0].dupExpGain, 3);
-  assert.equal(bookState.cardExp["049"], 3);
+  assert.equal(bonus.draws[0].dupExpGain, 6);
+  assert.equal(bookState.cardExp["049"], 6);
 });
 
 test("multi-draw packs share one paid refund budget and free packs cannot chain 077 vouchers", () => {
   const collection = owns("022", "026", "077");
   const bookState = v4State({ collection, deck: ["077"] });
-  // 026 is A-rank (maxExp = 27); 24 + 3 = 27 (maxed), then next 2 alt pulls overflow into paid refund budget
-  bookState.cardExp["026"] = 24;
+  // 026 is A-rank (maxExp = 54); 48 + 6 = 54 (maxed), then next 2 alt pulls overflow into paid refund budget
+  bookState.cardExp["026"] = 48;
   const pack = packConfigs().find((entry) => entry.id === "relic");
   const draws = Array.from({ length: 3 }, () => ({ id: "026", variant: "alt" }));
   const settle = (isPaid) => settleOpenedPack({
@@ -331,7 +331,7 @@ test("v6 harvests grant coins without converting the payout or triggers into car
 
   bookState.adventure.relics = [{ id: "bisky_notes", value: 0 }];
   claim(NOW + 20 * MIN);
-  assert.deepEqual(bookState.cardExp, { "051": 18 }, "training notes still award their explicit +1");
+  assert.deepEqual(bookState.cardExp, { "051": 19 }, "training notes still award their explicit two XP");
 });
 
 test("v6 spell and duel outcomes keep win rewards separate from card growth", () => {
@@ -701,33 +701,19 @@ test("v6 055 consumes only 3 grudge layers after the first real theft, and none 
   assert.equal(emptyBook.widgets["055"].custom.grudge, 3, "an empty first theft leaves grudge untouched");
 });
 
-test("014 sever board only works while 断缘之剪 sits in Book!", () => {
-  const collection = owns("014", "003", "011", "006");
-  const bookState = v4State({ collection });
-  assert.throws(
-    () => applyAdventureAction("book/sever", { cardId: "003", on: true }, ctxFor(bookState, collection)),
-    (err) => err.code === "SEVER_INVALID" && err.status === 409 && err.details.reason === "inactive",
-  );
-  assert.deepEqual(bookState.severed, []);
-
-  applyDeckSave(bookState, ["014"], { collection, catalogById, now: NOW });
-  const cut = applyAdventureAction("book/sever", { cardId: "003", on: true }, ctxFor(bookState, collection));
-  assert.deepEqual(cut.response.severed, ["003"]);
-  assert.deepEqual(buildBookSession({ bookState, collection, catalogById, now: NOW }).adventure.sever.cards, ["003"]);
-  const second = applyAdventureAction("book/sever", { cardId: "011", on: true }, ctxFor(bookState, collection));
-  assert.deepEqual(second.response.severed, ["003", "011"]);
-  assert.throws(
-    () => applyAdventureAction("book/sever", { cardId: "006", on: true }, ctxFor(bookState, collection)),
-    (err) => err.details?.reason === "full",
-  );
-  assert.throws(
-    () => applyAdventureAction("book/sever", { cardId: "000", on: true }, ctxFor(bookState, collection)),
-    (err) => err.details?.reason === "not_regular",
-  );
-  const back = applyAdventureAction("book/sever", { cardId: "003", on: false }, ctxFor(bookState, collection));
-  assert.deepEqual(back.response.severed, ["011"]);
-  const backLast = applyAdventureAction("book/sever", { cardId: "011", on: false }, ctxFor(bookState, collection));
-  assert.deepEqual(backLast.response.severed, []);
+test("modern saves reject old 014 add/remove requests without affecting inventory or the pool", () => {
+  const collection = { ...owns("014", "003", "011"), "003|normal": 2 };
+  const bookState = v4State({ collection, deck: ["014"], severed: ["011"] });
+  for (const on of [false, true]) {
+    assert.throws(
+      () => applyAdventureAction("book/sever", { cardId: "003", on }, ctxFor(bookState, collection)),
+      { code: "LEGACY_WIDGET_ROUTE_DISABLED" },
+    );
+    const book = buildBookSession({ bookState, collection, catalogById, now: NOW });
+    assert.deepEqual(book.adventure.sever.cards, []);
+    assert.equal(bookState.cardExp["003"] ?? 0, 0);
+    assert.equal(collection["003|normal"], 2);
+  }
 });
 
 /* ---------- old saves ---------- */
@@ -1349,7 +1335,7 @@ test("prepareBookState initializes equipped eggs, deck swap preserves boosted eg
     economy: { availableCents: 300, rubySpend: 0, stamps: 0 },
   });
   const pandaRes = applyAdventureAction("widgets/interact", { cardId: "099", action: "primary" }, ctxFor(rebatePanda, col, { now: start, random: () => 0.99 }));
-  assert.equal(rebatePanda.widgets["037"].progress, 2);
+  assert.equal(rebatePanda.widgets["037"].progress, 4);
   assert.match(pandaRes.response.text, /已温养奇蛋 ×1/);
 });
 
@@ -1400,24 +1386,20 @@ test("054 uses the same amplified awakening chance as Book!, and powder waits fo
 test("copy growth retains fractional XP per card across reloads and applies equipped Insight only once", () => {
   const collection = owns("022", "046", "016");
   const book = v4State({ collection, deck: ["016", "022"] });
-  assert.equal(settleOne(book, collection, "022").dupExpGain, 1);
-  assert.equal(settleOne(book, collection, "046").dupExpGain, 1);
-  assert.equal(book.counters["growth:022"], 40);
-  assert.equal(book.counters["growth:046"], 40);
+  book.v5Affixes["022"] = { unlocked: [{ id: "insight", rank: "S" }], equipped: ["insight"] };
+  // Two base XP times 1.75 Insight, plus one from the adjacent king.
+  assert.equal(settleOne(book, collection, "022").dupExpGain, 4);
+  assert.equal(settleOne(book, collection, "046").dupExpGain, 2);
+  assert.equal(book.counters["growth:022"], 500);
+  assert.equal(book.counters["growth:046"], undefined);
   const loaded = prepareBookState(JSON.parse(JSON.stringify(book)), { collection, catalogById, now: NOW }).bookState;
-  // 016 Lv.1 contributes 2% per active card: each duplicate is 1.04 XP.
-  // The target-local 0.04 remainder survives reload and 24 more draws.
-  for (const id of ["022", "046"]) {
-    for (let i = 0; i < 23; i++) assert.equal(settleOne(loaded, collection, id).dupExpGain, 1);
-    assert.equal(loaded.counters["growth:" + id], 960);
-    assert.equal(settleOne(loaded, collection, id).dupExpGain, 2);
-    assert.equal(loaded.cardExp[id], 26);
-    assert.equal(loaded.counters["growth:" + id], undefined);
-  }
+  assert.equal(settleOne(loaded, collection, "022").dupExpGain, 5);
+  assert.equal(loaded.cardExp["022"], 9);
+  assert.equal(loaded.counters["growth:022"], undefined);
   const single = v4State({ collection, deck: ["022"] });
   single.v5Affixes["022"] = { unlocked: [{ id: "insight", rank: "SS" }], equipped: ["insight"] };
-  assert.equal(settleOne(single, collection, "022", 0.9, "alt").dupExpGain, 6);
-  assert.equal(settleOne(single, collection, "046").dupExpGain, 1);
+  assert.equal(settleOne(single, collection, "022", 0.9, "alt").dupExpGain, 12);
+  assert.equal(settleOne(single, collection, "046").dupExpGain, 2);
 });
 
 test("切换阵容按原本的加速结算，保留卡用 ledger 衔接半个周期", () => {
@@ -1438,15 +1420,15 @@ test("切换阵容按原本的加速结算，保留卡用 ledger 衔接半个周
   }
 });
 
-test("basic pack growth copy is extra, follows purchase threshold and excludes full-level and severed cards", () => {
+test("basic pack growth copy is extra, follows purchase threshold and includes previously severed cards", () => {
   const pack = packConfigs().find((p) => p.id === "relic");
   function open({ purchases = 20, roll = 0.1, free = false, maxed = false, severed = false } = {}) {
     const collection = owns("011", "013", "022", ...(severed ? ["014"] : []));
     const bookState = v4State({ collection,
       ...(free ? { freePacks: { relic: 1 } } : {}),
       ...(severed ? { deck: ["014"], severed: ["011"] } : {}) });
-    // Phase B maxExp: 011 (B)=24, 014 (B)=24, 013 (A)=27
-    bookState.cardExp = { "011": maxed ? 24 : 0, "014": 24, "013": 27 };
+    // Keep just one under-max B-rank target in this fixture.
+    bookState.cardExp = { "011": maxed ? 48 : 0, "014": 48, "013": 54 };
     return resolvePackOpen({ ...ctxFor(bookState, collection, { paidPacksCount: purchases, random: () => roll, coins: 100 }),
       catalog: CATALOG, pack, expectedCost: free ? 0 : 10 }).draws;
   }
@@ -1455,8 +1437,9 @@ test("basic pack growth copy is extra, follows purchase threshold and excludes f
   assert.equal(draws[1].id, "011");
   assert.equal(draws[1].extra, true);
   assert.equal(draws[1].variant, "normal");
-  assert.equal(draws[1].dupExpGain, 1);
-  for (const options of [{ purchases: 19 }, { roll: 0.2 }, { free: true }, { maxed: true }, { severed: true }]) {
+  assert.equal(draws[1].dupExpGain, 2);
+  assert.equal(open({ severed: true })[1].id, "011");
+  for (const options of [{ purchases: 19 }, { roll: 0.2 }, { free: true }, { maxed: true }]) {
     assert.equal(open(options).length, 1, JSON.stringify(options));
   }
 });
@@ -1517,7 +1500,7 @@ test("031 postcard applies through widgets/interact and refuses a maxed recipien
     ),
     (error) => error.code === "INVALID_EXP_TARGET" && error.status === 409,
   );
-  assert.equal(maxed.cardExp["022"], 27);
+  assert.equal(maxed.cardExp["022"], 54);
   assert.deepEqual(maxed.widgets["031"], beforeEntry, "a refused postcard leaves the source ready");
 });
 

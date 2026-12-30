@@ -30,10 +30,9 @@ function v6Book(exp = 24, severed = []) {
   };
 }
 
-test("014 v6 uses the 2..8 growth ladder and keeps all severed records within the cap", () => {
+test("014 v6 retires every old cut slot and retains historical EXP", () => {
   const owned = new Set(["014", ...TARGETS]);
-  const expected = [2, 3, 4, 5, 6, 7, 8];
-  for (const [index, exp] of [0, 1, 3, 6, 10, 16, 24].entries()) {
+  for (const [, exp] of [0, 1, 3, 6, 10, 16, 24].entries()) {
     const state = v6Book(exp, TARGETS.slice(0, 8));
     const view = evaluateBookDeck({
       bookState: state,
@@ -41,13 +40,14 @@ test("014 v6 uses the 2..8 growth ladder and keeps all severed records within th
       catalogById: CATALOG_BY_ID,
       now: NOW,
     }).sever;
-    assert.equal(view.level, index + 1);
-    assert.equal(view.slots, expected[index]);
-    assert.deepEqual(view.cards, TARGETS.slice(0, Math.min(expected[index], 8)));
+    assert.equal(view.level, 1);
+    assert.equal(view.active, false);
+    assert.equal(view.slots, 0);
+    assert.deepEqual(view.cards, []);
   }
 });
 
-test("014 book/sever routes v6 capacity instead of the legacy one-slot fallback", () => {
+test("014 book/sever is disabled for v6 so legacy clients cannot bypass the workbench charge", () => {
   const collection = owns("014", ...TARGETS);
   const prepared = prepareBookState(
     {
@@ -62,15 +62,11 @@ test("014 book/sever routes v6 capacity instead of the legacy one-slot fallback"
   const bookState = prepared.bookState;
   const ctx = { bookState, collection, catalogById: CATALOG_BY_ID, coins: 0, luck: 0, now: NOW, random: () => 0.5 };
 
-  for (const id of TARGETS.slice(0, 8)) {
-    const result = applyAdventureAction("book/sever", { cardId: id, on: true }, ctx);
-    assert.equal(result.response.severed.length, TARGETS.indexOf(id) + 1);
-  }
   assert.throws(
-    () => applyAdventureAction("book/sever", { cardId: TARGETS[8], on: true }, ctx),
-    (error) => error?.details?.reason === "full",
+    () => applyAdventureAction("book/sever", { cardId: TARGETS[0], on: true }, ctx),
+    (error) => error?.code === "LEGACY_WIDGET_ROUTE_DISABLED" && error?.details?.action === "widgets/interact",
   );
-  assert.deepEqual(bookState.severed, TARGETS.slice(0, 8));
+  assert.deepEqual(bookState.severed, []);
 });
 
 test("014 legacy saves retain their old five-level shape", () => {

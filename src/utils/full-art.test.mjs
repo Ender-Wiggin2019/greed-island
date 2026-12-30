@@ -115,11 +115,9 @@ test("blocked full-art openings preserve vouchers and one-shot effects", () => {
     },
     { "014|normal": 1, "022|normal": 1 },
   );
-  assert.throws(
-    () => open(severed, { "014|normal": 1, "022|normal": 1 }, { coins: 0 }),
-    (error) => error.code === "FULL_ART_SEVERED" && error.status === 409,
-  );
-  assert.equal(severed.freePacks.full_art, 1);
+  const restored = open(severed, { "014|normal": 1, "022|normal": 1 }, { coins: 0 });
+  assert.equal(restored.draws[0].id, severedTarget);
+  assert.equal(severed.freePacks.full_art, undefined);
 });
 
 test("all 150 regular Full Arts can be collected by category without duplicates or repeat charges", () => {
@@ -167,6 +165,6 @@ test("the selected category cannot leak through extras, invalid inputs or 014", 
     deck: ["014"], severed: [slots[0].id], catalogAltUnlocked: slots.slice(1).map((card) => card.id),
     freePacks: { full_art: 1 },
   }, collection);
-  assert.throws(() => open(blocked, collection, { fullArtType: "slot" }), { code: "FULL_ART_SEVERED" });
-  assert.equal(blocked.freePacks.full_art, 1);
+  assert.equal(open(blocked, collection, { fullArtType: "slot" }).draws[0].id, slots[0].id);
+  assert.equal(blocked.freePacks.full_art, undefined);
 });

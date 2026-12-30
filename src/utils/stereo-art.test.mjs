@@ -163,13 +163,13 @@ test("the complete stereo pool opens each pack-eligible stereo card once, never 
   assert.throws(() => open(state, { collection }), { code: "STEREO_ART_EXHAUSTED" });
 });
 
-test("stereo respects 014 and wallet checks, leaving all effects intact on refusal", () => {
+test("stereo includes old 014 targets and preserves all effects on wallet refusal", () => {
   const collection = { ...initial, "014|normal": 1 };
   const sealed = prepare({
     deck: ["014"], severed: ["012"], catalogAltUnlocked: ids,
     catalogStereoUnlocked: ids.filter(id => id !== "012"),
   }, collection);
-  assert.throws(() => open(sealed, { collection }), { code: "STEREO_ART_SEVERED" });
+  assert.equal(open(sealed, { collection }).draws[0].id, "012");
   const state = prepare({ freePacks: { stereo_art: 1 } });
   assert.equal(state.freePacks.stereo_art, undefined);
   state.freePacks.stereo_art = 1;

@@ -20,7 +20,7 @@ const ctx = { now, basePages: 8, random: () => 0.95 };
 test("074 pays the printed amount per active card at every level and book size", () => {
   for (const n of [0, 1, 3, 4, 8, 11, 20, 21, 40, 60, 112]) {
     const deck = [...Array.from({ length: n }, (_, i) => `helper-${i}`), "074", "022"];
-    for (const [xp, pct] of [[0, 1], [2, 1.2], [27, 2.2]]) {
+    for (const [xp, pct] of [[0, 1], [2, 1.2], [64, 2.2]]) {
       const book = evaluateBookPipeline({ deck, basePages: 114, cardExp: { "074": xp } });
       const bonus = Number((n * pct).toFixed(1));
       assert.equal(book.overCapacity, false);
@@ -31,14 +31,54 @@ test("074 pays the printed amount per active card at every level and book size",
   }
 });
 
-test("016 counts every teammate and 069 grows equally with each successful collection", () => {
+test("016 grants flat EXP only to immediate left/right neighbors, and 069 grows equally with each successful collection", () => {
+  for (const [xp, bonus] of [[0, 1], [2, 2], [6, 3], [14, 4], [26, 5], [42, 6], [64, 7]]) {
+    const buffs = evaluateActiveBuffs({ deck: ["helper-left", "016", "helper-right", "helper-far"], cardExp: { "016": xp } }, { ...ctx, basePages: 114 });
+    assert.equal(buffs.growthExpMult, 1);
+    assert.equal(buffs.growthExpBonusByCardId["helper-left"], bonus);
+    assert.equal(buffs.growthExpBonusByCardId["helper-right"], bonus);
+    assert.equal(buffs.growthExpBonusByCardId["helper-far"], undefined);
+  }
+  const awardState: WidgetEngineBookState = {
+    deck: ["022", "016", "063"],
+    cardExp: { "016": 0 },
+    widgets: { "063": { cardId: "063", cooldownUntil: 0 } },
+  };
+  const award = interactWithWidget(
+    awardState,
+    { cardId: "063", action: "primary", choice: "growth", targetCardId: "022" },
+    { ...ctx, ownedCardIds: new Set(["022", "016", "063"]) },
+  );
+  assert.equal(award.expAwards[0]?.amount, 3, "Lv.1 meal +2 plus the adjacent 016 +1");
+  assert.equal(awardState.cardExp?.["022"], 3);
   for (const n of [1, 3, 4, 7, 12, 21, 40, 80, 114]) {
-    const deck = ["016", ...Array.from({ length: n - 1 }, (_, i) => `helper-${i}`)];
-    const buffs = evaluateActiveBuffs({ deck }, { ...ctx, basePages: 114 });
-    assert.equal(buffs.growthExpMult, Number((1 + n * .02).toFixed(2)));
     assert.ok(Math.abs(hairGrowthBonus(n) - n * .001) < 1e-10);
   }
   assert.equal(hairGrowthBonus(1000), 1);
+});
+
+test("000 raises a target's primary level without promoting its secondary affix", () => {
+  const v5Affixes = { "022": { unlocked: [{ id: "amplify" as const, rank: "A" as const }], equipped: ["amplify" as const] } };
+  const withoutRuler = evaluateBookPipeline({
+    deck: ["022"],
+    basePages: 6,
+    cardExp: { "022": 2 },
+    v5Affixes,
+  });
+  const withRuler = evaluateBookPipeline({
+    deck: ["000", "022"],
+    basePages: 6,
+    cardExp: { "022": 2 },
+    v5Affixes,
+  });
+  const plain = withoutRuler.byCardId.get("022")!;
+  const blessed = withRuler.byCardId.get("022")!;
+  assert.equal(plain.effectiveLevel, 2);
+  assert.equal(blessed.effectiveLevel, 3, "000 adds one primary-effect level at every target level");
+  assert.equal(blessed.subMods.amplifyMult, 1.1, "000 must not upgrade an A secondary affix to S");
+  assert.equal(blessed.subMods.equippedDescriptors[0]?.rank, "A");
+  const badge = evaluateActiveBuffs({ deck: ["000", "022"] }, ctx).badges.find(b => b.cardId === "000");
+  assert.equal(badge?.detail, "使出战中其他卡牌的主效果提升一级（无视上限）。");
 });
 
 test("069 counts a three-unit payout once and ignores views and empty claims", () => {
@@ -141,7 +181,7 @@ test("a mimicked rainbow shares only half of the inherited insight, never half o
 });
 
 test("only a real harvest target can set the ten-pull multiplier record", () => {
-  const common = { basePages: 6, cardExp: { "001": 12, "035": 32, "074": 27 } };
+  const common = { basePages: 6, cardExp: { "001": 24, "035": 64, "074": 54 } };
   const fixed = evaluateBookPipeline({ ...common, deck: ["001", "035", "048", "074", "598"] });
   assert.ok(fixed.byCardId.get("598")!.effectiveMult > 1);
   assert.equal(fixed.maxActiveEffectiveMult, 1);
@@ -152,7 +192,7 @@ test("only a real harvest target can set the ten-pull multiplier record", () => 
 
 test("026 retains its level-specific offline bonus even in later production slots", () => {
   const state: WidgetEngineBookState = {
-    deck: ["026", "022", "006"], cardExp: { "026": 27 },
+    deck: ["026", "022", "006"], cardExp: { "026": 54 },
     widgets: { "006": { cardId: "006", accrualAt: now - 100_000 } },
   };
   const buffs = evaluateActiveBuffs(state, ctx);
@@ -164,7 +204,7 @@ test("026 retains its level-specific offline bonus even in later production slot
 });
 
 test("the second map improves the real gauge past the former 50% floor without allowing zero-cost journeys", () => {
-  const lv = { "101": 24, "035": 32 };
+  const lv = { "101": 48, "035": 64 };
   const map = evaluateActiveBuffs({ deck: ["101"], cardExp: lv }, ctx);
   const pair = evaluateActiveBuffs({ deck: ["101", "035"], cardExp: lv }, ctx);
   assert.equal(map.eventGaugeThresholdMult, .56);
@@ -192,17 +232,17 @@ test("a photograph needs an on-field source and can be printed once, never from 
   assert.equal(book.stats?.maxSingleHarvestCoins, 48);
 });
 
-test("Panda preserves vouchers and records the largest child, never the sum or an empty tip", () => {
+test("Panda records the largest child, never the sum or an empty tip", () => {
   const book: WidgetEngineBookState = {
     deck: ["099", "056", "009", "022"],
     widgets: { "009": { cardId: "009", charges: 6, accrualAt: now }, "022": { cardId: "022", charges: 3, accrualAt: now } },
   };
   const take = () => interactWithWidget(book, { cardId: "099", action: "primary" }, ctx);
   const result = take();
-  assert.equal(result.freePacks.relic, 1);
-  assert.equal(book.stats?.maxSingleHarvestCoins, 72);
-  assert.equal(book.stats?.lastBigCoinGain, 72);
-  assert.equal(result.coinsDelta, 72 + 48 + 12 + Math.round((72 + 48) * .05));
+  assert.deepEqual(result.freePacks, {});
+  assert.equal(book.stats?.maxSingleHarvestCoins, 300);
+  assert.equal(book.stats?.lastBigCoinGain, 300);
+  assert.equal(result.coinsDelta, 300 + 48 + 12 + Math.round((300 + 48) * .05));
   assert.equal(evaluateWidgetViews(book, { ...ctx, now: now + minute * 4 }).find(v => v.cardId === "099")?.ready, false);
   assert.throws(() => interactWithWidget(book, { cardId: "099", action: "primary" }, { ...ctx, now: now + minute * 4 }), { code: "PANDA_EMPTY" });
 });

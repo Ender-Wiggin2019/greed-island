@@ -6,11 +6,17 @@ import {
   applyAdventureAction,
   prepareBookState,
 } from "../adventure-actions.js";
-import { CARD_GROWTH_VERSION, computeCardLevelFromExp } from "./cards-catalog.ts";
+import {
+  CARD_GROWTH_VERSION,
+  computeCardLevelFromExp,
+  migrateLegacyExpToCopies,
+  migrateV6CopiesToCurrent,
+} from "./cards-catalog.ts";
 import { MAIN_STORY_EVENTS } from "./event-engine.ts";
 import { createLocalGameApi } from "../storage/local-game-api.js";
 import { createMemorySnapshotStore } from "../storage/index.js";
 import { evaluateWidgetViews } from "./widgets-engine.ts";
+import { stagedOutput } from "./staged-production.ts";
 
 const catalogById = new Map(catalog.map((c) => [String(c.id), c]));
 
@@ -22,6 +28,52 @@ const runAdvAction = applyAdventureAction as unknown as (route: string, body: Re
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mkLocalApi = createLocalGameApi as unknown as (opts: Record<string, unknown>) => (route: string, opts?: Record<string, unknown>) => Promise<any>;
 
+test("legacy egg migration converts historical 12-cell hatch units exactly once", () => {
+  const now = 1_760_500_000_000;
+  const collection = { "037|normal": 1 };
+  for (const schemaVersion of [5, 6]) {
+    for (const [hatched, oldExp, expected] of [
+      [false, 11, 22],
+      [true, 12, 24],
+    ] as const) {
+      const { bookState } = prepBook({
+        schemaVersion,
+        growthVersion: 2,
+        deck: ["037"],
+        cardExp: { "037": oldExp },
+        widgets: { "037": { cardId: "037", progress: oldExp, hatched, accrualAt: now } },
+      }, { collection, catalog, catalogById, now });
+      assert.equal(bookState.cardExp["037"], expected, `${schemaVersion} / ${hatched ? "hatched" : "unhatched"}`);
+      assert.equal(bookState.widgets["037"].progress, expected);
+    }
+  }
+});
+
+test("017 legacy SS saves use the old five-tier input before landing at v4 max 24", () => {
+  const now = 1_760_500_000_000;
+  const collection = { "017|normal": 1 };
+  assert.equal(migrateLegacyExpToCopies(56, undefined, false, "017"), 12);
+  assert.equal(migrateV6CopiesToCurrent(15, undefined, false, "017", 1), 12);
+
+  const legacy = prepBook({
+    schemaVersion: 5,
+    growthVersion: 2,
+    deck: ["017"],
+    cardExp: { "017": 56 },
+  }, { collection, catalog, catalogById, now }).bookState;
+  assert.equal(legacy.cardExp["017"], 24);
+  assert.equal(computeCardLevelFromExp(legacy.cardExp["017"], 7, false, "017").level, 3);
+
+  const schema6 = prepBook({
+    schemaVersion: 6,
+    growthVersion: 1,
+    deck: ["017"],
+    cardExp: { "017": 15 },
+  }, { collection, catalog, catalogById, now }).bookState;
+  assert.equal(schema6.cardExp["017"], 24);
+  assert.equal(computeCardLevelFromExp(schema6.cardExp["017"], 7, false, "017").level, 3);
+});
+
 test("legacy partial egg warmth reconciles cardExp into the widget meter without double-counting", () => {
   const now = 1_760_500_000_000;
   const collection = { "037|normal": 1 };
@@ -32,15 +84,15 @@ test("legacy partial egg warmth reconciles cardExp into the widget meter without
     widgets: {},
   }, { collection, catalog, catalogById, now });
 
-  assert.equal(bookState.cardExp["037"], 5);
-  assert.equal(bookState.widgets["037"].progress, 5);
+  assert.equal(bookState.cardExp["037"], 10);
+  assert.equal(bookState.widgets["037"].progress, 10);
   assert.equal(bookState.widgets["037"].hatched, false);
   const view = evaluateWidgetViews(bookState, { now, cardIds: ["037"] })[0];
-  assert.equal(view.progressLabel, "5/12");
+  assert.equal(view.progressLabel, "10/24");
 
   const again = prepBook(bookState, { collection, catalog, catalogById, now }).bookState;
-  assert.equal(again.cardExp["037"], 5);
-  assert.equal(again.widgets["037"].progress, 5);
+  assert.equal(again.cardExp["037"], 10);
+  assert.equal(again.widgets["037"].progress, 10);
   assert.equal(again.widgets["037"].hatched, false);
 
   const alreadyHatched = prepBook({
@@ -50,7 +102,7 @@ test("legacy partial egg warmth reconciles cardExp into the widget meter without
     widgets: { "037": { cardId: "037", progress: 4, hatched: true, accrualAt: now } },
   }, { collection, catalog, catalogById, now }).bookState;
   assert.equal(alreadyHatched.widgets["037"].hatched, true);
-  assert.equal(alreadyHatched.widgets["037"].progress, 12);
+  assert.equal(alreadyHatched.widgets["037"].progress, 24);
   assert.equal(alreadyHatched.cardExp["037"] ?? 0, 0);
 });
 
@@ -189,7 +241,7 @@ test("copy-growth hotfix migrates schema-6 progress once and pre-v6 progress dir
 
   assert.equal(first.growthVersion, CARD_GROWTH_VERSION);
   // A-rank V3 thresholds: [0, 1, 3, 6, 11, 18, 27] — preserves Lv.4 / Lv.4 mid / Lv.5!
-  assert.deepEqual(first.cardExp, { "022": 6, "013": 8, "048": 11 });
+  assert.deepEqual(first.cardExp, { "022": 12, "013": 16, "048": 22 });
   assert.equal(computeCardLevelFromExp(first.cardExp["022"], 7, false, "022").level, 4);
   assert.equal(computeCardLevelFromExp(first.cardExp["013"], 7, false, "013").level, 4);
   assert.equal(computeCardLevelFromExp(first.cardExp["048"], 7, false, "048").level, 5);
@@ -201,13 +253,42 @@ test("copy-growth hotfix migrates schema-6 progress once and pre-v6 progress dir
     collection: { "022|normal": 1 }, catalog, catalogById, now,
   }).bookState;
   assert.equal(legacy.growthVersion, CARD_GROWTH_VERSION);
-  assert.equal(legacy.cardExp["022"], 6, "pre-v6 XP maps directly to current Lv.4 progress");
+  assert.equal(legacy.cardExp["022"], 12, "pre-v6 XP maps directly to current Lv.4 progress");
 
   const future = prepBook({ schemaVersion: 6, growthVersion: 9, cardExp: { "022": 7 } }, {
     collection: { "022|normal": 1 }, catalog, catalogById, now,
   }).bookState;
   assert.equal(future.growthVersion, 9, "a newer imported marker remains monotonic");
   assert.equal(future.cardExp["022"], 7, "a future growth scale is not rewritten by this runtime");
+});
+
+test("pre-v4 pond migration marks unfinished legacy fish without touching new 32/128/2048 pools", () => {
+  const now = 1_760_500_000_000;
+  const interval = 4 * 60_000;
+  const collection = { "008|normal": 1 };
+  for (const fishCount of [2, 4, 8, 16, 22, 24]) {
+    const { bookState } = prepBook({
+      schemaVersion: 6,
+      growthVersion: 3,
+      deck: ["008"],
+      widgets: { "008": { cardId: "008", accrualAt: now - interval, custom: { fishCount } } },
+    }, { collection, catalog, catalogById, now });
+    const entry = bookState.widgets["008"];
+    assert.equal(entry.custom.growthMode, "linear-v1", `legacy ${fishCount} marker`);
+    assert.equal(stagedOutput("008", entry, now, interval, 7).fish, Math.min(24, fishCount + 2), `legacy ${fishCount} growth`);
+  }
+
+  for (const fishCount of [32, 128, 2048]) {
+    const { bookState } = prepBook({
+      schemaVersion: 6,
+      growthVersion: CARD_GROWTH_VERSION,
+      deck: ["008"],
+      widgets: { "008": { cardId: "008", accrualAt: now - interval, custom: { fishCount } } },
+    }, { collection, catalog, catalogById, now });
+    const entry = bookState.widgets["008"];
+    assert.equal(entry.custom.growthMode, undefined, `new ${fishCount} has no legacy marker`);
+    assert.equal(stagedOutput("008", entry, now, interval, 7).fish, Math.min(2048, fishCount * 2), `new ${fishCount} growth`);
+  }
 });
 
 test("Layer-4 Double-Click & Concurrency Safety: hatch, last consumable, 036 repair lock, and 024 TV reroll cannot double-fire", () => {

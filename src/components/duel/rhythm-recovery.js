@@ -5,6 +5,7 @@ export function recoverRhythmAction(action, session) {
   if (battle?.id === action.battleId) {
     const r = battle.rhythm;
     if (action.turn === battle.turn) {
+      if (action.kind === "soul_escape" && r) return battle.player?.soulAttempted ? { battle } : null;
       if (action.kind === "rhythm_start" && r?.phase === "play") return { battle };
       if (action.kind === "rhythm_score" && r?.score) return { battle };
       if (

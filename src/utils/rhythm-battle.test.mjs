@@ -456,3 +456,23 @@ test("节奏对决开战后装备 086 挫折之弓可耗 1 支箭带已得战利
   assert.equal(book.consumables["086"].remaining, 1);
   assert.equal(book.adventure.battle, null);
 });
+
+test("019 checks the displayed chance once per rhythm exchange and keeps earned loot on success", () => {
+  for (const [chance, roll, success] of [[80, 0.8, false], [80, 0.79, true], [100, 0.999, true]]) {
+    const book = makeBook();
+    const ctx = makeCtx({ battleMods: { soulEscapePct: chance } });
+    const battle = beginRhythm(book, ctx, { npcId: "rookie" });
+    battle.loot.coins = 12;
+    ctx.random = () => roll;
+    const action = currentAction(book, "soul_escape");
+    const result = battleAction(book, action, ctx);
+    assert.equal(result.ended, success);
+    if (success) {
+      assert.equal(result.outcome.coins, 12);
+      assert.equal(result.delta.luck, 0);
+    } else {
+      assert.equal(result.battle.player.soulAttempted, true);
+      assertCode(() => battleAction(book, action, ctx), "SOUL_ESCAPE_UNAVAILABLE");
+    }
+  }
+});

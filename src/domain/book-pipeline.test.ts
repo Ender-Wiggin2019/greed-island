@@ -90,7 +90,8 @@ test("035 变色龙猫 copies passive capacity/global cards (002/057/000/030) an
   assert.equal(hideout.byCardId.get("035")!.bonusPages, 3);
   assert.equal(hideout.totalCapacity, 8);
 
-  // 000 支配者的祝福 copied by 035 stacks +2 effective level & +2 sub-affix rank steps on other cards
+  // 000 支配者的祝福 copied by 035 stacks +2 effective primary levels on other cards;
+  // it never promotes their secondary affixes.
   const ruler = evaluateBookPipeline({
     deck: ["000", "035", "049"],
     basePages: 4,
@@ -98,7 +99,7 @@ test("035 变色龙猫 copies passive capacity/global cards (002/057/000/030) an
     v5Affixes: { "049": { unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] } },
   });
   assert.equal(ruler.byCardId.get("049")!.effectiveLevel, 3);
-  assert.equal(ruler.byCardId.get("049")!.subMods.amplifyMult, 1.28); // A -> S -> SS (+28%)
+  assert.equal(ruler.byCardId.get("049")!.subMods.amplifyMult, 1.1); // A remains A (+10%)
 
   // 030 愿望软垫 copied by 035 stacks additively (+20% + 10% = 1.30) on the attached creature
   const cushion = evaluateBookPipeline({
@@ -139,11 +140,11 @@ test("080 浮游石 floats 2 cards all-day (zero clock check) and floats 3 cards
   assert.equal(night.byCardId.get("062")!.pageCost, 0);
   assert.equal(night.byCardId.get("022")!.pageCost, 1);
 
-  // Lv.7 (exp=32 for S-rank 080) unlocks floating 3 cards + +35% mult
+  // Lv.7 (exp=64 for S-rank 080) unlocks floating 3 cards + +35% mult
   const maxed = evaluateBookPipeline({
     deck: ["080", "572", "062", "022"],
     basePages: 3,
-    cardExp: { "080": 32 },
+    cardExp: { "080": 64 },
   });
   assert.equal(maxed.byCardId.get("572")!.pageCost, 0);
   assert.equal(maxed.byCardId.get("062")!.pageCost, 0);
@@ -345,9 +346,8 @@ test("back-row capacity cards (002/057/039/035/000/079) are reserved before over
   assert.equal(mimicOver.byCardId.get("002")?.active, true);
   assert.equal(mimicOver.byCardId.get("062")?.active, false);
 
-  // 000 at the back preserves its indirect expand S -> SS capacity without collapsing,
-  // while 000 without expand affixes still overflows normally.
-  // 022(0,+1) + 046(0,+1) + 6×1p + 062(2p) + 000(1p) = 9/8 -> 062 overflows, 000 stays active!
+  // 000 only lifts primary effects now; it does not turn secondary expand affixes
+  // into capacity, so it is an ordinary one-page card during overflow resolution.
   const rulerDeck = ["022", "046", "003", "013", "011", "004", "005", "006", "062", "000"];
   const rulerWithExpand = evaluateBookPipeline({
     deck: rulerDeck,
@@ -357,8 +357,8 @@ test("back-row capacity cards (002/057/039/035/000/079) are reserved before over
       "046": { unlocked: [{ id: "expand", rank: "S" }], equipped: ["expand"] },
     },
   });
-  assert.equal(rulerWithExpand.totalCapacity, 8);
-  assert.equal(rulerWithExpand.byCardId.get("000")?.active, true);
+  assert.equal(rulerWithExpand.totalCapacity, 6);
+  assert.equal(rulerWithExpand.byCardId.get("000")?.active, false);
   assert.equal(rulerWithExpand.byCardId.get("062")?.active, false);
 
   const rulerNoExpand = evaluateBookPipeline({ deck: ["003", "013", "011", "000"], basePages: 3 });
@@ -367,14 +367,14 @@ test("back-row capacity cards (002/057/039/035/000/079) are reserved before over
 
 test("a cushion shows its resolved target and exact contribution, including automatic and copied bindings", () => {
   const automatic = evaluateBookPipeline({
-    deck: ["001", "035", "598", "030", "022"], basePages: 5, cardExp: { "030": 24 },
+    deck: ["001", "035", "598", "030", "022"], basePages: 5, cardExp: { "030": 54 },
   });
   assert.equal(automatic.cushionTargetId, "022", "a mimicked forest or a fixed battle effect cannot absorb the cushion");
   assert.equal(automatic.cushionBonusPct, 41);
   const bound = evaluateBookPipeline({
     deck: ["030", "035", "049", "022"], basePages: 4, cushionTargetId: "022",
     widgets: { "035": { cardId: "035", targetCardId: "030" } },
-    cardExp: { "030": 1 },
+    cardExp: { "030": 2 },
   });
   assert.equal(bound.cushionBonusPct, 33.5);
   assert.equal(bound.byCardId.get("022")!.effectiveMult, 1.335);

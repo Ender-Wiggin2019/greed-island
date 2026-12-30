@@ -1290,9 +1290,9 @@ registerDict({
     en: "Win 3 duels to claim 200 Coins and a Rare Pack Voucher",
   },
   "比司吉修行笔记": { ja: "ビスケの修行ノート", en: "Bisky's Training Notes" },
-  "接下来 5 次照料秘宝，Book! 成长卡经验 +1": {
-    ja: "次の 5 回の秘宝お手入れで、Book! 成長カードの経験値 +1",
-    en: "Next 5 Book! harvests grant +1 EXP to growth cards",
+  "接下来 5 次照料秘宝，Book! 成长卡基础经验 +2": {
+    ja: "次の 5 回の秘宝お手入れで、Book! 成長カードの経験値 +2",
+    en: "Next 5 Book! harvests grant +2 EXP to growth cards",
   },
   "封坛生酒券": { ja: "封緘生酒券", en: "Sealed Wine Claim" },
   "再拆 8 包后开封，按返奖额度最多获得 260 金币": {
@@ -1305,9 +1305,9 @@ registerDict({
     en: "Win 1 duel or cast \"Purify\" within 4 packs to defuse—or it detonates",
   },
   "比司吉的修行笔记练完了。": { ja: "ビスケの修行ノートをすべて修了した。", en: "Finished practicing Bisky's Training Notes." },
-  "照着修行笔记练习，成长卡经验 +1。": {
-    ja: "修行ノートに沿って稽古し、成長カードの経験値 +1。",
-    en: "Trained with Bisky's notes: growth card EXP +1.",
+  "照着修行笔记练习，成长卡基础经验 +2。": {
+    ja: "修行ノートに沿って稽古し、成長カードの経験値 +2。",
+    en: "Trained with Bisky's notes: growth card EXP +2.",
   },
   "悬赏令兑现：200 金币与稀有包券。": {
     ja: "懸賞令を達成：200 コインとレアパック券を獲得。",

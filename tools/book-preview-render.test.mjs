@@ -69,13 +69,8 @@ test("Book! renders the same six-card production quote on desktop and phone", as
       session: { ...session, bookState: slow, book: { ...slow, baseSlots: 3 } },
     }));
     assert.doesNotMatch(slowHtml, /首张产金加成|首张产速|前两张基础产金全额|前两张产金卡基础全额|口袋第 \d+/);
-    const first = renderShears(0, []);
-    assert.equal(first.match(/data-sever-slot=/g)?.length, 8);
-    assert.equal(first.match(/sv-slot is-locked/g)?.length, 6);
-    assert.match(first, /第 3 剪位 · 014 升到 Lv.2（经验 1）解锁/);
-    assert.match(first, /第 8 剪位 · 014 升到 Lv.7（经验 24）解锁/);
-    const last = renderShears(24, cutIds);
-    assert.equal(last.match(/sv-slot is-cut/g)?.length, 8);
-    assert.equal(last.match(/class="sv-restore"/g)?.length, 8);
+    for (const oldShears of [renderShears(0, []), renderShears(48, cutIds)]) {
+      assert.doesNotMatch(oldShears, /data-sever-slot=|sv-restore|剪位/);
+    }
   }
 });

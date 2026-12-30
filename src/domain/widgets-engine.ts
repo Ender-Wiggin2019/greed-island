@@ -5,7 +5,7 @@
  *  - Powered by `evaluateBookPipeline` (strict Left -> Right One-Pass DAG, zero recursion).
  *  - 114 cards have Book! growth curves. Other items can have collection-only effects.
  *  - Simplified Eggs (037–045): secret hazy omens before hatching, unified crack animation,
- *    9 distinct clean passive master buffs after hatching; 007 Pregnancy Stone = simple 12h cycle.
+ *    9 distinct clean passive master buffs after hatching; 007 Pregnancy Stone = simple 6h cycle.
  *  - Simplified Pocket Creatures (049/050/051): zero stance toggles!
  *      049 掌上人鱼 -> passive treasury gold boost
  *      050 掌上恐龙 -> passive unrecorded card weight (×1.4..×2.12)
@@ -63,7 +63,6 @@ import {
   mergeRolledSubAffixV5,
   normalizeCardAffixStateV5,
   rollSubAffixV5,
-  subAffixRankOrder,
   upgradeSubAffixRank,
 } from "./sub-affixes.ts";
 import {
@@ -83,7 +82,7 @@ import {
   useConsumableCard,
 } from "./consumables.ts";
 import { purgeCardFromAllPresets } from "./book-presets.ts";
-import { creditCardExperience, eggProgressOf } from "./growth-credit.ts";
+import { creditCardExperience, eggProgressOf, EXPERIENCE_SCALE } from "./growth-credit.ts";
 import { VILLAGER_JOURNEY_COINS, journeyGaugeMax } from "./event-engine.ts";
 import {
   PHEROMONE_CARD_ID,
@@ -93,10 +92,10 @@ import { RISK_DICE_CHARGE, passbookFloorForLevel } from "../game-rules.js";
 import { isGameDeckCard, isLowRankPlainCard } from "../book-engine.js";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 import { ECONOMY } from "./economy-config.ts";
-import { rememberStage, resumeStage, stagedOutput, stagedUnitRate, type StagedId } from "./staged-production.ts";
+import { POND_CAP, POND_EXPONENTIAL_MODE, rememberStage, resumeStage, stagedOutput, stagedUnitRate, type StagedId } from "./staged-production.ts";
 import { previewWidgetCoins } from "./economy.ts";
 import {
-  SANCTUARY_DURATIONS_MS,
+  sanctuaryDurationMs,
   cardRegistry,
   computeAccrualInterval,
   computeAccrualSnapshot,
@@ -126,6 +125,13 @@ const SLEEP_OFFLINE_REQUIRED_MS = 6 * HOUR_MS;
 const HARVEST_BURST_THRESHOLD_COINS = 1000;
 const WIDGET_PROGRESS = 15;
 const MATURE_WINE_PROGRESS = 25;
+
+function formatDurationShort(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(Math.max(0, Number(ms) || 0) / MIN_MS));
+  if (minutes < 60) return `${minutes} 分钟`;
+  const hours = Number((minutes / 60).toFixed(1));
+  return `${hours} 小时`;
+}
 
 export const EGG_WIDGET_IDS: readonly string[] = Object.freeze(cardRegistry.deriveEggIds());
 
@@ -285,8 +291,8 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "003": manifest({ cardId: "003", title: "涌水之壶", shortTitle: "涌水之壶", category: "shop_forge", mode: "half_tile", maxLevel: 7, accent: "sea", icon: "jar", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "倾倒", effectLine: "蓄满后倾倒，使全书定时卡牌冷却立刻缩短" }),
   "004": manifest({ cardId: "004", title: "美肌温泉", shortTitle: "美肌温泉", category: "shop_forge", mode: "half_tile", maxLevel: 7, accent: "pink", icon: "spring", isTimedOutput: false, cooldownMs: 0, actionLabel: "开温泉", effectLine: "随时间与付费开包蓄热；满热开汤 10 分钟大幅提升全幅异画概率" }),
   "013": manifest({ cardId: "013", title: "幸运存折", shortTitle: "幸运存折", category: "fortune_fate", mode: "drawer", maxLevel: 7, accent: "sun", icon: "passbook", isTimedOutput: false, cooldownMs: 0, actionLabel: "翻看存折", effectLine: "记录你的奇运积蓄；满运大吉兑现后保留底运" }),
-  "014": manifest({ cardId: "014", title: "断缘之剪", shortTitle: "断缘之剪", category: "shop_forge", mode: "drawer", maxLevel: 7, accent: "coral", icon: "shears", isTimedOutput: false, cooldownMs: 0, actionLabel: "剪卡", effectLine: "将不想抽到的常规指定卡牌移出抽卡池" }),
-  "015": manifest({ cardId: "015", title: "任性魔神", shortTitle: "任性魔神", category: "fortune_fate", mode: "stage", maxLevel: 7, accent: "violet", icon: "lamp", isTimedOutput: true, cooldownMs: 12 * MIN_MS, actionLabel: "许愿", effectLine: "每 12 分钟选金币、未收录卡或 1 张稀有包券" }),
+  "014": manifest({ cardId: "014", title: "断缘之剪", shortTitle: "断缘之剪", category: "shop_forge", mode: "drawer", maxLevel: 1, accent: "coral", icon: "shears", isTimedOutput: false, cooldownMs: 2 * HOUR_MS, actionLabel: "剪卡", effectLine: "蓄力 2 小时，剪掉 1 张重复卡牌并给该卡 2 点经验" }),
+  "015": manifest({ cardId: "015", title: "任性魔神", shortTitle: "任性魔神", category: "fortune_fate", mode: "stage", maxLevel: 1, accent: "violet", icon: "lamp", isTimedOutput: true, cooldownMs: 2 * HOUR_MS, actionLabel: "许愿", effectLine: "每 2 小时许愿 1 次，魔神提供 1 张你可能需要的卡牌" }),
   "020": manifest({ cardId: "020", title: "心度计", shortTitle: "心度计", category: "fortune_fate", mode: "half_tile", maxLevel: 7, accent: "sun", icon: "watch", isTimedOutput: false, cooldownMs: 0, actionLabel: "领安眠金", effectLine: "任意时段连续离线满 6 小时后，回归即可领取安眠金币" }),
   "023": manifest({ cardId: "023", title: "即兴书", shortTitle: "即兴书", category: "fortune_fate", mode: "half_tile", maxLevel: 7, accent: "violet", icon: "dictionary", isTimedOutput: true, cooldownMs: 8 * MIN_MS, actionLabel: "翻开新章", effectLine: "写满新章后翻开，直接触发 1 次岛屿奇遇并提升本次奇遇奖励" }),
   "025": manifest({ cardId: "025", title: "风险骰子", shortTitle: "风险骰子", category: "fortune_fate", mode: "stage", maxLevel: 7, accent: "coral", icon: "dice", isTimedOutput: false, cooldownMs: 0, actionLabel: "进入赌台", effectLine: "上限 5 次（每 2 分钟恢复 1 次），掷出大吉收获丰厚奇运与金币" }),
@@ -303,7 +309,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
 
   /* ---------- Custom Treasury & Work Output (remaining non-charge-accrual cards) ---------- */
   "006": manifest({ cardId: "006", title: "产酒之泉", shortTitle: "产酒之泉", category: "treasury", mode: "drawer", maxLevel: 7, accent: "coral", icon: "wine", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "开坛", effectLine: "美酒越陈越值钱，最高 6 阶开坛卖酒" }),
-  "008": manifest({ cardId: "008", title: "不可思议之池", shortTitle: "奇异鱼塘", category: "treasury", mode: "stage", maxLevel: 7, accent: "sea", icon: "pond", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "捕捞", effectLine: "投放鱼苗后定时繁殖（上限 24 尾），超出 2 尾可捕捞换金币" }),
+  "008": manifest({ cardId: "008", title: "不可思议之池", shortTitle: "奇异鱼塘", category: "treasury", mode: "stage", maxLevel: 7, accent: "sea", icon: "pond", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "捕捞", effectLine: "鱼群每 4 分钟翻倍，最多 2,048 尾。每尾可卖 7 金币。" }),
   "056": manifest({ cardId: "056", title: "回忆照相馆", shortTitle: "回忆照相", category: "treasury", mode: "half_tile", maxLevel: 7, accent: "violet", icon: "camera", isTimedOutput: true, cooldownMs: 12 * MIN_MS, actionLabel: "复刻", effectLine: "出战时记录最高单笔收获或冒险奖励，显影后清空，冷却 12 分钟" }),
   "076": manifest({ cardId: "076", title: "流浪的红宝石", shortTitle: "流浪红宝石", category: "treasury", mode: "half_tile", maxLevel: 7, accent: "coral", icon: "pouch", isTimedOutput: false, cooldownMs: 0, actionLabel: "领取", effectLine: "旅途前挪换位置攒金币，买包后按返奖额度领取；满印记换指定包券" }),
   "089": manifest({ cardId: "089", title: "税务长的护手", shortTitle: "税务护手", category: "treasury", mode: "half_tile", maxLevel: 7, accent: "sun", icon: "tax", isTimedOutput: false, cooldownMs: 0, actionLabel: "领退税", effectLine: "商店买包按实付金额比例退税（随等级提高基础退税率，基础储量 240 金币，每级多存 30 金币）" }),
@@ -448,7 +454,7 @@ export function getWidgetManifest(cardId: string): WidgetManifest | null {
   return WIDGET_MANIFESTS[String(cardId)] ?? null;
 }
 
-export type GenieCardWishTier = "slot" | "non_slot" | "alt" | "exhausted";
+export type GenieCardWishTier = "slot" | "non_slot" | "duplicate" | "exhausted";
 
 export interface GenieCardWishPlan {
   tier: GenieCardWishTier;
@@ -462,8 +468,9 @@ export interface GenieCardWishPlan {
  * Resolves 015 Fickle Genie's card wish tier using permanent dex + live ownership:
  *  1) Regular designated slot cards (`slot`, non-reserved) not yet recorded
  *  2) Regular non-designated cards (`item` / `spell`, non-reserved) not yet recorded
- *  3) Missing full-art (`alt`) for any recorded non-GM card (never leaking unowned reserved cards)
- *  4) Exhausted when all regular cards and every recorded card's full-art are unlocked
+ *  3) A duplicate of an owned regular card once all ordinary catalogue cards
+ *     are recorded. Full-art completion never becomes a third wish tier.
+ *  4) Exhausted only when there is no owned regular card to replay
  */
 export function resolveGenieCardWishPlan(
   bookState: Pick<WidgetEngineBookState, "catalogUnlocked" | "catalogAltUnlocked"> | null | undefined,
@@ -491,6 +498,12 @@ export function resolveGenieCardWishPlan(
       !RESERVED_EVENT_CARD_IDS.has(c.id) &&
       !recordedAltSet.has(c.id),
   );
+  const duplicatePool = (ownedCardIds ? Array.from(ownedCardIds, String) : [])
+    .map((id) => CARD_CATALOG.find((card) => card.id === id))
+    .filter((card): card is CardCatalogEntry => Boolean(card))
+    .filter((card) =>
+      (card.type === "slot" || card.type === "item") && !RESERVED_EVENT_CARD_IDS.has(card.id),
+    );
 
   if (missingSlot.length > 0) {
     return {
@@ -510,10 +523,10 @@ export function resolveGenieCardWishPlan(
       missingAltCount: missingAlt.length,
     };
   }
-  if (missingAlt.length > 0) {
+  if (duplicatePool.length > 0) {
     return {
-      tier: "alt",
-      pool: missingAlt,
+      tier: "duplicate",
+      pool: duplicatePool,
       missingSlotCount: 0,
       missingNonSlotCount: 0,
       missingAltCount: missingAlt.length,
@@ -894,12 +907,14 @@ export interface EvaluatedBuffModifiers {
   revealCards: number;
   seeIntent: boolean;
   growthExpMult: number;
+  /** Flat v4-unit XP bonuses for cards immediately left/right of each 016. */
+  growthExpBonusByCardId: Readonly<Record<string, number>>;
   villagerCount: number;
   villagerCoinUnits: number;
   kitonCount: number;
   // Phase B level-scaled fields
   rareStoryWeightMult: number;
-  soulEscapeLuck: number;
+  soulEscapePct: number;
   highRankWeightPct: number;
   ifTvRerolls: number;
   ifTvFinalPositive: boolean;
@@ -1031,11 +1046,12 @@ export function evaluateActiveBuffs(
   let revealCards = 0;
   let seeIntent = false;
   let growthExpMult = 1;
+  const growthExpBonusByCardId: Record<string, number> = {};
   let villagerCount = 0;
   let villagerCoinUnits = 0;
   let kitonCount = 0;
   let rareStoryWeightMult = 1;
-  let soulEscapeLuck = 0;
+  let soulEscapePct = 0;
   let highRankWeightPct = 0;
   let ifTvRerolls = 0;
   let ifTvFinalPositive = false;
@@ -1089,8 +1105,7 @@ export function evaluateActiveBuffs(
     const badgeCountBeforeSwitch = badges.length;
     switch (behaviorId) {
       case "000": {
-        const pct = Math.round(resolveCardLevelValue("000", lv, 10));
-        badges.push({ id: `buff-${cardId}`, cardId, label: `支配者祝福 · +1 阶 / +${pct}%`, detail: `全书其他出战卡主效果与副词条均临时提升 1 阶，且主效果提升 +${pct}%`, accent: "sun", icon: "stamp" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: "支配者祝福 · 主效果 +1 级", detail: resolveCardEffectLine("000", lv), accent: "sun", icon: "stamp" });
         break;
       }
       case "001": {
@@ -1135,20 +1150,24 @@ export function evaluateActiveBuffs(
         break;
       }
       case "016": {
-        const adjacent = pipeline.slots[slot.index + 1];
-        const rightMaxed = adjacent?.active && cardLevelOf(bookState, adjacent.cardId).maxed;
-        const perCard = resolveCardLevelValue("016", lv, 2) / 100;
-        const bonus = (activeSlots.length * perCard + (rightMaxed ? 0.2 : 0)) * mult;
-        if (bonus > 0) {
-          growthExpMult += bonus;
-          badges.push({ id: `buff-${cardId}`, cardId, label: `妖精王 · 经验 +${Number((bonus * 100).toFixed(1))}%`, detail: resolveCardEffectLine("016", lv), accent: "leaf", icon: "bell" });
+        // 016 is a flat, strict-unit adjacency effect in v4. It never turns
+        // into a team-wide percentage and never grants a bonus to a distant
+        // card: only the immediately active left/right slots are targeted.
+        const perCard = Math.max(0, Math.round(scaleMimicAmount(resolveCardLevelValue("016", lv, 1))));
+        if (perCard > 0) {
+          for (const neighborIndex of [slot.index - 1, slot.index + 1]) {
+            const neighbor = pipeline.slots[neighborIndex];
+            if (!neighbor?.active) continue;
+            growthExpBonusByCardId[neighbor.cardId] = (growthExpBonusByCardId[neighbor.cardId] || 0) + perCard;
+          }
+          badges.push({ id: `buff-${cardId}`, cardId, label: `妖精王 · 左右每次经验 +${perCard} 点`, detail: resolveCardEffectLine("016", lv), accent: "leaf", icon: "bell" });
         }
         break;
       }
       case "019": {
-        alwaysFlee = true;
-        soulEscapeLuck = Math.max(soulEscapeLuck, Math.round(scaleMimicAmount(resolveCardLevelValue("019", lv, 3))));
-        badges.push({ id: `buff-${cardId}`, cardId, label: `游魂枕 · 安全脱身 +${soulEscapeLuck} 奇运`, detail: resolveCardEffectLine("019", lv), accent: "sky", icon: "bubble" });
+        const chance = Math.min(100, Math.round(scaleMimicAmount(resolveCardLevelValue("019", lv, 80))));
+        soulEscapePct = Math.max(soulEscapePct, chance);
+        badges.push({ id: `buff-${cardId}`, cardId, label: `游魂枕 · ${chance}% 安全脱身`, detail: resolveCardEffectLine("019", lv), accent: "sky", icon: "bubble" });
         break;
       }
       case "020":
@@ -1603,11 +1622,14 @@ export function evaluateActiveBuffs(
     revealCards,
     seeIntent,
     growthExpMult: Number(growthExpMult.toFixed(3)),
+    growthExpBonusByCardId: Object.freeze(Object.fromEntries(
+      Object.entries(growthExpBonusByCardId).map(([id, value]) => [id, Math.max(0, Math.round(value))]),
+    )),
     villagerCount,
     villagerCoinUnits: Number(villagerCoinUnits.toFixed(3)),
     kitonCount,
     rareStoryWeightMult: Number(rareStoryWeightMult.toFixed(3)),
-    soulEscapeLuck,
+    soulEscapePct,
     highRankWeightPct,
     ifTvRerolls,
     ifTvFinalPositive,
@@ -1680,8 +1702,10 @@ function canPandaHarvestStage(
   if (!entry || !buffs.pipeline.byCardId.get(id)?.active) return false;
   const interval = effectiveShortAccrualIntervalMs(id, state, buffs, alts);
   const stock = stagedOutput(id, entry, now, interval, 1);
-  // Only mature wine has earned its final premium. Fish have no wait premium.
-  return id === "006" ? stock.full : stock.value.units > 0;
+  // Wine is only auto-collected at its premium peak. The pond follows the
+  // same opt-in timing rule: Panda waits for the 2,048-fish ceiling so it
+  // never silently destroys a player's manual small-catch / growth gamble.
+  return stock.full;
 }
 
 function isMasterEggWarmable(
@@ -1759,8 +1783,8 @@ function angelVoucherUpgrade(bookState: WidgetEngineBookState, ctx: WidgetEngine
 /**
  * Classifies owned regular Book! cards eligible for 017 Angel's Breath.
  * Once every owned eligible regular Book! card already has full art, 017 enters
- * `affixOnlyFallback` mode so it can still bestow S/SS sub-affixes and reset
- * its 24h charge (preventing a permanent deadlock with 102 Vouchers).
+ * `affixOnlyFallback` mode so it can still bestow SS sub-affixes and reset
+ * its charge (so 102 Vouchers can advance the following cycle).
  */
 function getAngelBlessTargets(
   bookState: WidgetEngineBookState,
@@ -1945,7 +1969,7 @@ export function evaluateWidgetViews(
               : `满瓶就绪，${pher.label}`;
       }
     } else if (cardId === "007") {
-      // Simplified 007 Pregnancy Stone: 12h cycle -> random A/S slot card -> reset
+      // Simplified 007 Pregnancy Stone: 6h cycle -> random A/S slot card -> reset
       const targetMs = SANCTUARY_BASE_MS["007"];
       const elapsed = elapsedForSanctuary(entry, now, effectiveSpeed * buffEval.eggAutoSpeedMult);
       progressRatio = Math.min(1, elapsed / targetMs);
@@ -1984,7 +2008,10 @@ export function evaluateWidgetViews(
       }
     } else if (cardId === "005" || cardId === "012" || cardId === "017" || cardId === "031") {
       // Long-cycle Miracle Sanctuaries (pause cleanly on removal!)
-      const baseMs = SANCTUARY_BASE_MS[cardId];
+      const baseMs = sanctuaryDurationMs(cardId, viewEffectiveLevel);
+      if (cardId === "017") {
+        manifestItem = { ...manifestItem, effectLine: resolveCardEffectLine("017", viewEffectiveLevel), cooldownMs: baseMs };
+      }
       const elapsed = elapsedForSanctuary(entry, now, effectiveSpeed);
       progressRatio = Math.min(1, elapsed / baseMs);
       ready = elapsed >= baseMs;
@@ -2000,7 +2027,7 @@ export function evaluateWidgetViews(
         };
         if (angelTargets.affixOnlyFallback) {
           actionLabel = "赐福";
-          if (ready) statusLine = "全幅已齐，可为出战卡赐福 S/SS 副词条";
+          if (ready) statusLine = "全幅已齐，可为出战卡赐福 SS 副词条";
         }
       }
     } else if (cardId === "036") {
@@ -2163,8 +2190,8 @@ export function evaluateWidgetViews(
       const stock = stagedOutput(cardId, entry, now, interval, rate);
       const grown = stock.fish;
       charges = grown;
-      maxCharges = 24;
-      progressRatio = grown / 24;
+      maxCharges = POND_CAP;
+      progressRatio = grown / POND_CAP;
       progressLabel = `${grown} 尾`;
       ready = stock.value.units > 0;
       status = ready ? "ready" : "running";
@@ -2263,7 +2290,7 @@ export function evaluateWidgetViews(
       const angelSpeed = angelSlot?.active
         ? productionSpeed(angelSlot.localSpeedMult ?? 1, buffEval.widgetSpeedMult, false)
         : 0;
-      const angelBaseMs = SANCTUARY_BASE_MS["017"] || 24 * HOUR_MS;
+      const angelBaseMs = sanctuaryDurationMs("017", angelSlot?.active ? angelSlot.effectiveLevel : cardLevelOf(bookState, "017").level);
       const angelElapsedMs = angelEntry ? elapsedForSanctuary(angelEntry, now, angelSpeed) : 0;
       const angelRemainingMs = Math.max(0, angelBaseMs - angelElapsedMs);
       const boostPct = Math.max(0, Math.round(resolveCardLevelValue("102", viewEffectiveLevel, 50)));
@@ -2369,16 +2396,24 @@ export function evaluateWidgetViews(
           ? "退税小数已保留，攒够一枚再领"
           : "买包会攒退税";
     } else if (cardId === "035" || cardId === "014") {
-      progressRatio = 1;
-      ready = true;
-      status = "ready";
-      progressLabel = cardId === "014" ? `最多剪 ${buffEval.severCap} 张` : "";
-      statusLine =
-        cardId === "035"
-          ? slot?.mimicCardId
-            ? `正在模仿「${getCatalogCard(slot.mimicCardId)?.name}」`
-            : "还没选模仿对象"
-          : "随时可以剪";
+      if (cardId === "014") {
+        const cooling = cooldownRemainingMs > 0;
+        ready = !cooling;
+        status = ready ? "ready" : "cooldown";
+        progressRatio = ready ? 1 : Math.max(0, 1 - cooldownRemainingMs / Math.max(1, manifestItem.cooldownMs));
+        progressLabel = ready ? "就绪" : "冷却";
+        statusLine = ready
+          ? "可以剪掉一张重复卡牌并获得该卡经验"
+          : `剪刀蓄力中 · 还需 ${formatDurationShort(cooldownRemainingMs)}`;
+      } else {
+        progressRatio = 1;
+        ready = true;
+        status = "ready";
+        progressLabel = "";
+        statusLine = slot?.mimicCardId
+          ? `正在模仿「${getCatalogCard(slot.mimicCardId)?.name}」`
+          : "还没选模仿对象";
+      }
     } else if (cardId === "056") {
       const lastBig = Math.max(0, Math.floor(Number(bookState.stats?.lastBigCoinGain) || 0));
       const ratio = resolveCardLevelValue("056", viewEffectiveLevel, 50) / 100;
@@ -2395,16 +2430,13 @@ export function evaluateWidgetViews(
         : ready ? `高光 +${lastBig} · 显影 +${previewCoins} 金币${vigorActive ? "（精力双倍）" : ""} · 用后清空`
         : `冷却中 · 已记高光 +${lastBig}`;
     } else if (cardId === "015") {
-      const baseWishCoins = Math.max(90, Math.round(resolveCardLevelValue("015", viewEffectiveLevel, 110) * viewCoinMult));
-      rawPreviewCoins = baseWishCoins * previewProcMult;
-      previewCoins = rawPreviewCoins;
       ready = cooldownRemainingMs <= 0;
       status = ready ? "ready" : "cooldown";
       progressRatio = ready ? 1 : Math.max(0, 1 - cooldownRemainingMs / Math.max(1, manifestItem.cooldownMs));
       progressLabel = ready ? "就绪" : "冷却";
       statusLine = ready
-        ? `魔神已就绪 · 财富心愿可领 +${previewCoins} 金币${vigorActive ? "（精力双倍）" : ""}`
-        : "冷却中";
+        ? "魔神已就绪 · 左右摩擦后可以许愿"
+        : `魔神冷却中 · 还需 ${formatDurationShort(cooldownRemainingMs)}`;
     } else if (cardId === "060") {
       const baseParcelCoins = Math.round(resolveCardLevelValue("060", viewEffectiveLevel, 24) * viewCoinMult);
       rawPreviewCoins = baseParcelCoins * previewProcMult;
@@ -2487,6 +2519,14 @@ export function evaluateWidgetViews(
       progressRatio = ready ? 1 : Math.max(0, 1 - cooldownRemainingMs / Math.max(1, manifestItem.cooldownMs));
       progressLabel = ready ? "就绪" : "冷却";
       statusLine = ready ? "准备好了，可以发动" : "冷却中";
+    }
+
+    // The card face and drawer both consume the runtime manifest. Keep the
+    // level-scaled text in sync for the three cards whose rules are authored
+    // in growth-curves.ts, including registry-produced 007/009 manifests.
+    if (cardId === "007" || cardId === "008" || cardId === "009") {
+      const currentEffectLine = resolveCardEffectLine(cardId, viewEffectiveLevel);
+      if (currentEffectLine) manifestItem = { ...manifestItem, effectLine: currentEffectLine };
     }
 
     if (slot?.active === false && !isConsumableCard(cardId)) {
@@ -2631,9 +2671,11 @@ function addCopies(
   const prev = Math.max(0, Math.floor(Number(bookState.cardExp[cardId]) || 0));
   const wasHatched = isMasterEgg && Boolean(bookState.widgets?.[cardId]?.hatched || prev >= EGG_HATCH_EXP);
   const before = computeCardLevelById(cardId, prev, isMasterEgg ? { hatched: wasHatched } : undefined).level;
-  const after = creditCardExperience(bookState, cardId, Math.max(1, Math.floor(amount))).level;
+  const adjacentBonus = mutation?.beforeBuffs?.growthExpBonusByCardId[cardId] ?? 0;
+  const credit = creditCardExperience(bookState, cardId, amount + adjacentBonus);
+  const after = credit.level;
   if (mutation) transitionAfterMutation(bookState, mutation);
-  return { cardId, amount, leveledUp: after > before, newLevel: after };
+  return { cardId, amount: credit.gain, leveledUp: after > before, newLevel: after };
 }
 
 /** One unprinted high point, separate from the lifetime achievement record. */
@@ -3158,11 +3200,11 @@ function dragonRefreshPriority(
 
   if (cid === "008") {
     const fishCount = Math.max(0, Math.floor(Number(w?.custom?.fishCount) || 0));
-    if (fishCount <= 0) return 0;
+    if (!w || fishCount <= 0) return 0;
     const interval = effectiveShortAccrualIntervalMs(cid, bookState, buffEval, altSet);
     if (interval <= 0) return 0;
-    const grown = Math.min(24, fishCount + Math.floor(Math.max(0, now - (Number(w?.accrualAt) || now)) / interval) * 2);
-    if (grown >= 24) return 0;
+    const grown = stagedOutput("008", w, now, interval, 1).fish;
+    if (grown >= POND_CAP) return 0;
     return grown <= ECONOMY.pondSeed ? 2 : 3;
   }
 
@@ -3207,7 +3249,7 @@ function canWaterJarAdvanceTarget(
   }
   if (cid === "008") {
     return Math.max(0, Math.floor(Number(entry.custom?.fishCount) || 0)) > 0 &&
-      stagedOutput("008", entry, now, interval, 1).fish < 24;
+      stagedOutput("008", entry, now, interval, 1).fish < POND_CAP;
   }
   if (cid === "059") {
     const stored = Math.min(20, Math.floor((Number(entry.custom?.storedMin) || 0) + elapsed / (2 * MIN_MS)));
@@ -3306,10 +3348,12 @@ function interactWithWidgetInternal(
         altCardIds: altSet,
         activeCardIds: activeSlots.map((item) => item.cardId),
         widgetSpeeds,
+        widgetLevels: Object.fromEntries(activeSlots.map(s => [s.cardId, s.effectiveLevel])),
         widgetCapacities,
         collection: ctx.collection,
         growthMult: buffEval.growthExpMult,
         targetInsightMult: growthTarget?.active ? growthTarget.subMods.growthMult : undefined,
+        growthExpBonus: growthTarget?.active ? buffEval.growthExpBonusByCardId?.[growthTarget.cardId] : undefined,
         effectiveLevel: cLevel,
       },
     );
@@ -3413,7 +3457,7 @@ function interactWithWidgetInternal(
     throw Object.assign(new Error(`卡片冷却中，剩余 ${remainSec} 秒。`), { code: "WIDGET_ON_COOLDOWN", status: 409 });
   }
 
-  /* ---------- 1. Simplified 007 Pregnancy Stone (12h loop -> A/S slot card, Lv.7 100% S!) ---------- */
+  /* ---------- 1. Simplified 007 Pregnancy Stone (6h loop -> A/S slot card, Lv.7 100% S!) ---------- */
   if (cardId === "007") {
     const targetMs = SANCTUARY_BASE_MS["007"];
     const elapsed = elapsedForSanctuary(entry, now, effectiveSpeed * buffEval.eggAutoSpeedMult);
@@ -3488,7 +3532,8 @@ function interactWithWidgetInternal(
         const remainSec = Math.ceil(((entry.cooldownUntil || 0) - now) / 1000);
         throw Object.assign(new Error(`卡片冷却中，剩余 ${remainSec} 秒。`), { code: "WIDGET_ON_COOLDOWN", status: 409 });
       }
-      const warmth = subMods.growthMult * buffEval.growthExpMult * procMult;
+      const adjacencyBonus = Number(buffEval.growthExpBonusByCardId?.[cardId]) || 0;
+      const warmth = EXPERIENCE_SCALE * subMods.growthMult * buffEval.growthExpMult * procMult + adjacencyBonus;
       const nextProg = Math.min(eggTarget, Number((curProg + warmth).toFixed(3)));
       const gain = Number((nextProg - curProg).toFixed(3));
       entry.progress = nextProg;
@@ -3574,7 +3619,8 @@ function interactWithWidgetInternal(
   }
 
   if (cardId === "012") {
-    // 黄金辞典: 8h -> transfer 1 sub-affix; Lv.1..7 raises keep-source probability 10%..100% (Lv.7 100% keep!)
+    // 黄金辞典: 8h -> transfer exactly 1 sub-affix. The source card remains
+    // owned; only the selected affix moves to the target card.
     const baseMs = SANCTUARY_BASE_MS["012"];
     if (elapsedForSanctuary(entry, now, effectiveSpeed) < baseMs) {
       throw Object.assign(new Error("黄金辞典蓄力尚未完成。"), { code: "SANCTUARY_NOT_READY", status: 409 });
@@ -3586,14 +3632,11 @@ function interactWithWidgetInternal(
       throw Object.assign(new Error("请选择一张来源卡牌与一张不同的目标卡牌。"), { code: "INVALID_TARGET", status: 400 });
     }
     const targetCard = getCatalogCard(targetId);
-    if (!targetCard || !isGameDeckCard(targetCard)) {
+    if (!targetCard || !ownedSet.has(targetId) || !isGameDeckCard(targetCard)) {
       throw Object.assign(new Error("目标卡牌不具备 Book! 副词条槽位。"), { code: "INVALID_TARGET", status: 400 });
     }
     if (sourceId === "012") {
       throw Object.assign(new Error("不能选择「黄金辞典」自身作为来源卡牌。"), { code: "INDESTRUCTIBLE_CARD", status: 409 });
-    }
-    if (INDESTRUCTIBLE_CARD_IDS.has(sourceId)) {
-      throw Object.assign(new Error("「脱拉A梦」是岛屿启程伙伴，不能被销毁！"), { code: "INDESTRUCTIBLE_CARD", status: 409 });
     }
     if (isLockedByRepairShop(bookState, sourceId)) {
       throw Object.assign(new Error("该卡牌正在回收屋修复中，无法作为传承来源。"), { code: "CONSUMABLE_LOCKED_REPAIR", status: 409 });
@@ -3610,44 +3653,33 @@ function interactWithWidgetInternal(
     if (normCopies + altCopies <= 0 && !ownedSet.has(sourceId)) {
       throw Object.assign(new Error("未持有该来源卡牌。"), { code: "NOT_OWNED", status: 409 });
     }
-    const keepProb = Math.min(1, resolveCardLevelValue("012", effectiveLevel, 10) / 100);
-    const keptSource = effectiveLevel >= 7 || keepProb >= 1 || random() < keepProb;
-    if (!keptSource) {
-      if (normCopies > 0) result.collectionDelta.push({ cardId: sourceId, variant: "normal", delta: -1 });
-      else if (altCopies > 0) result.collectionDelta.push({ cardId: sourceId, variant: "alt", delta: -1 });
-      if (normCopies + altCopies <= 1) {
-        purgeCardFromAllPresets(bookState, sourceId);
-      }
-    }
     if (!bookState.v5Affixes) bookState.v5Affixes = {};
-    bookState.v5Affixes[targetId] = mergeRolledSubAffixV5(bookState.v5Affixes[targetId], pickedAffix, altSet.has(targetId)).entry;
+    const transfer = mergeRolledSubAffixV5(bookState.v5Affixes[targetId], pickedAffix, altSet.has(targetId));
+    if (transfer.outcome === "kept") {
+      throw Object.assign(new Error("目标已持有同种且不低于此阶的副词条。"), { code: "AFFIX_ALREADY_OWNED", status: 409 });
+    }
+    bookState.v5Affixes[targetId] = transfer.entry;
     const remUnlocked = srcAffixes.unlocked.filter((a) => a.id !== pickedAffix.id);
     const remEquipped = srcAffixes.equipped.filter((id) => id !== pickedAffix.id);
     bookState.v5Affixes[sourceId] = normalizeCardAffixStateV5(
       {
         unlocked: remUnlocked,
-        equipped: remEquipped.length > 0 ? remEquipped : undefined,
+        equipped: remEquipped,
       },
       altSet.has(sourceId),
     );
     entry.accrualAt = now;
     entry.custom = { ...(entry.custom || {}), pausedElapsedMs: 0 };
     result.soundCue = "stamp";
-    result.statusText = keptSource
-      ? `黄金辞典传承完成：保留了「${getCatalogCard(sourceId)?.name}」，并将 ${pickedAffix.rank} 阶副词条移至「${getCatalogCard(targetId)?.name}」！`
-      : `黄金辞典传承完成：消耗「${getCatalogCard(sourceId)?.name}」，将 ${pickedAffix.rank} 阶副词条移至「${getCatalogCard(targetId)?.name}」！`;
-    result.rewards.push({ kind: "buff", amount: 1, label: keptSource ? "无损传承成功" : "词条传承成功" });
-    result.meta = { transferred: pickedAffix, sourceId, targetId, keptSource };
+    result.statusText = `黄金辞典传承完成：将「${getCatalogCard(sourceId)?.name}」的 ${pickedAffix.rank} 阶副词条移至「${getCatalogCard(targetId)?.name}」，来源卡保留。`;
+    result.rewards.push({ kind: "buff", amount: 1, label: "词条传承成功" });
+    result.meta = { transferred: pickedAffix, sourceId, targetId, keptSource: true };
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
   }
 
   if (cardId === "017") {
-    // 大天使的气息: 24h -> eligible ordinary Book! card full-art + S/SS sub-affix.
-    // Once all owned eligible ordinary Book! cards already have full art, falls back
-    // to granting an S/SS sub-affix blessing on any owned eligible ordinary Book! card
-    // without minting duplicate art, preventing a permanent deadlock with 102 Vouchers.
-    const baseMs = SANCTUARY_BASE_MS["017"];
+    const baseMs = sanctuaryDurationMs("017", effectiveLevel);
     if (elapsedForSanctuary(entry, now, effectiveSpeed) < baseMs) {
       throw Object.assign(new Error("大天使的气息仍在凝聚圣光中（可用 102 兑换券加速）。"), { code: "SANCTUARY_NOT_READY", status: 409 });
     }
@@ -3667,48 +3699,35 @@ function interactWithWidgetInternal(
     const affixOnlyFallback = targetAlreadyAlt && angelTargets.affixOnlyFallback;
     if (!affixOnlyFallback) {
       result.grantedCards.push({ id: targetId, variant: "alt" });
-      result.collectionDelta.push({ cardId: targetId, variant: "alt", delta: 1 });
+      result.collectionDelta.push({ cardId: targetId, variant: "normal", delta: -1 }, { cardId: targetId, variant: "alt", delta: 1 });
       if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
       if (!bookState.catalogAltUnlocked.includes(targetId)) bookState.catalogAltUnlocked.push(targetId);
     }
 
-    // Grant a new S or SS sub-affix (Lv.1: 100% S, Lv.2: 50% SS, Lv.3: 100% SS)
-    let grantedAffix: SubAffix | null = null;
-    let affixOutcome: "none" | "new" | "upgraded" | "kept" = "none";
-    if (isGameDeckCard(targetCard)) {
-      if (!bookState.v5Affixes) bookState.v5Affixes = {};
-      const existing = normalizeCardAffixStateV5(bookState.v5Affixes[targetId], true);
-      const ssChance = Math.min(1, resolveCardLevelValue("017", effectiveLevel, 0) / 100);
-      const grantedRank: SubAffixRank = effectiveLevel >= 3 || (ssChance > 0 && random() < ssChance) ? "SS" : "S";
-      const alreadyAtOrAbove = new Set(
-        existing.unlocked
-          .filter((a) => subAffixRankOrder(a.rank) >= subAffixRankOrder(grantedRank))
-          .map((a) => a.id),
-      );
-      const alreadySS = new Set(existing.unlocked.filter((a) => a.rank === "SS").map((a) => a.id));
-      const preferPool = SUB_AFFIX_IDS.filter((id) => !alreadyAtOrAbove.has(id));
-      const fallbackPool = SUB_AFFIX_IDS.filter((id) => !alreadySS.has(id));
-      const candidatePool = preferPool.length > 0 ? preferPool : fallbackPool.length > 0 ? fallbackPool : SUB_AFFIX_IDS;
-      const pickedAffixId = candidatePool[Math.floor(random() * candidatePool.length)] ?? "amplify";
-      grantedAffix = { id: pickedAffixId, rank: grantedRank };
-      const merged = mergeRolledSubAffixV5(bookState.v5Affixes[targetId], grantedAffix, true);
-      bookState.v5Affixes[targetId] = merged.entry;
-      affixOutcome = merged.outcome;
-    }
+    // Prefer an affix that can still be unlocked or improved.
+    if (!bookState.v5Affixes) bookState.v5Affixes = {};
+    const existing = normalizeCardAffixStateV5(bookState.v5Affixes[targetId], true);
+    const alreadySS = new Set(existing.unlocked.filter((a) => a.rank === "SS").map((a) => a.id));
+    const improvable = SUB_AFFIX_IDS.filter((id) => !alreadySS.has(id));
+    const candidates = improvable.length ? improvable : SUB_AFFIX_IDS;
+    const grantedAffix: SubAffix = { id: candidates[Math.floor(random() * candidates.length)], rank: "SS" };
+    const mergedAffix = mergeRolledSubAffixV5(existing, grantedAffix, true);
+    bookState.v5Affixes[targetId] = mergedAffix.entry;
+    const affixOutcome = mergedAffix.outcome;
 
     entry.accrualAt = now;
     entry.custom = { ...(entry.custom || {}), pausedElapsedMs: 0 };
     result.soundCue = "egg";
     result.eventProgressDelta = 40 + subMods.wanderProgress;
-    const affixName = grantedAffix ? (SUB_AFFIX_DEFS[grantedAffix.id]?.name || grantedAffix.id) : "";
+    const affixName = SUB_AFFIX_DEFS[grantedAffix.id]?.name || grantedAffix.id;
     if (affixOnlyFallback) {
-      result.statusText = grantedAffix && affixOutcome !== "kept"
+      result.statusText = affixOutcome !== "kept"
         ? `圣光赐福！全部常规全幅已齐，大天使的气息为「${targetCard.name}」赋予【${affixName} ${grantedAffix.rank}】副词条！`
         : `圣光赐福！「${targetCard.name}」的【${affixName || "副词条"}】已达同阶或满阶，大天使的气息完成本轮祈愿并重新蓄力！`;
       result.rewards.push({
         kind: "buff",
         amount: 1,
-        label: grantedAffix && affixOutcome !== "kept" ? `${affixName} ${grantedAffix.rank}` : "圣光赐福完成",
+        label: affixOutcome !== "kept" ? `${affixName} ${grantedAffix.rank}` : "圣光赐福完成",
       });
       result.meta = {
         blessedAltCardId: null,
@@ -3718,14 +3737,9 @@ function interactWithWidgetInternal(
         affixOutcome,
       };
     } else {
-      const affixText = grantedAffix
-        ? `并赋予【${affixName} ${grantedAffix.rank}】副词条`
-        : "";
-      result.statusText = `奇迹降临！「${targetCard.name}」被大天使的气息点化为全幅异画${affixText ? `，${affixText}` : ""}！`;
+      result.statusText = `奇迹降临！「${targetCard.name}」被大天使的气息点化为全幅异画，并赋予【${affixName} ${grantedAffix.rank}】副词条！`;
       result.rewards.push({ kind: "pack", amount: 1, label: "点化全幅异画!", cardId: targetId });
-      if (grantedAffix) {
-        result.rewards.push({ kind: "buff", amount: 1, label: `${affixName} ${grantedAffix.rank}` });
-      }
+      result.rewards.push({ kind: "buff", amount: 1, label: `${affixName} ${grantedAffix.rank}` });
       result.meta = { blessedAltCardId: targetId, grantedAffix };
     }
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
@@ -3795,7 +3809,7 @@ function interactWithWidgetInternal(
       throw Object.assign(new Error("仅可寄出持有至少 2 张的重复卡牌，避免误清空收藏。"), { code: "NEED_DUPLICATE", status: 409 });
     }
     const mailRank = getCatalogCard(mailCardId)?.rank || "D";
-    const rankBonus = mailRank === "SS" ? 3 : mailRank === "S" ? 2 : mailRank === "A" ? 1 : 0;
+    const rankBonus = mailRank === "SS" ? 6 : mailRank === "S" ? 4 : mailRank === "A" ? 2 : 0;
     const grant = postcardGrantForLevel(effectiveLevel);
     const requestedTargetId = String(payload.targetCardId || "").trim();
     const recipientCard = requestedTargetId ? getCatalogCard(requestedTargetId) : null;
@@ -3817,7 +3831,7 @@ function interactWithWidgetInternal(
         status: 409,
       });
     }
-    const rolledBase = grant.base + (grant.bonusChance > 0 && random() < grant.bonusChance ? 1 : 0);
+    const rolledBase = grant.base + (grant.bonusChance > 0 && random() < grant.bonusChance ? grant.bonusAmount : 0);
     const gain = Math.max(1, Math.round((rolledBase + rankBonus) * effMult * procMult));
     const remainingExp = Math.max(0, recipientSpec.maxExp - recipientProgress.exp);
     const appliedGain = Math.min(gain, remainingExp);
@@ -4122,31 +4136,40 @@ function interactWithWidgetInternal(
   }
 
   if (cardId === "014") {
-    // 断缘之剪: v6 sever cap follows the card-number curve (2..8 slots).
+    // 断缘之剪: a two-hour charge consumes one owned duplicate copy and gives
+    // the same card up to 2 EXP. The card kind stays in the draw pool; this is
+    // a duplicate-to-growth action, not a permanent pool ban.
     const targetId = String(payload.targetCardId || "");
     const targetCard = targetId ? getCatalogCard(targetId) : null;
+    const normalCopies = Math.max(0, Math.floor(Number(ctx.collection?.[`${targetId}|normal`]) || 0));
+    const altCopies = Math.max(0, Math.floor(Number(ctx.collection?.[`${targetId}|alt`]) || 0));
     if (
       !targetId ||
       !targetCard ||
-      targetCard.type !== "slot" ||
+      !isGameDeckCard(targetCard) ||
       RESERVED_EVENT_CARD_IDS.has(targetId) ||
-      !ownedSet.has(targetId)
+      !ownedSet.has(targetId) ||
+      normalCopies + altCopies < 2 ||
+      isLockedByRepairShop(bookState, targetId)
     ) {
-      throw Object.assign(new Error("请选择一张已收录的常规指定卡牌。"), { code: "INVALID_SEVER_TARGET", status: 400 });
+      throw Object.assign(new Error("请选择一张拥有至少 2 张、尚未满级且未锁定的重复卡牌。"), { code: "INVALID_SEVER_TARGET", status: 400 });
     }
-    const list = Array.isArray(bookState.severed) ? [...bookState.severed] : [];
-    const idx = list.indexOf(targetId);
-    if (idx >= 0) {
-      list.splice(idx, 1);
-      result.statusText = `已将「${getCatalogCard(targetId)?.name || targetId}」放回抽卡池`;
-    } else {
-      if (list.length >= buffEval.severCap) {
-        throw Object.assign(new Error(`当前等级断缘之剪最多剔除 ${buffEval.severCap} 张卡。`), { code: "SEVER_LIMIT", status: 409 });
-      }
-      list.push(targetId);
-      result.statusText = `咔嚓！「${getCatalogCard(targetId)?.name || targetId}」已移出抽卡池（${list.length}/${buffEval.severCap}）`;
+    const targetProgress = cardLevelOf(bookState, targetId);
+    const targetSpec = getCardGrowthSpec(targetId);
+    if (!targetSpec || targetProgress.maxed) {
+      throw Object.assign(new Error("这张卡已满级，不消耗重复卡，请选择尚未满级的卡牌。"), { code: "INVALID_EXP_TARGET", status: 409 });
     }
-    bookState.severed = list;
+    const consumedVariant = normalCopies > 0 ? "normal" : "alt";
+    result.collectionDelta.push({ cardId: targetId, variant: consumedVariant, delta: -1 });
+    entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
+    const award = addCopies(bookState, targetId, 2, undefined, undefined, {
+      now, beforeBuffs: buffEval, context: ctx, ownedCardIds: ownedSet, altCardIds: altSet,
+    });
+    result.expAwards.push(award);
+    const name = targetCard.name || targetId;
+    result.rewards.push({ kind: "exp", amount: award.amount, label: `${name} 经验 +${award.amount}` });
+    result.statusText = `剪掉了「${name}」的一张重复卡，经验 +${award.amount}。`;
+    result.meta = { targetCardId: targetId, consumedVariant, expGain: award.amount };
     result.soundCue = "shears";
     result.eventProgressDelta = 0;
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
@@ -4383,13 +4406,13 @@ function interactWithWidgetInternal(
       const fullErrorMsg = angelAffixFallback
         ? "「大天使的气息」已蓄满，请先前往大天使赐福副词条后再使用兑换券加速。"
         : "「大天使的气息」已蓄满，请先点化卡牌后再使用兑换券加速。";
-      if (curElapsed017 >= SANCTUARY_BASE_MS["017"]) {
+      const baseMs = sanctuaryDurationMs("017", slot017?.active ? slot017.effectiveLevel : cardLevelOf(bookState, "017").level);
+      if (curElapsed017 >= baseMs) {
         throw Object.assign(new Error(fullErrorMsg), {
           code: "SANCTUARY_ALREADY_READY",
           status: 409,
         });
       }
-      const baseMs = SANCTUARY_BASE_MS["017"];
       const boostPct = Math.round(resolveCardLevelValue("102", effectiveLevel, 50));
       const nominalBoostMs = Math.round((baseMs * boostPct) / 100);
       const remainingMs = Math.max(0, baseMs - curElapsed017);
@@ -4519,7 +4542,7 @@ function interactWithWidgetInternal(
         });
       }
       entry.custom = { ...(entry.custom || {}), silver: silver - 100 };
-      const pts = Math.max(1, Math.round(2 * effMult));
+      const pts = Math.max(1, Math.round(4 * effMult));
       result.expAwards.push(addCopies(bookState, target, pts, undefined, MASTER_EGG_SET.has(target), {
         now,
         beforeBuffs: buffEval,
@@ -4587,55 +4610,29 @@ function interactWithWidgetInternal(
   }
 
   if (cardId === "015") {
-    // 任性魔神: 3 wishes (coins uncapped, scales with Lv.1..7 + effMult + treasuryCoinMult!)
-    const choice = String(payload.choice || "coins");
-    if (choice === "pack") {
-      entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
-      result.freePacks.rare = 1;
-      result.statusText = "任性魔神打了个响指，赐下 1 张稀有包券！";
-      result.rewards.push({ kind: "pack", amount: 1, label: "稀有包券 ×1" });
-    } else if (choice === "card") {
-      const plan = resolveGenieCardWishPlan(bookState, ownedSet, altSet);
-      if (plan.tier === "exhausted" || plan.pool.length === 0) {
-        throw Object.assign(
-          new Error("常规图鉴与对应全幅异画均已集齐（剩余限定卡需通过岛屿奇遇获取），请改选稀有包券或财富金币。"),
-          { code: "GENIE_NO_UNOWNED_CARD", status: 409 },
-        );
-      }
-      entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
-      const picked = plan.pool[Math.floor(random() * plan.pool.length)];
-      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
-      if (!bookState.catalogUnlocked.includes(picked.id)) bookState.catalogUnlocked.push(picked.id);
-      if (plan.tier === "alt") {
-        if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
-        if (!bookState.catalogAltUnlocked.includes(picked.id)) bookState.catalogAltUnlocked.push(picked.id);
-        result.grantedCards.push({ id: picked.id, variant: "alt" });
-        result.collectionDelta.push({ cardId: picked.id, variant: "alt", delta: 1 });
-        result.statusText = `任性魔神变出一张未收录全幅异画「${picked.name}」！`;
-        result.rewards.push({ kind: "pack", amount: 1, label: `${picked.name} · 全幅异画`, cardId: picked.id });
-        result.meta = { genieWishTier: "alt", grantedCardId: picked.id, variant: "alt" };
-      } else {
-        result.grantedCards.push({ id: picked.id, variant: "normal" });
-        result.collectionDelta.push({ cardId: picked.id, variant: "normal", delta: 1 });
-        if (plan.tier === "slot") {
-          result.statusText = `任性魔神变出一张未收录指定卡「${picked.name}」！`;
-          result.rewards.push({ kind: "pack", amount: 1, label: picked.name, cardId: picked.id });
-          result.meta = { genieWishTier: "slot", grantedCardId: picked.id, variant: "normal" };
-        } else {
-          result.statusText = `任性魔神变出一张未收录非指定卡「${picked.name}」！`;
-          result.rewards.push({ kind: picked.type === "spell" ? "spell" : "pack", amount: 1, label: picked.name, cardId: picked.id });
-          result.meta = { genieWishTier: "non_slot", grantedCardId: picked.id, variant: "normal" };
-        }
-      }
-    } else {
-      entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
-      const baseCoins = Math.max(90, Math.round(resolveCardLevelValue("015", effectiveLevel, 110) * coinMult));
-      const coins = baseCoins * procMult;
-      result.coinsDelta = coins;
-      result.statusText = `任性魔神满足了财富心愿，赐下 +${coins} 金币${doubleProc ? "（双倍触发！）" : ""}！`;
-      result.rewards.push({ kind: "coins", amount: coins, label: `+${coins} 金币` });
-      applyGoldenHarvestBurst(bookState, result, coins, buffEval);
+    // 任性魔神: one card wish every two hours. The wish resolves an ordinary
+    // catalogue card and replays an owned regular card once the catalogue is
+    // complete. Full-Art ownership never becomes a wish tier. Legacy
+    // `choice` values are ignored so every entry point shares this rule.
+    const plan = resolveGenieCardWishPlan(bookState, ownedSet, altSet);
+    if (plan.tier === "exhausted" || plan.pool.length === 0) {
+      throw Object.assign(
+        new Error("任性魔神暂时没有可许愿的合资格卡牌。"),
+        { code: "GENIE_NO_UNOWNED_CARD", status: 409 },
+      );
     }
+    entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
+    const picked = plan.pool[Math.floor(random() * plan.pool.length)];
+    if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+    if (!bookState.catalogUnlocked.includes(picked.id)) bookState.catalogUnlocked.push(picked.id);
+    result.grantedCards.push({ id: picked.id, variant: "normal" });
+    result.collectionDelta.push({ cardId: picked.id, variant: "normal", delta: 1 });
+    const duplicate = plan.tier === "duplicate";
+    result.statusText = duplicate
+      ? `任性魔神补来一张重复卡「${picked.name}」！`
+      : `任性魔神补来一张你可能需要的卡「${picked.name}」！`;
+    result.rewards.push({ kind: picked.type === "spell" ? "spell" : "pack", amount: 1, label: picked.name, cardId: picked.id });
+    result.meta = { genieWishTier: plan.tier, grantedCardId: picked.id, variant: "normal", duplicate };
     result.soundCue = "egg";
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
@@ -4719,7 +4716,7 @@ function interactWithWidgetInternal(
         });
       }
       entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
-      const pts = Math.max(1, Math.round(1 * mealMult));
+      const pts = Math.max(1, Math.round(2 * mealMult));
       result.expAwards.push(addCopies(bookState, target, pts, undefined, MASTER_EGG_SET.has(target), {
         now,
         beforeBuffs: buffEval,
@@ -4930,7 +4927,7 @@ function interactWithWidgetInternal(
       if (fishCount > 0) {
         throw Object.assign(new Error("鱼塘里已有鱼群，请先捕捞后再投放新鱼苗。"), { code: "POND_ALREADY_STOCKED", status: 409 });
       }
-      entry.custom = { ...(entry.custom || {}), fishCount: 2 };
+      entry.custom = { ...(entry.custom || {}), fishCount: 2, growthMode: POND_EXPONENTIAL_MODE };
       entry.accrualAt = now;
       result.eventProgressDelta = 0;
       result.soundCue = "bubble";
@@ -4940,7 +4937,7 @@ function interactWithWidgetInternal(
       return result;
     }
     if (fishCount === 0) {
-      entry.custom = { ...(entry.custom || {}), fishCount: 2 };
+      entry.custom = { ...(entry.custom || {}), fishCount: 2, growthMode: POND_EXPONENTIAL_MODE };
       entry.accrualAt = now;
       result.eventProgressDelta = 0;
       result.soundCue = "bubble";
@@ -4959,7 +4956,16 @@ function interactWithWidgetInternal(
     const coins = Math.round(stock.value.coins * procMult);
     result.eventProgressDelta = 15 + subMods.wanderProgress;
     rememberStage(entry, stock.value, true);
-    entry.custom = { ...(entry.custom || {}), fishCount: ECONOMY.pondSeed };
+    // A claimed legacy batch is settled at its old price; the fresh seed
+    // starts the current exponential rule set for the next catch. If a
+    // fractional old-layout remainder is still staged, keep that remainder
+    // linear until it is settled too.
+    const remainderMode = (entry.custom?.stagedValue as { growthMode?: string } | undefined)?.growthMode;
+    entry.custom = {
+      ...(entry.custom || {}),
+      fishCount: ECONOMY.pondSeed,
+      growthMode: remainderMode === "linear-v1" ? remainderMode : POND_EXPONENTIAL_MODE,
+    };
     entry.accrualAt = now - Math.round(stock.value.fraction * interval);
     result.coinsDelta = coins;
     result.soundCue = "coin";

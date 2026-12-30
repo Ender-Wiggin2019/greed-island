@@ -38,7 +38,7 @@ test("1010 uses each target card's real growth curve, including hatched eggs, fo
     const bookState = {
       ...createEmptyBookState(),
       schemaVersion: 6,
-      cardExp: { [card.id]: spec.maxExp - 1 },
+      cardExp: { [card.id]: Math.max(0, spec.maxExp - 1) },
       widgets: spec.hatchExp > 0
         ? { [card.id]: { cardId: card.id, progress: spec.hatchExp, hatched: true } }
         : {},
@@ -46,7 +46,7 @@ test("1010 uses each target card's real growth curve, including hatched eggs, fo
     const collection = { [`${card.id}|normal`]: 1, "1010|normal": 1 };
 
     applyAdventureAction("spells/cast", { spellId: "1010", cardId: card.id }, adventureCtx(bookState, collection) as never);
-    assert.equal(bookState.cardExp[card.id], spec.maxExp, `${card.id} must reach its own max EXP`);
+    assert.equal(bookState.cardExp[card.id] ?? 0, spec.maxExp, `${card.id} must reach its own max EXP`);
   }
 });
 
@@ -106,6 +106,7 @@ test("014, 092, and 097 reject invalid targets before changing their state", () 
   const severState = {
     deck: ["014"],
     cardExp: { "014": 0 },
+    widgets: { "014": { cardId: "014", cooldownUntil: 0 } },
     severed: [],
   } as any;
   assert.throws(
@@ -117,8 +118,12 @@ test("014, 092, and 097 reject invalid targets before changing their state", () 
     () => interactWithWidget(severState, { cardId: "014", action: "primary", targetCardId: "101" }, { now: NOW, ownedCardIds: new Set(["014", "101"]) }),
     (err: { code?: string }) => err.code === "INVALID_SEVER_TARGET",
   );
-  interactWithWidget(severState, { cardId: "014", action: "primary", targetCardId: "049" }, { now: NOW, ownedCardIds: new Set(["014", "049"]) });
-  assert.deepEqual(severState.severed, ["049"]);
+  interactWithWidget(severState, { cardId: "014", action: "primary", targetCardId: "049" }, {
+    now: NOW,
+    ownedCardIds: new Set(["014", "049"]),
+    collection: { "049|normal": 2 },
+  });
+  assert.deepEqual(severState.severed, []);
 
   const ticketState = {
     deck: ["092", "031"],
@@ -220,7 +225,7 @@ test("003/065/092 refuse no-benefit workbench uses, while 055 shows its full-cos
 test("096 applies its high-rank weight to the first spit at Lv.2", () => {
   const state = {
     deck: ["096"],
-    cardExp: { "096": 1 },
+    cardExp: { "096": 2 },
     widgets: { "096": { cardId: "096", cooldownUntil: 0 } },
   } as any;
   const result = interactWithWidget(

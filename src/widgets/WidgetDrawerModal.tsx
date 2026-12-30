@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, ArrowRight } from "lucide-react";
 import WidgetSheet from "./WidgetSheet.tsx";
 import WidgetInstrument from "./WidgetInstrument.tsx";
@@ -18,9 +18,10 @@ import type {
   WidgetRuntimeView,
 } from "../domain/types.ts";
 import { ECONOMY } from "../domain/economy-config.ts";
+import { POND_CAP } from "../domain/staged-production.ts";
 import { CARD_CATALOG, getCatalogCard } from "../domain/cards-catalog.ts";
 import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
-import { resolveGenieCardWishPlan, BUBBLE_RIPEN_MS, type GenieCardWishPlan } from "../domain/widgets-engine.ts";
+import { BUBBLE_RIPEN_MS } from "../domain/widgets-engine.ts";
 import { SLIMMING_POTION_ID, canSlimCard } from "../domain/book-limits.ts";
 import { PAUSE_PRESERVE_CARD_IDS, SHORT_YIELD_CARD_IDS } from "../domain/card-tags.ts";
 import { isGameDeckCard } from "../book-engine.js";
@@ -129,6 +130,12 @@ export interface WidgetDrawerModalProps {
     rank?: string;
     number?: string;
     hasAltArt?: boolean;
+    normalCopies?: number;
+    altCopies?: number;
+    copies?: number;
+    currentExp?: number;
+    maxExp?: number;
+    expGain?: number;
   }>;
   severableCards?: Array<{
     cardId: string;
@@ -137,8 +144,13 @@ export interface WidgetDrawerModalProps {
     rank?: string;
     number?: string;
     hasAltArt?: boolean;
+    normalCopies?: number;
+    altCopies?: number;
+    copies?: number;
+    currentExp?: number;
+    maxExp?: number;
+    expGain?: number;
   }>;
-  genieWishPlan?: GenieCardWishPlan;
   unlockedPacks?: Array<{ id: string; name: string }>;
   walletCoins?: number;
   busy?: boolean;
@@ -189,7 +201,6 @@ export default function WidgetDrawerModal({
   slimmedCardIds = [],
   damagedConsumables = [],
   severableCards = [],
-  genieWishPlan,
   unlockedPacks,
   walletCoins = 0,
   busy = false,
@@ -208,6 +219,12 @@ export default function WidgetDrawerModal({
   const [affixChoiceId, setAffixChoiceId] = useState<string>("");
   const [replaceSlotIndex, setReplaceSlotIndex] = useState<number>(0);
   const [sweptStars, setSweptStars] = useState<number[]>([]);
+  const [genieFriction, setGenieFriction] = useState(0);
+  const genieFrictionRef = useRef<{ pointerId: number | null; lastX: number; direction: number }>({
+    pointerId: null,
+    lastX: 0,
+    direction: 0,
+  });
   const [restaurantMenu, setRestaurantMenu] = useState({ starter: "海露汤", main: "秘境烤肉" });
 
   const ownedById = useMemo(
@@ -264,7 +281,7 @@ export default function WidgetDrawerModal({
   const deckOwnedCards = ownedCards.filter((c) => c.isDeckCard !== false);
   const nonAltOwned = ownedCards.filter((c) => !c.hasAltArt);
   const cardsWithSubAffix = deckOwnedCards.filter(
-    (c) => c.cardId !== "022" && c.cardId !== "012" && !c.lockedByRepair && (c.subAffixes?.length || 0) > 0,
+    (c) => c.cardId !== "012" && !c.lockedByRepair && (c.subAffixes?.length || 0) > 0,
   );
   const mailDuplicates = ownedDuplicates.filter((d) => d.cardId !== "022" && !ownedById.get(d.cardId)?.lockedByRepair);
 
@@ -285,6 +302,43 @@ export default function WidgetDrawerModal({
     void onSubmit(payload, el);
   }
 
+  function advanceGenieFriction(direction: number) {
+    const state = genieFrictionRef.current;
+    if (state.direction === direction) return;
+    state.direction = direction;
+    setGenieFriction((value) => Math.min(6, value + 1));
+  }
+
+  function beginGenieFriction(event: React.PointerEvent<HTMLDivElement>) {
+    if (busy || !view?.ready) return;
+    genieFrictionRef.current = { pointerId: event.pointerId, lastX: event.clientX, direction: 0 };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  }
+
+  function moveGenieFriction(event: React.PointerEvent<HTMLDivElement>) {
+    const state = genieFrictionRef.current;
+    if (state.pointerId !== event.pointerId) return;
+    const delta = event.clientX - state.lastX;
+    if (Math.abs(delta) < 10) return;
+    const direction = delta > 0 ? 1 : -1;
+    state.lastX = event.clientX;
+    advanceGenieFriction(direction);
+  }
+
+  function endGenieFriction(event: React.PointerEvent<HTMLDivElement>) {
+    const state = genieFrictionRef.current;
+    if (state.pointerId !== event.pointerId) return;
+    state.pointerId = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+  }
+
+  function keyGenieFriction(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (busy || !view?.ready) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    advanceGenieFriction(event.key === "ArrowRight" ? 1 : -1);
+  }
+
   /* ---------- Build Drawer Content + Sticky Footer CTA ---------- */
   let bodyContent: React.ReactNode = null;
   let footerContent: React.ReactNode = null;
@@ -293,8 +347,6 @@ export default function WidgetDrawerModal({
   if (cardId === "012") {
     /* ===== 012 黄金辞典: 2-step Book! transfer ritual ===== */
     usesBookPicker = cardsWithSubAffix.length > 0;
-    const keepPct = Math.min(100, Math.round(resolveCardLevelValue("012", view.level, 10)));
-    const lossless = view.level >= 7 || keepPct >= 100;
     const effectiveSourceId =
       cardsWithSubAffix.some((c) => c.cardId === selectedSource)
         ? selectedSource
@@ -306,7 +358,11 @@ export default function WidgetDrawerModal({
         ? selectedAffixId
         : sourceAffixes[0]?.id || "";
     const pickedAffix = sourceAffixes.find((a) => a.id === effectiveAffixId) || null;
-    const targetCandidates = deckOwnedCards.filter((c) => c.cardId !== effectiveSourceId);
+    const targetCandidates = deckOwnedCards.filter((card) => {
+      if (card.cardId === effectiveSourceId || !pickedAffix) return false;
+      const existing = card.subAffixes?.find((affix) => affix.id === pickedAffix.id);
+      return !existing || subAffixRankOrder(existing.rank) < subAffixRankOrder(pickedAffix.rank);
+    });
     const effectiveTargetId =
       targetCandidates.some((c) => c.cardId === selectedTarget)
         ? selectedTarget
@@ -315,11 +371,7 @@ export default function WidgetDrawerModal({
 
     const sourceItems: BookCardPickerItem[] = cardsWithSubAffix.map((c) =>
       toPickerItem(c, {
-        meta: lossless
-          ? t("无损保留源卡")
-          : (c.copies || 1) <= 1
-            ? t("仅 1 张 · {pct}% 保留", { pct: keepPct })
-            : t("持有 ×{n} · {pct}% 保留", { n: c.copies || 1, pct: keepPct }),
+        meta: t("转移 1 条副词条 · 来源卡保留"),
       }),
     );
     const targetItems: BookCardPickerItem[] = targetCandidates.map((c) =>
@@ -334,7 +386,7 @@ export default function WidgetDrawerModal({
       cardsWithSubAffix.length === 0 ? (
         <div className="gi-wmodal-stage-pad">
           <p className="gi-wmodal-desc">
-            {t("当前没有带有可转移副词条的源卡牌（脱拉A梦与黄金辞典自身受保护，不可作为源卡）。去商店拆包或用神隐之洞觉醒副词条后再来吧。")}
+            {t("当前没有带有可转移副词条的源卡牌（来源卡会保留，黄金辞典自身不可作为源卡）。去商店拆包或用神隐之洞觉醒副词条后再来吧。")}
           </p>
         </div>
       ) : (
@@ -372,11 +424,7 @@ export default function WidgetDrawerModal({
               items={sourceItems}
               selectedId={effectiveSourceId}
               selectTone="coral"
-              heading={
-                lossless
-                  ? t("第 1 步 · 选择源卡与词条（满级 100% 保留源卡，无损传承！）")
-                  : t("第 1 步 · 选择提供词条的源卡牌（当前 {pct}% 几率保留源卡）", { pct: keepPct })
-              }
+              heading={t("第 1 步 · 选择提供 1 条副词条的源卡牌（传承后来源卡保留）")}
               ariaLabel={t("选择源卡牌")}
               onSelect={(cid) => {
                 setSelectedSource(cid);
@@ -402,16 +450,6 @@ export default function WidgetDrawerModal({
                         />
                       ))}
                     </div>
-                    {!lossless && (sourceCard.copies || 1) <= 1 && (
-                      <p className="gi-dict-warn">
-                        <AlertTriangle size={14} aria-hidden="true" />
-                        <span>
-                          {t("仅持有 1 张：若未触发 {pct}% 保留，传承后将从卡册移出（图鉴收录永久保留）。", {
-                            pct: keepPct,
-                          })}
-                        </span>
-                      </p>
-                    )}
                   </>
                 ) : null
               }
@@ -422,9 +460,10 @@ export default function WidgetDrawerModal({
               items={targetItems}
               selectedId={effectiveTargetId}
               selectTone="sun"
-              heading={t("第 2 步 · 选择接收「{affix}」的目标卡牌（同名词条自动保留更高品阶）", {
+              heading={t("第 2 步 · 选择接收「{affix}」的卡牌", {
                 affix: tx(describeSubAffix(pickedAffix)?.short || ""),
               })}
+              emptyText={t("没有卡牌可以接收这条副词条。请选择其他词条。")}
               ariaLabel={t("选择目标卡牌")}
               onSelect={(cid) => setSelectedTarget(cid)}
               renderInspector={() =>
@@ -439,7 +478,7 @@ export default function WidgetDrawerModal({
                           loading="lazy"
                         />
                         <span>{sourceDisplayName}</span>
-                        <em>{lossless ? t("100% 保留") : t("{pct}% 保留", { pct: keepPct })}</em>
+                        <em>{t("来源卡保留")}</em>
                       </div>
                       <div className="gi-dict-bridge">
                         <SubAffixChip affix={pickedAffix} size="md" />
@@ -647,15 +686,7 @@ export default function WidgetDrawerModal({
       </button>
     );
   } else if (cardId === "017") {
-    /* ===== 017 大天使的气息: Full-Art + guaranteed S/SS sub-affix (or S/SS affix blessing once all regular full arts are owned) ===== */
     usesBookPicker = true;
-    const ssPct = Math.min(100, Math.round(resolveCardLevelValue("017", view.level, 0)));
-    const affixPreview =
-      view.level >= 3 || ssPct >= 100
-        ? t("必赋予 1 条全新 SS 阶副词条")
-        : ssPct > 0
-          ? t("赋予新 S 阶副词条（{pct}% 升级为 SS 阶）", { pct: ssPct })
-          : t("必赋予 1 条全新 S 阶副词条");
     const regularOwned = ownedCards.filter((c) => {
       const targetCard = getCatalogCard(c.cardId);
       return Boolean(
@@ -681,7 +712,7 @@ export default function WidgetDrawerModal({
     const targetObj = pickerPool.find((c) => c.cardId === effTarget);
     const targetDisplayName = targetObj ? displayName(targetObj.cardId, targetObj.name) : t("卡牌");
     const items = pickerPool.map((c) =>
-      toPickerItem(c, { meta: affixOnlyFallback ? t("圣光赐福 · 新 S/SS 词条") : t("点化全幅 + 新词条") }),
+      toPickerItem(c, { meta: affixOnlyFallback ? t("圣光赐福 · SS 词条") : t("点化全幅 + 新词条") }),
     );
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
@@ -691,7 +722,7 @@ export default function WidgetDrawerModal({
           selectTone="violet"
           heading={
             affixOnlyFallback
-              ? t("常规全幅异画已齐 · 选一张普通 Book! 卡牌赐福 S/SS 副词条")
+              ? t("常规全幅异画已齐 · 选一张普通 Book! 卡牌赐福 SS 副词条")
               : t("选一张已收录、尚无全幅异画的普通 Book! 卡牌")
           }
           emptyText={t("暂无可接受大天使赐福的普通 Book! 卡牌。")}
@@ -700,12 +731,8 @@ export default function WidgetDrawerModal({
             <>
               <p className="gi-wmodal-desc">
                 {affixOnlyFallback
-                  ? t("常规全幅异画已全部收录，本次点化自动转为圣光赐福：不重复发卡，改为「{affix}」并重置蓄力。", {
-                      affix: affixPreview,
-                    })
-                  : t("点化效果：解锁全幅异画、开放第 2 副词条槽、基础倍率 +15%，且「{affix}」。", {
-                      affix: affixPreview,
-                    })}
+                  ? t("为「{name}」赐福副词条", { name: targetDisplayName })
+                  : t("将一张普通版「{name}」变为全幅异画。", { name: targetDisplayName })}
               </p>
               {targetObj && (targetObj.subAffixes?.length || 0) > 0 && (
                 <div className="gi-bp-affixes">
@@ -797,6 +824,12 @@ export default function WidgetDrawerModal({
   } else if (cardId === "014") {
     /* ===== 014 断缘之剪 ===== */
     usesBookPicker = true;
+    const effectiveSeverTarget = severableCards.some((c) => c.cardId === selectedTarget)
+      ? selectedTarget
+      : severableCards[0]?.cardId || "";
+    const selectedSeverCard = severableCards.find((c) => c.cardId === effectiveSeverTarget) || null;
+    const selectedSeverName = selectedSeverCard ? displayName(selectedSeverCard.cardId, selectedSeverCard.name) : "";
+    const consumedVariant = selectedSeverCard && (selectedSeverCard.normalCopies || 0) > 0 ? t("普通版") : t("全幅异画");
     const items: BookCardPickerItem[] = severableCards.map((c) => ({
       cardId: c.cardId,
       name: c.name,
@@ -804,10 +837,13 @@ export default function WidgetDrawerModal({
       number: c.number,
       hasAltArt: c.hasAltArt,
       inDeck: ownedById.get(c.cardId)?.inDeck,
-      marked: c.severed,
-      badge: c.severed ? t("已剪掉") : undefined,
-      badgeTone: c.severed ? "coral" : undefined,
-      meta: c.severed ? t("点一下放回卡池") : t("点一下移出卡池"),
+      badge: c.copies && c.copies > 1 ? `×${c.copies}` : undefined,
+      meta: t("当前经验 {current}/{max} · 本次 +{gain}，扣 {variant} 1 张", {
+        current: c.currentExp || 0,
+        max: c.maxExp || 0,
+        gain: c.expGain ?? 0,
+        variant: (c.normalCopies || 0) > 0 ? t("普通版") : t("全幅异画"),
+      }),
     }));
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
@@ -815,16 +851,34 @@ export default function WidgetDrawerModal({
           items={items}
           selectTone="coral"
           disabled={busy}
-          heading={t("点击任意常规指定卡移出抽卡池，再点一次复原（{progress}）", { progress: tx(view.progressLabel) })}
-          emptyText={t("暂无可剪除的常规指定卡。")}
-          onSelect={(cid, el) => submit({ cardId, action: "primary", targetCardId: cid }, el)}
+          heading={t("选择一张重复卡牌，剪掉 1 张并给该卡经验（{progress}）", { progress: tx(view.progressLabel) })}
+          emptyText={t("暂无可剪除的重复卡牌。")}
+          selectedId={effectiveSeverTarget}
+          onSelect={(cid) => setSelectedTarget(cid)}
           renderInspector={() => (
             <p className="gi-wmodal-desc">
-              {t("被剪除的卡牌不会出现在卡包抽卡池中，帮助你更集中地抽取心仪高阶卡。可随时再点一次放回卡池。")}
+              {selectedSeverCard
+                ? t("当前经验 {current}/{max}，本次获得 +{gain} 点经验；将扣 {variant} 1 张，至少保留 1 张。该卡仍可继续从卡池抽到。", {
+                    current: selectedSeverCard.currentExp || 0,
+                    max: selectedSeverCard.maxExp || 0,
+                    gain: selectedSeverCard.expGain ?? 0,
+                    variant: consumedVariant,
+                  })
+                : t("蓄力 2 小时后，选择一张重复卡牌剪掉 1 张并获得该卡经验；满级卡不会消耗副本。")}
             </p>
           )}
         />
       </div>
+    );
+    footerContent = (
+      <button
+        type="button"
+        className="gi-btn gi-btn--coral"
+        disabled={busy || !view.ready || !selectedSeverCard}
+        onClick={(e) => submit({ cardId, action: "primary", targetCardId: effectiveSeverTarget }, e.currentTarget)}
+      >
+        {selectedSeverCard ? t("剪掉 1 张「{name}」", { name: selectedSeverName }) : t("请选择重复卡牌")}
+      </button>
     );
   } else if (cardId === "029") {
     /* ===== 029 强制预约券 ===== */
@@ -922,7 +976,7 @@ export default function WidgetDrawerModal({
     /* ===== 031 往返明信片: 2-step Book! source duplicate + recipient growth target ===== */
     usesBookPicker = mailDuplicates.length > 0;
     const grant = postcardGrantForLevel(view.level);
-    const baseExpLabel = grant.bonusChance > 0 ? `${grant.base}~${grant.base + 1}` : `${grant.base}`;
+    const baseExpLabel = grant.bonusChance > 0 ? `${grant.base}~${grant.base + grant.bonusAmount}` : `${grant.base}`;
     const postcardTargets = deckOwnedCards.filter(
       (c) => c.cardId !== cardId && !c.maxed && Boolean(getCardGrowthSpec(c.cardId)),
     );
@@ -937,7 +991,7 @@ export default function WidgetDrawerModal({
     const srcDisplayName = srcObj ? displayName(srcObj.cardId, srcObj.name) : "";
     const dstDisplayName = dstObj ? displayName(dstObj.cardId, dstObj.name) : "";
     const srcItems: BookCardPickerItem[] = mailDuplicates.map((d) => {
-      const rankBonus = d.rank === "SS" ? 3 : d.rank === "S" ? 2 : d.rank === "A" ? 1 : 0;
+      const rankBonus = d.rank === "SS" ? 6 : d.rank === "S" ? 4 : d.rank === "A" ? 2 : 0;
       return {
         cardId: d.cardId,
         name: d.name,
@@ -1002,7 +1056,7 @@ export default function WidgetDrawerModal({
               onSelect={(cid) => setSelectedSource(cid)}
               renderInspector={() => (
                 <p className="gi-wmodal-desc">
-                  {t("寄出的重复卡稀有度越高，回函额外经验越多（A +1 / S +2 / SS +3），且受 Book! 倍率加成。")}
+                  {t("寄出的重复卡稀有度越高，回函额外经验越多（A +2 / S +4 / SS +6），且受 Book! 倍率加成。")}
                 </p>
               )}
             />
@@ -1352,7 +1406,7 @@ export default function WidgetDrawerModal({
       hasAltArt: d.hasAltArt,
       inDeck: true,
       badge: d.levelBonus ? `Lv.${d.baseLevel ?? d.level}+${d.levelBonus}` : `Lv.${d.baseLevel ?? d.level}`,
-      meta: t("+2 经验（含倍率加成）"),
+      meta: t("+4 经验（含倍率加成）"),
     }));
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
@@ -1513,83 +1567,38 @@ export default function WidgetDrawerModal({
     );
   } else if (cardId === "015") {
     /* ===== 015 任性魔神 ===== */
-    const plan =
-      genieWishPlan ??
-      resolveGenieCardWishPlan(
-        null,
-        ownedCards.map((c) => c.cardId),
-        ownedCards.filter((c) => c.hasAltArt).map((c) => c.cardId),
-      );
-    const cardWishDisabled = plan.tier === "exhausted";
-    const cardWishOption =
-      plan.tier === "slot"
-        ? {
-            id: "card",
-            title: t("未收录指定卡"),
-            sub: t("优先变出 1 张未收录指定卡（还缺 {n} 张；齐后改给非指定卡）", { n: plan.missingSlotCount }),
-            disabled: false,
-          }
-        : plan.tier === "non_slot"
-          ? {
-              id: "card",
-              title: t("未收录非指定卡"),
-              sub: t("常规指定卡已齐，变出 1 张未收录非指定卡（还缺 {n} 张；齐后改给全幅异画）", {
-                n: plan.missingNonSlotCount,
-              }),
-              disabled: false,
-            }
-          : plan.tier === "alt"
-            ? {
-                id: "card",
-                title: t("未收录全幅异画"),
-                sub: t("常规卡牌已全齐，变出 1 张尚未拥有的全幅异画（还缺 {n} 张）", { n: plan.missingAltCount }),
-                disabled: false,
-              }
-            : {
-                id: "card",
-                title: t("常规卡与全幅已全齐"),
-                sub: t("已收录常规卡与对应全幅异画均已集齐，请改选稀有包券或财富金币"),
-                disabled: true,
-              };
-    const activeChoice = selectedChoice && !(selectedChoice === "card" && cardWishDisabled) ? selectedChoice : "pack";
-    const genieCoinsPreview = view.previewCoins ?? resolveCardLevelValue("015", view.level, 110);
+    const frictionReady = genieFriction >= 6;
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
-        <span className="gi-eyebrow">{t("三选一心愿")}</span>
+        <span className="gi-eyebrow">{t("左右摩擦灯身 · 许愿仪式")}</span>
+        <p className="gi-wmodal-desc">
+          {t("在灯身上左右来回摩擦，完成 6 次方向变化后，才可以向魔神许愿。")}
+        </p>
+        <div
+          className="gi-genie-friction"
+          role="slider"
+          tabIndex={0}
+          aria-label={t("左右摩擦灯身")}
+          aria-valuemin={0}
+          aria-valuemax={6}
+          aria-valuenow={genieFriction}
+          onPointerDown={beginGenieFriction}
+          onPointerMove={moveGenieFriction}
+          onPointerUp={endGenieFriction}
+          onPointerCancel={endGenieFriction}
+          onKeyDown={keyGenieFriction}
+        >
+          <span className="gi-genie-friction-track" aria-hidden="true">
+            <span className="gi-genie-friction-fill" style={{ width: `${(genieFriction / 6) * 100}%` }} />
+          </span>
+          <strong>{frictionReady ? t("摩擦灯身完成 · 可以许愿") : t("左右摩擦灯身 {n}/6", { n: genieFriction })}</strong>
+          <small>{t("左右来回滑动，键盘可用 ←/→ 交替，不要只向一个方向")}</small>
+        </div>
         <div className="gi-wmodal-grid">
-          {[
-            { id: "pack", title: t("稀有包券 ×1"), sub: t("签收 1 张免费稀有卡包券"), disabled: false },
-            cardWishOption,
-            {
-              id: "coins",
-              title: t("财富金币礼金"),
-              sub: view.vigorDoubledPreview
-                ? t("立刻获得 +{n} 金币（已含出战加成 · 精力双倍）", { n: genieCoinsPreview })
-                : t("立刻获得 +{n} 金币（已含出战加成）", { n: genieCoinsPreview }),
-              disabled: false,
-            },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              disabled={opt.disabled}
-              className={
-                "gi-wmodal-choice" +
-                (activeChoice === opt.id ? " is-selected" : "") +
-                (opt.disabled ? " is-disabled" : "")
-              }
-              onClick={() => {
-                if (opt.disabled) return;
-                playDialClick();
-                setSelectedChoice(opt.id);
-              }}
-            >
-              <strong>{opt.title}</strong>
-              <small>
-                <CoinText text={opt.sub} />
-              </small>
-            </button>
-          ))}
+          <div className="gi-wmodal-choice is-selected">
+            <strong>{t("向魔神许愿")}</strong>
+            <small>{t("完成摩擦灯身后发动许愿，结果会在结算时显示")}</small>
+          </div>
         </div>
       </div>
     );
@@ -1597,10 +1606,10 @@ export default function WidgetDrawerModal({
       <button
         type="button"
         className="gi-btn"
-        disabled={busy || !view.ready}
-        onClick={(e) => submit({ cardId, action: "primary", choice: activeChoice }, e.currentTarget)}
+        disabled={busy || !view.ready || !frictionReady}
+        onClick={(e) => submit({ cardId, action: "primary", choice: "card" }, e.currentTarget)}
       >
-        {view.ready ? t("向魔神许愿") : t("魔神小憩冷却中")}
+        {!view.ready ? t("魔神冷却中") : !frictionReady ? t("先完成左右摩擦灯身") : t("向魔神许愿")}
       </button>
     );
   } else if (cardId === "060") {
@@ -1791,15 +1800,38 @@ export default function WidgetDrawerModal({
     );
   } else if (cardId === "008") {
     /* ===== 008 不可思议之池 ===== */
-    const hasFish = view.charges > 0;
+    const pondFish = Math.max(0, Math.min(POND_CAP, Math.floor(Number(view.charges) || 0)));
+    const saleableFish = Math.max(0, pondFish - ECONOMY.pondSeed);
+    const pondRatio = pondFish / POND_CAP;
+    const schoolMarks = pondFish > 0 ? Math.min(12, Math.max(2, Math.ceil(Math.log2(Math.max(2, pondFish))))) : 0;
+    const harvestPreview = Math.max(0, Math.floor(Number(view.previewCoins) || 0));
+    const hasFish = pondFish > 0;
+    const nextCycle = (view.etaMs ?? 0) > 0 ? formatCountdown(view.etaMs ?? 0) : t("已达容量");
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
         <span className="gi-eyebrow">{t("鱼塘 · {progress}", { progress: tx(view.progressLabel) })}</span>
+        <div className="gi-pond-visual" role="img" aria-label={t("鱼塘观测：{n} 尾，共 {max} 尾容量", { n: pondFish, max: POND_CAP })}>
+          <div className="gi-pond-visual-head">
+            <span>{t("鱼群观测")}</span>
+            <strong>{pondFish.toLocaleString()} / {POND_CAP.toLocaleString()} {t("尾")}</strong>
+          </div>
+          <div className="gi-pond-water" aria-hidden="true">
+            <div className="gi-pond-water-fill" style={{ width: `${Math.max(4, pondRatio * 100)}%` }} />
+            <div className="gi-pond-school" style={{ opacity: pondFish > 0 ? 0.55 + Math.min(0.45, Math.log2(Math.max(1, pondFish)) / 22) : 0 }}>
+              {Array.from({ length: schoolMarks }, (_, index) => <i key={index} className="gi-pond-fish-mark" />)}
+            </div>
+          </div>
+          <div className="gi-pond-stats">
+            <span><small>{t("可捕捞鱼群")}</small><strong>{saleableFish.toLocaleString()} {t("尾")}</strong></span>
+            <span><small>{t("当前预估")}</small><strong><Coins value={harvestPreview} /></strong></span>
+            <span><small>{t("下一轮繁殖")}</small><strong>{nextCycle}</strong></span>
+          </div>
+        </div>
         <p className="gi-wmodal-desc">
           {hasFish
             ? view.ready
-              ? t("池中已有 {n} 尾鱼正在持续繁殖，留下 2 尾鱼苗后可捕捞其余鱼群。", { n: view.charges })
-              : t("池中已有 {n} 尾鱼正在持续繁殖；至少繁殖出第 3 尾后才能捕捞。", { n: view.charges })
+              ? t("池中已有 {n} 尾鱼；留下 2 尾鱼苗后可捕捞，其余鱼群按规模折算金币。", { n: pondFish })
+              : t("池中已有 {n} 尾鱼正在指数繁殖；至少繁殖出第 3 尾后才能捕捞。", { n: pondFish })
             : t("鱼塘空空如也，先投放首批 2 尾鱼苗，放着就会不断繁殖。")}
         </p>
       </div>
@@ -2099,7 +2131,7 @@ export default function WidgetDrawerModal({
                 ? t("{h} 小时临时等级 +1", { h: durationHours })
                 : cardId === "032" && candy
                   ? candy.bonusChance > 0
-                    ? t("经验 +{a}~{b}", { a: candy.base, b: candy.base + 1 })
+                    ? t("经验 +{a}~{b}", { a: candy.base, b: candy.base + candy.bonusAmount })
                     : t("经验 +{a}", { a: candy.base })
                   : cardId === "092"
                     ? t("短周期立刻就绪 / 长蓄力 +{pct}%", { pct: shadowPct })

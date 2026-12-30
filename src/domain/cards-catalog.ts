@@ -5,8 +5,8 @@
  *  - Every card keeps its permanent `id` and resolves `gameDescription || officialDescription`.
  *  - Every deckable card has 1 primary affix whose name is 100% identical to `card.name`.
  *  - Copy-based card growth (intuitive, zero abstract RPG XP):
- *      normal duplicate copy -> +1 copy
- *      full-art pack pull     -> +3 copies (and unlocks full-art appearance + 2nd sub-affix slot + +15% primary boost)
+ *      normal duplicate copy -> +2 experience units
+ *      full-art pack pull     -> +6 experience units (and unlocks full-art appearance + 2nd sub-affix slot + +15% primary boost)
  *  - 5-tier cards (Lv.1 -> Lv.5): cumulative thresholds = [0, 1, 3, 8, 18]
  *  - 3-tier cards (Lv.1 -> Lv.3): incremental copies needed = 1 / 3
  *      cumulative thresholds = [0, 1, 4]
@@ -26,8 +26,8 @@ import {
 } from "../cards/core/growth-curves.ts";
 
 /** Normal duplicate = +1 copy; Full-Art pack pull = +3 copies */
-export const DUPLICATE_NORMAL_COPIES = 1;
-export const DUPLICATE_ALT_COPIES = 3;
+export const DUPLICATE_NORMAL_COPIES = 2;
+export const DUPLICATE_ALT_COPIES = 6;
 
 /** Backward-compatible aliases so existing callers continue resolving cleanly */
 export const DUPLICATE_NORMAL_EXP = DUPLICATE_NORMAL_COPIES;
@@ -35,20 +35,22 @@ export const DUPLICATE_ALT_EXP = DUPLICATE_ALT_COPIES;
 
 export const FULL_ART_PRIMARY_BOOST = 0.15; // +15% primary effect (+25% with hatched 038)
 
-/** Cumulative default 7-tier copy thresholds: [0, 1, 3, 6, 10, 16, 24]. */
+/** Cumulative default 7-tier experience thresholds (the v4, 2x unit scale). */
 export const DEFAULT_EXP_THRESHOLDS: readonly number[] = CURVE_BCD_7;
-/** SS 3-tier copy thresholds: [0, 4, 12] (increments 4 / 8). */
+/** SS three-tier experience thresholds (the v4, 2x unit scale). */
 export const THREE_TIER_EXP_THRESHOLDS: readonly number[] = CURVE_SS_3;
-/** Unified egg hatch threshold (12 warm/time units, or 100% hatch bar) */
+/** Unified egg hatch threshold (the v4, 2x unit scale). */
 export const EGG_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, EGG_HATCH_EXP]);
 
-/** Persisted marker for the current copy-growth tuning (v3: SS 3-tier, all other 107 cards 7-tier). */
-export const CARD_GROWTH_VERSION = 3;
+/** Persisted marker for the current experience tuning (v4 doubles v3's units). */
+export const CARD_GROWTH_VERSION = 4;
 
 /** Legacy v5 thresholds used for lossless pre-v6 save migration. */
 const LEGACY_V5_THRESHOLDS = [0, 6, 16, 32, 56];
 /** Schema-6 copy thresholds used by the one-time tuning migration. */
 const LEGACY_V6_THRESHOLDS = [0, 1, 3, 7, 15];
+/** Egg hatch meter in the historical v3/v6 save unit scale. */
+const HISTORICAL_EGG_HATCH_EXP = 12;
 
 export const CARD_CATALOG: readonly CardCatalogEntry[] = Object.freeze(
   bundledCards as CardCatalogEntry[],
@@ -78,6 +80,25 @@ export function resolveCardDisplayDescription(card: Partial<CardCatalogEntry> | 
 
 export function duplicateExpForVariant(variant: "normal" | "alt" | string): number {
   return variant === "alt" ? DUPLICATE_ALT_COPIES : DUPLICATE_NORMAL_COPIES;
+}
+
+/**
+ * Migrate a v3 persisted meter into the v4 experience unit scale.
+ *
+ * This is deliberately a plain 2x conversion rather than a level remap:
+ * every v4 threshold is exactly twice the v3 threshold, and 017's former
+ * three-tier maximum (12) therefore lands at 24 inside its new seven-tier
+ * meter. Keeping the raw progress ratio is what makes old saves idempotent
+ * and preserves the old level when the new 017 ladder is loaded.
+ */
+export function migrateV3CopiesToV4(
+  exp: number,
+  _cardId?: string,
+  { hatched = false } = {},
+): number {
+  const safe = Math.max(0, Math.floor(Number(exp) || 0));
+  if (safe === 0) return 0;
+  return safe * 2;
 }
 
 export function expThresholdsForCard(maxLevel = 7, isEgg = false, cardId?: string): readonly number[] {
@@ -127,9 +148,20 @@ const OLD_V2_THREE_TIER_SET: ReadonlySet<string> = new Set([
   "032", "033", "064", "065", "066", "067", "068", "070", "071", "086", "092",
 ]);
 
+// Generic historical v3 fallback for callers that do not have a card ID.
+// Production migration always supplies cardId and uses the card's exact
+// historical curve in growth-curves.ts.
+const HISTORICAL_V3_DEFAULT_THRESHOLDS: readonly number[] = [0, 1, 3, 6, 10, 16, 24];
+
+function historicalFallbackThresholds(maxLevel: number): readonly number[] {
+  if (maxLevel <= 1) return [0];
+  if (maxLevel === 3) return [0, 4, 12];
+  return HISTORICAL_V3_DEFAULT_THRESHOLDS;
+}
 /**
  * Lossless migration helper from pre-v6 abstract XP (0/6/16/32/56) into the
- * current copy scale. Routes through v2 level preservation directly into v3.
+ * historical v3 copy scale. The caller performs the separate v3 -> v4 2x
+ * conversion after this function returns.
  */
 export function migrateLegacyExpToCopies(
   legacyExp: number,
@@ -140,13 +172,24 @@ export function migrateLegacyExpToCopies(
 ): number {
   const safe = Math.max(0, Math.floor(Number(legacyExp) || 0));
   const resolvedEgg = isEgg || Boolean(cardId && MASTER_EGG_SET.has(cardId));
-  if (safe === 0) return hatched && resolvedEgg ? EGG_HATCH_EXP : 0;
-  if (resolvedEgg) return hatched ? Math.max(EGG_HATCH_EXP, safe) : Math.min(EGG_HATCH_EXP, safe);
+  // This helper returns the historical v3 meter. The caller performs the
+  // separate v3 -> v4 2x conversion, so a previously hatched egg must remain
+  // at 12 here (not the live v4 hatch threshold 24).
+  if (safe === 0) return hatched && resolvedEgg ? HISTORICAL_EGG_HATCH_EXP : 0;
+  if (resolvedEgg) {
+    return hatched
+      ? Math.max(HISTORICAL_EGG_HATCH_EXP, safe)
+      : Math.min(HISTORICAL_EGG_HATCH_EXP, safe);
+  }
+  // v1/v2 SS cards were still five-tier. The SS three-tier list only applies
+  // to the v3 target; do not use it to select old input thresholds here.
   const oldMax = maxLevel ?? (cardId && OLD_V2_THREE_TIER_SET.has(cardId) ? 3 : 5);
   const oldV2Thresholds = oldMax === 3 ? [0, 1, 4] : [0, 1, 3, 8, 18];
   const oldV5Thresholds = oldMax === 3 ? [0, 8, 22] : LEGACY_V5_THRESHOLDS;
   const v2Exp = mapExpBetweenThresholds(safe, oldV5Thresholds, oldV2Thresholds);
-  return cardId ? migrateCardExpV2ToV3(cardId, v2Exp, { hatched }) : mapExpBetweenThresholds(safe, oldV5Thresholds, expThresholdsForCard(oldMax, false));
+  return cardId
+    ? migrateCardExpV2ToV3(cardId, v2Exp, { hatched })
+    : mapExpBetweenThresholds(safe, oldV5Thresholds, historicalFallbackThresholds(oldMax));
 }
 
 /**
@@ -164,10 +207,16 @@ export function migrateV6CopiesToCurrent(
   const safe = Math.max(0, Math.floor(Number(exp) || 0));
   const resolvedEgg = isEgg || Boolean(cardId && MASTER_EGG_SET.has(cardId));
   if (resolvedEgg) {
-    if (hatched) return Math.max(EGG_HATCH_EXP, safe);
+    // See migrateLegacyExpToCopies: this function also returns historical v3
+    // units and is followed by the one-time v4 scale conversion.
+    if (hatched) return Math.max(HISTORICAL_EGG_HATCH_EXP, safe);
+    // Schema-6 already stored post-hatch growth in the same meter. Preserve a
+    // value above the hatch point even if an old widget forgot its marker.
     return safe;
   }
   if (safe === 0) return 0;
+  // As above, HISTORICAL_V3 SS membership describes the target only; old
+  // v1/v2 input for 017 and the other SS cards was five-tier.
   const oldMax = maxLevel ?? (cardId && OLD_V2_THREE_TIER_SET.has(cardId) ? 3 : 5);
   // First normalize growthVersion < 2 (old 0/1/3/7/15) into v2 (0/1/3/8/18)
   const v2Exp =
@@ -177,7 +226,7 @@ export function migrateV6CopiesToCurrent(
   if (cardId && getCardGrowthSpec(cardId)) {
     return migrateCardExpV2ToV3(cardId, v2Exp, { hatched });
   }
-  return mapExpBetweenThresholds(v2Exp, oldMax === 3 ? [0, 1, 4] : [0, 1, 3, 8, 18], expThresholdsForCard(oldMax, false), {
+  return mapExpBetweenThresholds(v2Exp, oldMax === 3 ? [0, 1, 4] : [0, 1, 3, 8, 18], historicalFallbackThresholds(oldMax), {
     preservePartialRatio: true,
   });
 }

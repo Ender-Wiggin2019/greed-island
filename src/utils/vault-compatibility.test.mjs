@@ -156,7 +156,7 @@ test("a running V6 clock pays the current workbench quote even before the first 
   assert.equal(state.stats.widgetCoinsTotal, 64);
 });
 
-test("the aliases drain stored 009 and 046 once, including the fruit voucher", () => {
+test("the aliases drain stored 009 and 046 once without a modern fruit voucher", () => {
   const collection = owns("009", "046", "056");
   const state = book(collection, {
     deck: ["009", "046", "056"],
@@ -168,8 +168,8 @@ test("the aliases drain stored 009 and 046 once, including the fruit voucher", (
   });
   const claim = applyAdventureAction("vaults/claim", {}, ctx(state, collection));
   assert.equal(claim.coinDelta, 132);
-  assert.equal(claim.response.harvest.freePacksGranted.relic, 1);
-  assert.equal(state.freePacks.relic, 1);
+  assert.deepEqual(claim.response.harvest.freePacksGranted, {});
+  assert.equal(state.freePacks.relic, undefined);
   assert.equal(state.stats.lastBigCoinGain, 84);
   assert.equal(state.stats.maxSingleHarvestCoins, 84);
   assert.equal(applyAdventureAction("pocket/claim", {}, ctx(state, collection)).coinDelta, 0);

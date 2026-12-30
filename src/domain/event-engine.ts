@@ -612,6 +612,7 @@ const NEGATIVE_TWISTS = Object.freeze([
 ]);
 
 export interface JourneyEventMods {
+  growthExpBonusByCardId?: Readonly<Record<string, number>>;
   eventPositiveBias?: number;
   eventRewardMult?: number;
   eventGaugeThresholdMult?: number;

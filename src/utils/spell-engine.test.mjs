@@ -1053,7 +1053,7 @@ test("relic hooks: sealed wine, countdown, bounty, bisky notes", () => {
   notes.adventure.relics = [{ id: "bisky_notes", value: 0 }];
   let bonus = 0;
   for (let i = 0; i < 5; i += 1) bonus += relicsOnHarvest(notes).growthBonus;
-  assert.equal(bonus, 5);
+  assert.equal(bonus, 10);
   assert.equal(notes.adventure.relics.length, 0);
   assert.equal(relicsOnHarvest(notes).growthBonus, 0);
 });

@@ -23,7 +23,7 @@
 
 import { normalizeArenaState } from "./domain/nen-session.js";
 import { ECONOMY } from "./domain/economy-config.ts";
-import { eggProgressOf } from "./domain/growth-credit.ts";
+import { creditFixedExperience, eggProgressOf } from "./domain/growth-credit.ts";
 import { normalizeEconomy, payReturn } from "./domain/economy.ts";
 import { isRegisteredStereoCard } from "./utils/stereo-collection.js";
 import { normalizeEndings } from "./domain/endings.js";
@@ -2735,7 +2735,7 @@ export function applyPackOpenToBook({
     text: view.nextExp == null ? "满级" : `${view.exp}/${view.nextExp}`,
   });
 
-  // --- 1. Legacy v4 growth exp & 007 births (v6 uses copy-based cardExp & 12h sanctuary 007) ---
+  // --- 1. Legacy v4 growth exp & 007 births (v6 uses copy-based cardExp & 6h sanctuary 007) ---
   const isV6State = Number(state.schemaVersion || 0) >= 6;
   const mods = expModsFor(active);
   const PACK_TRACKS = {
@@ -3021,7 +3021,7 @@ const ADVENTURE_TRACKS = {
  * 089 win tax, stats. Mutates bookState; returns BookTrigger[].
  * kind ∈ battleWin|eventDone|moveSpell|steal|block|deflect|robbed|diceRoll|growthBonus
  */
-export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, now = Date.now(), ownedCardIds, altCardIds, catalogById } = {}) {
+export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, growthExpBonusByCardId = {}, now = Date.now(), ownedCardIds, altCardIds, catalogById } = {}) {
   const state = ensureShape(bookState);
   const resolved = slots || layoutFor(state, { ownedCardIds, altCardIds, catalogById, now }).slots;
   const active = activeOf(resolved);
@@ -3040,14 +3040,31 @@ export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, no
     shop.custom ??= {};
     shop.custom.grudge = Math.min(5, (Number(shop.custom.grudge) || 0) + times);
   }
-  const growthSlots = !isV6 || kind === "growthBonus" ? active : [];
+  if (isV6 && kind === "growthBonus") {
+    for (const s of active) {
+      const cid = s.cardId;
+      const def = GROWTH_BASE[cid];
+      if (!def || def.auto || def.coinExp || def.consumable) continue;
+      const before = computeCardLevelById(cid, state.cardExp[cid] || 0);
+      const gain = creditFixedExperience(state, cid, times, growthExpBonusByCardId[cid]);
+      if (!gain) continue;
+      const after = computeCardLevelById(cid, state.cardExp[cid]);
+      push(s, {
+        deltaText: `经验 +${gain}`,
+        progress: { value: after.exp, max: after.nextExp ?? after.exp, text: after.maxed ? "满级" : `${after.exp}/${after.nextExp}` },
+        leveledUp: after.level > before.level,
+        newLevel: after.level > before.level ? after.level : null,
+      });
+    }
+  }
+  const growthSlots = isV6 ? [] : active;
   for (const s of growthSlots) {
     const def = GROWTH_BASE[s.cardId];
     if (!def || def.auto) continue;
     let gain = 0;
     if (kind === "growthBonus") {
       if (def.coinExp || def.consumable) continue;
-      gain = isV6 ? times : expAmount(s.cardId, def.track, times, mods);
+      gain = expAmount(s.cardId, def.track, times, mods);
     } else if (def.tracks.includes(ADVENTURE_TRACKS[kind])) {
       gain = expAmount(s.cardId, ADVENTURE_TRACKS[kind], times, mods);
     }
@@ -3338,19 +3355,10 @@ export function evaluateBookDeck({
     for (const slot of layout.slots) setCurrentGrowthView(slot, state);
   }
   const growth = active.filter((s) => s.growth).map((s) => ({ ...s.growth }));
-  const severBehaviorLevels = active
-    .filter((slot) => (slot.mimicCardId ?? slot.cardId) === "014")
-    .map((slot) => Number(slot.behaviorLevel) || 1);
-  const shears = active.find((s) => s.exclusiveSpec?.sever || (isV6State && s.mimicCardId === "014"));
-  const legacySeverView = growthView("014", state.cardExp["014"] || 0);
+  const shears = !isV6State && active.find((slot) => slot.exclusiveSpec?.sever);
   const modernSeverView = computeCardLevelById("014", state.cardExp["014"] || 0);
-  const severView = isV6State ? modernSeverView : legacySeverView;
-  const severLevel = Math.max(modernSeverView.level, ...severBehaviorLevels);
-  const severSlots = shears
-    ? (isV6State
-      ? Math.round(resolveCardLevelValue("014", severLevel, 2))
-      : shears.exclusiveSpec.severSlots || 1)
-    : 0;
+  const severView = isV6State ? modernSeverView : growthView("014", state.cardExp["014"] || 0);
+  const severSlots = shears ? shears.exclusiveSpec.severSlots || 1 : 0;
   const sever = {
     active: Boolean(shears),
     slots: severSlots,

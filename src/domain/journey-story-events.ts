@@ -36,7 +36,7 @@ import type {
 } from "./types.ts";
 import { CARD_CATALOG, getCatalogCard } from "./cards-catalog.ts";
 import { computeCardLevelById, EGG_HATCH_EXP, getCardGrowthSpec, MASTER_EGG_SET } from "../cards/core/growth-curves.ts";
-import { creditCardExperience, eggProgressOf } from "./growth-credit.ts";
+import { creditFixedExperience, eggProgressOf, scaleExperience } from "./growth-credit.ts";
 import {
   SUB_AFFIX_DEFS,
   describeSubAffix,
@@ -834,7 +834,8 @@ function applyCardExp(
   const before = journeyLevel(ctx, targetCardId);
   const beforeLv = before.level;
   if (before.maxed || !getCardGrowthSpec(targetCardId)) return { beforeLv, afterLv: beforeLv, gain: 0 };
-  const afterLv = creditCardExperience(ctx.bookState, targetCardId, gain).level;
+  gain = creditFixedExperience(ctx.bookState, targetCardId, scaleExperience(gain), ctx.mods.growthExpBonusByCardId?.[targetCardId]);
+  const afterLv = journeyLevel(ctx, targetCardId).level;
   delta.highlights.push({
     kind: "exp",
     cardId: targetCardId,
@@ -853,13 +854,13 @@ function applyAllDeckExp(ctx: JourneyEventCtx, delta: JourneyChoiceDelta, gain =
     if (!card || !isGameDeckCard(card) || !getCardGrowthSpec(cid)) continue;
     const lv = journeyLevel(ctx, cid);
     if (lv.isEggUnhatched || lv.maxed) continue;
-    creditCardExperience(ctx.bookState, cid, gain);
+    creditFixedExperience(ctx.bookState, cid, scaleExperience(gain), ctx.mods.growthExpBonusByCardId?.[cid]);
     affected += 1;
   }
   if (affected > 0) {
     delta.highlights.push({
       kind: "exp",
-      label: `Book! ${affected} 张成长卡经验 +${gain}`,
+      label: `Book! ${affected} 张成长卡获得经验`,
       detail: "出战阵容同步成长",
       accent: "leaf",
     });
@@ -887,13 +888,14 @@ function applyEggBoost(ctx: JourneyEventCtx, delta: JourneyChoiceDelta, amount =
     const progress = eggProgressOf(ctx.bookState, eid, w);
     if (w.hatched || progress >= EGG_HATCH_EXP) continue;
     // This is warmth only. Preserve fractional progress and stop at hatching.
-    creditCardExperience(ctx.bookState, eid, Math.min(amount, EGG_HATCH_EXP - Math.floor(progress)));
+    const warmth = Math.min(scaleExperience(amount) + (ctx.mods.growthExpBonusByCardId?.[eid] ?? 0), EGG_HATCH_EXP - Math.floor(progress));
+    creditFixedExperience(ctx.bookState, eid, warmth);
     boosted += 1;
   }
   if (boosted > 0) {
     delta.highlights.push({
       kind: "egg",
-      label: `${boosted} 枚奇蛋孵化进度 +${amount}`,
+      label: `${boosted} 枚奇蛋获得温养`,
       detail: "距离破壳觉醒更近一步",
       accent: "sun",
     });
@@ -1045,7 +1047,7 @@ function addJourneyRelic(ctx: JourneyEventCtx, delta: JourneyChoiceDelta, relicI
   delta.highlights.push({
     kind: "relic",
     label: relicId === "countdown" ? "手腕刻上「生命之音」倒计时（4 包）" : "获得旅途信物「比司吉修行笔记」",
-    detail: relicId === "countdown" ? "4 包内赢 1 场对决或施放净化拆弹，爆全幅包券！" : "接下来 5 次照料秘宝，Book! 成长卡经验 +1",
+    detail: relicId === "countdown" ? "4 包内赢 1 场对决或施放净化拆弹，爆全幅包券！" : "接下来 5 次照料秘宝，Book! 成长卡基础经验 +2",
     accent: relicId === "countdown" ? "coral" : "sun",
   });
   return true;
@@ -1786,7 +1788,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
         if (tid) {
           applyCardExp(ctx, delta, tid, 5);
-          delta.text = `柔和的星尘洒在卡面上，「${cardName(tid)}」酣畅突破（经验 +5）！`;
+          delta.text = `柔和的星尘洒在卡面上，「${cardName(tid)}」获得了经验！`;
         } else {
           const coins = scaleRewardCoins(48, ctx);
           delta.coins += coins;
@@ -2057,7 +2059,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       }
       const n = applyAllDeckExp(ctx, delta, 3);
       if (n > 0) {
-        delta.text = `你细细抄录了古猎人手记：Book! 共 ${n} 张出战成长卡同步精进（经验 +3）！`;
+        delta.text = `你细细抄录了古猎人手记：Book! 共 ${n} 张出战成长卡同步精进！`;
       } else {
         const coins = scaleRewardCoins(56, ctx);
         delta.coins += coins;
@@ -2233,7 +2235,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (choiceId === "dust_eggs_spring") {
         const boosted = applyEggBoost(ctx, delta, 7);
         if (boosted > 0) {
-          delta.text = "随身奇蛋在温润鳞粉中轻轻晃动，孵化进度大幅推进 +7！";
+          delta.text = "随身奇蛋在温润鳞粉中轻轻晃动，孵化进度大幅推进！";
         } else {
           applyAltMeterBoost(ctx, delta, 65);
           delta.text = "流金鳞粉融入泉水，美肌温泉热气骤升 +65！";
@@ -3105,7 +3107,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (choiceId === "focus_train") {
         const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
         if (tid) applyCardExp(ctx, delta, tid, 3);
-        delta.text = `汗水没白流！「${tid ? cardName(tid) : "卡牌"}」在魔鬼特训下突飞猛进，经验暴涨 +3！`;
+        delta.text = `汗水没白流！「${tid ? cardName(tid) : "卡牌"}」在魔鬼特训下突飞猛进，获得了经验！`;
         return { won: true, stamp: "特训突破", nextNode: null };
       }
       if (choiceId === "egg_sanctuary_drill") {
@@ -3114,12 +3116,12 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         return { won: true, stamp: "全速冲刺", nextNode: null };
       }
       if (addJourneyRelic(ctx, delta, "bisky_notes")) {
-        delta.text = "你收下了手抄「比司吉修行笔记」——接下来 5 次照料秘宝，Book! 成长卡经验 +1！";
+        delta.text = "你收下了手抄「比司吉修行笔记」——接下来 5 次照料秘宝，Book! 成长卡基础经验 +2！";
         return { won: true, stamp: "笔记入手", nextNode: null };
       }
       const affected = applyAllDeckExp(ctx, delta, 1);
       if (affected > 0) {
-        delta.text = `对练结束虽然浑身酸痛，但全书 ${affected} 张成长卡同步精进（经验 +1）！`;
+        delta.text = `对练结束虽然浑身酸痛，但全书 ${affected} 张成长卡同步精进！`;
       } else {
         const coins = scaleRewardCoins(24, ctx);
         delta.coins += coins;
@@ -3559,7 +3561,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         );
         if (beastId) {
           applyCardExp(ctx, delta, beastId, 3);
-          delta.text = `你的生物伙伴「${cardName(beastId)}」一露面，兽群立刻放下敌意摇尾亲近，一同嬉戏后经验暴涨 +3！`;
+          delta.text = `你的生物伙伴「${cardName(beastId)}」一露面，兽群立刻放下敌意摇尾亲近，一同嬉戏后获得了经验！`;
         } else {
           const coins = scaleRewardCoins(24, ctx);
           delta.coins += coins;
@@ -3888,7 +3890,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
       if (tid) {
         applyCardExp(ctx, delta, tid, 4);
-        delta.text = `你悄然从树影绕过，暗中观察空甲的念力走线让「${cardName(tid)}」大有所悟（经验 +4）！`;
+        delta.text = `你悄然从树影绕过，暗中观察空甲的念力走线让「${cardName(tid)}」大有所悟！`;
       } else {
         const coins = scaleRewardCoins(42, ctx);
         delta.coins += coins;
@@ -4033,7 +4035,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (choiceId === "ask_emission") {
         const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
         if (tid) applyCardExp(ctx, delta, tid, 3);
-        delta.text = `守关人饶有兴致地示范了放出系发劲法门，「${tid ? cardName(tid) : "卡牌"}」豁然开朗（经验 +3）！`;
+        delta.text = `守关人饶有兴致地示范了放出系发劲法门，「${tid ? cardName(tid) : "卡牌"}」豁然开朗！`;
         return { won: true, stamp: "名师指点", nextNode: null };
       }
       delta.text = "你向守关人道谢，记下球场的风向与落点，带着这份实用经验继续赶路。";
@@ -4461,7 +4463,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       }
       const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
       if (tid) applyCardExp(ctx, delta, tid, 2);
-      delta.text = `几局畅快的热身猜拳打完，对方顺手在你的集卡册上标出了「地图」坐标（全新「地图」页面已永久开启！），${tid ? `「${cardName(tid)}」也在切磋中涨了 2 点经验` : "收获满满手感"}！`;
+      delta.text = `几局畅快的热身猜拳打完，对方顺手在你的集卡册上标出了「地图」坐标（全新「地图」页面已永久开启！），${tid ? `「${cardName(tid)}」也在切磋中获得了经验` : "收获满满手感"}！`;
       return { won: true, stamp: "热身开图", nextNode: null };
     },
   },
@@ -4554,7 +4556,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (choiceId === "appraise_card_at_shop") {
         const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
         if (tid) applyCardExp(ctx, delta, tid, 2);
-        delta.text = `老板端详片刻连连赞叹${tid ? `，「${cardName(tid)}」在点拨下增长了 2 点经验` : ""}，并把「安多奇拔交换店」永久绘入你的岛屿地图，临别悄悄提醒：「柜台最里侧摆着『幻梦演武镜』『十连抽卡包解锁券』与『天堂制造』，攒够金币记得常来！」`;
+        delta.text = `老板端详片刻连连赞叹${tid ? `，「${cardName(tid)}」在点拨下获得了经验` : ""}，并把「安多奇拔交换店」永久绘入你的岛屿地图，临别悄悄提醒：「柜台最里侧摆着『幻梦演武镜』『十连抽卡包解锁券』与『天堂制造』，攒够金币记得常来！」`;
         return { won: true, stamp: "名家点拨", nextNode: null };
       }
       const coins = scaleRewardCoins(24, ctx);
@@ -4660,7 +4662,7 @@ function renderMainStoryNode(state: JourneyEventState, ctx: JourneyEventCtx): {
     {
       id: "story_bonus_spell",
       label: "带走三张实战咒语并全书快进 3 小时",
-      sublabel: "立即获得「透视」「防壁」「强夺」各 1 张，圣殿与回收屋快进 3 小时且全书出战卡经验 +1。",
+      sublabel: "立即获得「透视」「防壁」「强夺」各 1 张，圣殿与回收屋快进 3 小时且全书出战卡基础经验 +2。",
       costs: [],
       rewards: [],
       chance: null,
@@ -4720,7 +4722,7 @@ function resolveMainStoryChoice(
     applyGrantCard(ctx, delta, "1021", "normal");
     applyShortenSanctuariesAndCooldowns(ctx, delta, 3, true);
     applyAllDeckExp(ctx, delta, 1);
-    delta.text = chapterReward + "「透视」「防壁」「强夺」已放进口袋，工作台短冷却清零并快进 3 小时，全书出战卡经验 +1！";
+    delta.text = chapterReward + "「透视」「防壁」「强夺」已放进口袋，工作台短冷却清零并快进 3 小时，全书出战卡基础经验 +2！";
     return { won: true, stamp: "篇章达成", nextNode: null };
   }
   delta.coins += 45;

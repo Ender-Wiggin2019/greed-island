@@ -173,9 +173,24 @@ registerDict({
   "选一张已收录、尚无全幅异画的普通 Book! 卡牌": { ja: "収録済みでフルアート未解放の通常 Book! カードを 1 枚選択", en: "Choose one collected regular Book! card without full art" },
   "所有符合条件的普通 Book! 卡牌均已解锁全幅异画！": { ja: "条件に合う通常 Book! カードはすべてフルアート解放済みです。", en: "Every eligible regular Book! card has full art unlocked!" },
   "赐福": { ja: "祝福", en: "Bless" },
-  "全幅已齐，可为出战卡赐福 S/SS 副词条": { ja: "通常フルアート全種済み · 出撃カードに S/SS サブ効果を祝福できます", en: "All regular full arts owned — ready to bless a Book! card with an S/SS sub-affix" },
-  "圣光赐福 · 新 S/SS 词条": { ja: "聖光祝福 · 新 S/SS サブ効果", en: "Holy Blessing · New S/SS Affix" },
-  "常规全幅异画已齐 · 选一张普通 Book! 卡牌赐福 S/SS 副词条": { ja: "通常フルアート全種済み · 通常 Book! カードを 1 枚選んで S/SS サブ効果を祝福", en: "All regular full arts owned · Choose a regular Book! card for an S/SS sub-affix blessing" },
+  "全幅已齐，可为出战卡赐福 SS 副词条": { ja: "通常フルアート全種済み · 出撃カードに SS サブ効果を祝福できます", en: "All regular full arts owned — ready to bless a Book! card with an SS sub-affix" },
+  "将一张普通版「{name}」变为全幅异画。": { ja: "通常版の「{name}」1 枚をフルアートにします。", en: "Turn one regular copy of {name} into Full Art." },
+  "游魂枕带你安全脱身了。": { ja: "遊魂枕で安全に離脱した。", en: "The pillow carried you safely out of the duel." },
+  "游魂枕未能带你脱身，本段对决继续。": { ja: "遊魂枕で離脱できなかった。対決を続けよう。", en: "The pillow failed to get you out. This round continues." },
+  "本段无法再次使用游魂枕。": { ja: "このラウンドではもう遊魂枕を使えない。", en: "The pillow cannot be used again this round." },
+  "孵化 {cur}/{need}": { ja: "孵化 {cur}/{need}", en: "Incubating {cur}/{need}" },
+  "孵化进度 {cur}/{need}（破壳后可继续升级至 Lv.{max}）": { ja: "孵化 {cur}/{need}（孵化後は Lv.{max} まで成長）", en: "Incubating {cur}/{need}. After hatching, train up to Lv.{max}." },
+  "攒满 {need} 点经验即可破壳，觉醒后可升至 Lv.{max}。": { ja: "経験値 {need} で孵化し、覚醒後は Lv.{max} まで成長します。", en: "Hatch at {need} XP, then train up to Lv.{max}." },
+  "普通重复卡获得 2 点基础经验": { ja: "通常の重複カードは基本経験値 2 を獲得", en: "Regular duplicates grant 2 base XP." },
+  "获得 6 点基础经验，并解锁第二个副词条槽": { ja: "基本経験値 6 を獲得し、二つ目のサブ効果スロットを解放", en: "Gain 6 base XP and unlock a second sub-affix slot." },
+  "点开卡牌，可查看升至下一级所需的经验和效果。": { ja: "カードを開くと、次のレベルに必要な経験値と効果が確認できます。", en: "Open a card to see its next effect and the XP it needs." },
+  "第 2 步 · 选择接收「{affix}」的卡牌": { ja: "手順 2 ·「{affix}」を受け取るカードを選ぶ", en: "Step 2 · Choose a card to receive {affix}" },
+  "没有卡牌可以接收这条副词条。请选择其他词条。": { ja: "この効果を受け取れるカードがありません。別のサブ効果を選んでください。", en: "No card can receive this sub-affix. Choose another." },
+  "目标已持有同种且不低于此阶的副词条。": { ja: "対象は同じ種類で同等以上のサブ効果をすでに持っています。", en: "The target already has this sub-affix at the same or a higher rank." },
+  "游魂枕未能脱身": { ja: "遊魂枕での離脱に失敗", en: "Pillow escape failed" },
+  "游魂枕脱身（{pct}%）": { ja: "遊魂枕で離脱（{pct}%）", en: "Pillow escape ({pct}%)" },
+  "圣光赐福 · SS 词条": { ja: "聖光祝福 · 新 SS サブ効果", en: "Holy Blessing · SS Affix" },
+  "常规全幅异画已齐 · 选一张普通 Book! 卡牌赐福 SS 副词条": { ja: "通常フルアート全種済み · 通常 Book! カードを 1 枚選んで SS サブ効果を祝福", en: "All regular full arts owned · Choose a regular Book! card for an SS sub-affix blessing" },
   "暂无可接受大天使赐福的普通 Book! 卡牌。": { ja: "大天使の祝福を受けられる通常 Book! カードがありません。", en: "No eligible regular Book! card is available for Angel's Breath." },
   "常规全幅异画已全部收录，本次点化自动转为圣光赐福：不重复发卡，改为「{affix}」并重置蓄力。": {
     ja: "通常のフルアートはすべて収録済みです。今回は自動的に聖光祝福へ切り替わり、重複カードを出さずに「{affix}」を与えてチャージをリセットします。",
@@ -251,9 +266,9 @@ registerDict({
     ja: "ステップ 1 · 送る余分な重複カードを選択（1 枚消費、現在の基本返信 XP +{base}）",
     en: "Step 1 · Choose a spare duplicate to send (spends 1; base return XP +{base})",
   },
-  "寄出的重复卡稀有度越高，回函额外经验越多（A +1 / S +2 / SS +3），且受 Book! 倍率加成。": {
-    ja: "送る重複カードのレア度が高いほど返信 XP が増加（A +1 / S +2 / SS +3）。Book! 倍率も適用されます。",
-    en: "Higher-rarity duplicates grant more return XP (A +1 / S +2 / SS +3), also multiplied by Book! bonuses.",
+  "寄出的重复卡稀有度越高，回函额外经验越多（A +2 / S +4 / SS +6），且受 Book! 倍率加成。": {
+    ja: "送る重複カードのレア度が高いほど返信 XP が増加（A +2 / S +4 / SS +6）。Book! 倍率も適用されます。",
+    en: "Higher-rarity duplicates grant more return XP (A +2 / S +4 / SS +6), also multiplied by Book! bonuses.",
   },
   "第 2 步 · 选择接收回函经验的目标卡牌": { ja: "ステップ 2 · 返信 XP を受け取るカードを選択", en: "Step 2 · Choose the card to receive the return XP" },
   "即将寄出「{src}」（消耗 1 张），回函经验将直接注入「{dst}」。": {
@@ -394,6 +409,22 @@ registerDict({
     ja: "強化カードは自身のレベル・異画・効果を参照します。密林と青い惑星の同種強化は加算され、カメレオンキャットは自身の模倣強度で加わります。強化カードを複数で主力に重ねる方が、強化を伝え回すより有効です。",
     en: "Boost cards use their own level, full art, and affixes. Same-type boosts from Jungle and Blue Planet add together; Chameleon Cat joins at its own mimic strength. Stacking boosts on the main card is better than relaying them.",
   },
+  "一坪的海岸线从 1 级到 3 级分别增加 4、5、6 页。057 藏身处不动产增加 2 页，039 大政治家的蛋孵化后增加 2 页。035 变色龙猫自身不占页并加 1 页，拟态 002 或 057 时还能复制加页效果。固定页数不随增幅翻倍。": {
+    ja: "一坪の海岸線はレベル順に 4、5、6 ページ増やします。057 と孵化後の 039 は初期で各 2 ページ。035 はページを使わず 1 ページ増やし、002 または 057 の増ページも模倣できます。固定のページ数は倍率で倍増しません。",
+    en: "One Patch of Shore adds 4, 5, then 6 pages. At base level, 057 and hatched 039 each add 2. Card 035 uses no page, adds one, and can copy the pages from 002 or 057. Multipliers do not double fixed pages.",
+  },
+  "普通重复卡基础经验为 2 点，指定包和指定三连为 4 点，稀有包为 6 点。抽到全幅异画的基础经验为 6 点，首次收录也能获得。黄莺糖可以喂给想培养的卡。": {
+    ja: "通常の重複は基本経験値 2、指定パックと指定三連は 4、レアパックは 6。フルアートは初入手でも基本経験値 6。育てたいカードにはウグイスキャンディーを与えられます。",
+    en: "A regular duplicate grants 2 base XP, or 4 from a Specified pack or triple and 6 from a Rare pack. Full Art grants 6 base XP even on first discovery. Feed candy to a card you want to train.",
+  },
+  "点开卡片即可查看下一级所需经验和效果。一坪的海岸线共 3 级，大天使的气息共 7 级，支配者的祝福获得时就是满级。大师蛋要先孵化。": {
+    ja: "カードを開くと次のレベルまでの経験値と効果が分かります。一坪の海岸線は 3 段階、大天使の息吹は 7 段階。支配者の祝福は入手時に最高レベルです。達人の卵は先に孵化させます。",
+    en: "Open a card to see the XP required and its next effect. One Patch of Shore has 3 levels, Angel’s Breath has 7, and Ruler’s Blessing starts at max level. Hatch Master Eggs before leveling them.",
+  },
+  "购满 20 包后，再用金币买基础包，有 20% 机会加送一张已持有且未满级的 B～D 级普通成长卡。开包播报速度可在设置里调整。": {
+    ja: "20 パック購入後、コインで基本パックを買うと 20% で、所持中で育成途中の B～D ランク通常カードをもう 1 枚獲得。開封の表示速度は設定で変更できます。",
+    en: "After buying 20 packs, each Basic pack bought with Coins has a 20% chance to include another regular B–D card you own that can still level up. Adjust the reveal speed in Settings.",
+  },
   "距升级还差几张？": { ja: "あと何枚でレベルアップ？", en: "How many cards until the next level?" },
   "点开卡片可看还差多少经验。SS 卡共 3 级，累计 4、12 点升级。常规 S、A、B～D 卡共 7 级，满级分别需要 32、27、24 点。大师蛋先孵满 12 格，破壳后再成长，大政治家的蛋共 5 级。": {
     ja: "カードを開くと必要な経験値を確認できます。SS は 3 レベルで累計 4・12 点。通常の S・A・B～D は 7 レベルで、最大まで 32・27・24 点が必要です。マスターエッグは 12 マス孵化してから成長し、大政治家の卵は 5 レベルです。",
@@ -425,6 +456,7 @@ registerDict({
 const pageHelpRe = /^初始有 3 页。持有不同卡牌达到 ([0-9、]+) 种，基础容量就会依次升到 ([0-9、]+) 页。多数卡占 1 页，卡面会标出例外。$/;
 const bonusLabels = [
   [/^妖精王 · 经验 \+([\d.]+)%$/, "妖精王 · 経験値 +$1%", "Fairy King · EXP +$1%"],
+  [/^妖精王 · 左右每次经验 \+(\d+) 点$/, "妖精王 · 左右隣接カードの経験値 +$1", "Fairy King · Adjacent-card EXP +$1"],
   [/^睡眠少女 · 提速 \+([\d.]+)%$/, "睡眠少女 · 速度 +$1%", "Sleeping Girl · Speed +$1%"],
   [/^人鱼歌声 · 产金 \+([\d.]+)%$/, "人魚の歌 · コイン生産 +$1%", "Mermaid Song · Coin yield +$1%"],
   [/^小矮人 · 离线 \+([\d.]+)%$/, "働く小人 · オフライン +$1%", "Night Shift Dwarves · Offline +$1%"],

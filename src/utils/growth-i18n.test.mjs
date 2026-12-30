@@ -44,5 +44,5 @@ test("every card's live ladder, temporary boosts and max perks have complete Eng
       check(spec.id, formatCardLevelValue(spec.id, level));
     }
   }
-  assert.equal(natural, 768);
+  assert.equal(natural, 754);
 });

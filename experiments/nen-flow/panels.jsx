@@ -1,3 +1,4 @@
+import { SoulEscapeButton } from "../../src/components/duel/SoulEscapeButton.jsx";
 import React from "react";
 import {
   NenGlyph,
@@ -486,7 +487,7 @@ export function Rail({ game: g, notice, beat }) {
     </div>
   );
 }
-export function Modal({ paused, close, retry, home, level, live, view, fleeBow, pending }) {
+export function Modal({ paused, close, retry, home, level, live, view, fleeBow, fleeSoul, pending }) {
   const d = React.useRef(null);
   React.useLayoutEffect(() => {
     const el = d.current;
@@ -539,6 +540,7 @@ export function Modal({ paused, close, retry, home, level, live, view, fleeBow, 
               <button className="gi-btn gi-btn--paper home-btn" disabled={pending} onClick={home}>
                 {live ? "返回小岛" : "选对手"}
               </button>
+              <SoulEscapeButton className="gi-btn gi-btn--sea" player={view?.player} onAttempt={fleeSoul} pending={pending} />
               {live && fleeBow && Number(view?.player?.bowArrows) > 0 && (
                 <button
                   className="gi-btn gi-btn--sea"

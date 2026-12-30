@@ -118,6 +118,26 @@ test("zero global swap CD; preset switches preserve earned full short-cycle char
   assert.equal(bookState.widgets["017"].accrualAt, later);
 });
 
+test("014/015 first placement anchors two hours and removal/re-add preserves the existing anchor", () => {
+  const now = 20_000_000;
+  const bookState = {
+    deck: [],
+    activePresetId: "preset_1" as const,
+    presets: createDefaultPresets([]),
+    deckSwitchCooldownUntil: 0,
+    widgets: {} as Record<string, WidgetStateEntry>,
+  };
+  commitBookPresetDraft(bookState, { presetId: "preset_1", deck: ["014", "015"], now });
+  const readyAt = now + 2 * 60 * 60_000;
+  assert.equal(bookState.widgets["014"].cooldownUntil, readyAt);
+  assert.equal(bookState.widgets["015"].cooldownUntil, readyAt);
+
+  commitBookPresetDraft(bookState, { presetId: "preset_1", deck: [], now: now + 60_000 });
+  commitBookPresetDraft(bookState, { presetId: "preset_1", deck: ["014", "015"], now: now + 3 * 60 * 60_000 });
+  assert.equal(bookState.widgets["014"].cooldownUntil, readyAt);
+  assert.equal(bookState.widgets["015"].cooldownUntil, readyAt);
+});
+
 test("purgeCardFromAllPresets removes depleted consumable cleanly from active deck and all 3 presets", () => {
   const bookState = {
     deck: ["022", "032"],

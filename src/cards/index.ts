@@ -68,4 +68,5 @@ export {
   SANCTUARY_DURATIONS_MS,
   evaluateSanctuaryElapsedMs,
   sanctuaryBoostMs,
+  sanctuaryDurationMs,
 } from "./core/behaviors/sanctuary-timer.ts";

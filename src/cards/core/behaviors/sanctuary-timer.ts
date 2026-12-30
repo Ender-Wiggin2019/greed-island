@@ -6,6 +6,8 @@
  * can NEVER drift out of sync (preventing bugs like 031 30m vs 6h mismatch).
  * ============================================================================ */
 
+import { resolveCardLevelValue } from "../growth-curves.ts";
+
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
 
@@ -13,13 +15,19 @@ export const SANCTUARY_DURATIONS_MS: Readonly<Record<string, number>> = Object.f
   "005": 6 * HOUR_MS,  // 神隐之洞
   "012": 8 * HOUR_MS,  // 黄金辞典
   "017": 24 * HOUR_MS, // 大天使的气息
-  "007": 12 * HOUR_MS, // 怀孕之石
+  "007": 6 * HOUR_MS, // 怀孕之石
   "031": 30 * MIN_MS,  // 给死者的往返明信片
 });
 
+export function sanctuaryDurationMs(cardId: string, level = 1): number {
+  return cardId === "017"
+    ? resolveCardLevelValue("017", level, 24) * HOUR_MS
+    : SANCTUARY_DURATIONS_MS[cardId];
+}
+
 /** Canonical 30% boost (used by 092 Shadow Ticket) derived directly from duration. */
-export function sanctuaryBoostMs(cardId: string, ratio = 0.3): number {
-  const base = SANCTUARY_DURATIONS_MS[String(cardId)];
+export function sanctuaryBoostMs(cardId: string, ratio = 0.3, level = 1): number {
+  const base = sanctuaryDurationMs(cardId, level);
   if (!base) return Math.round(6 * HOUR_MS * ratio);
   return Math.round(base * ratio);
 }

@@ -844,7 +844,7 @@ test("v6 035 变色龙猫 stacks 052 珍珠蝗虫 pearl payouts and 018 same-pac
 
   const pearlMax = book(["052"]);
   pearlMax.state.schemaVersion = 6;
-  pearlMax.state.cardExp = { "052": 24 };
+  pearlMax.state.cardExp = { "052": 48 };
   pearlMax.state.economy.availableCents = 20000;
   const pearlMaxRes = performPackOpenBookEffects({
     bookState: pearlMax.state,
@@ -862,7 +862,7 @@ test("v6 035 变色龙猫 stacks 052 珍珠蝗虫 pearl payouts and 018 same-pac
 
   const pearlMimicMax = book(["052", "035"]);
   pearlMimicMax.state.schemaVersion = 6;
-  pearlMimicMax.state.cardExp = { "035": 32 };
+  pearlMimicMax.state.cardExp = { "035": 64 };
   pearlMimicMax.state.economy.availableCents = 20000;
   pearlMimicMax.state.widgets = { "035": { cardId: "035", targetCardId: "052" } };
   const pearlMimicMaxRes = performPackOpenBookEffects({

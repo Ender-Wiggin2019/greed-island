@@ -8,6 +8,7 @@ import {
   type WidgetEngineBookState,
 } from "./widgets-engine.ts";
 import { readChargeAccrualLedger } from "./accrual-ledger.ts";
+import { getCardGrowthSpec } from "../cards/core/growth-curves.ts";
 
 const catalogById = new Map(catalog.map((card) => [String(card.id), card]));
 const T0 = 1_760_000_000_000;
@@ -110,6 +111,37 @@ test("032, 063 and 098 preserve an active producer's old level price", () => {
     }, item.source);
     assert.equal(view(book, "022", now)?.previewCoins, 16, item.source);
   }
+});
+
+test("a v4 near-max 022 seed rebinds production at the old price before candy EXP caps", () => {
+  const deck = ["022", "032"];
+  const book = makeBook(deck, {
+    growthVersion: 4,
+    cardExp: { "022": 52 },
+    widgets: {
+      "022": { cardId: "022", charges: 0, accrualAt: T0 },
+    },
+    consumables: { "032": { remaining: 5, max: 5, lockedByRepair: false } },
+  });
+  const now = T0 + 300_000;
+  const oldPreview = view(book, "022", now)?.previewCoins;
+  assert.equal(typeof oldPreview, "number");
+
+  interactWithWidget(book, { cardId: "032", action: "primary", targetCardId: "022" }, {
+    now,
+    ownedCardIds: deck,
+    basePages: 6,
+    random: () => 0.99,
+  });
+
+  assert.equal(book.cardExp?.["022"], getCardGrowthSpec("022")?.maxExp);
+  assert.deepEqual(readChargeAccrualLedger(book.widgets?.["022"]), {
+    version: 1,
+    units: 1,
+    coins: oldPreview,
+  });
+  assert.equal(view(book, "022", now)?.previewCoins, oldPreview);
+  assert.equal(book.consumables?.["032"]?.remaining, 4);
 });
 
 test("a rejected growth action does not checkpoint a producer", () => {
@@ -292,7 +324,8 @@ test("duplicate EXP preserves old price and auto-equipped value affix does too",
     widgets: { "022": { cardId: "022", charges: 0, accrualAt: T0 } },
   });
   settle(levelBook, [{ id: "022", variant: "normal" }], { "022|normal": 1 }, T0 + 300_000);
-  assert.equal(levelBook.cardExp?.["022"], 1);
+  // GI2 v4 stores a normal duplicate as +2 experience units.
+  assert.equal(levelBook.cardExp?.["022"], 2);
   assert.deepEqual(readChargeAccrualLedger(levelBook.widgets?.["022"]), {
     version: 1,
     units: 1,

@@ -235,35 +235,6 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     ? resolveCardLevelValue("038", lv038Base + tall038 + rulerBlessingOwn + rulerBlessingMimic, 25) / 100
     : FULL_ART_PRIMARY_BOOST;
 
-  // 000 Ruler's Blessing flat additive bonus (+10%/+20%/+30% scaled by 000's own alt + amplify)
-  let rulerAddOwn = 0;
-  if (rulerBlessingOwn) {
-    const lv000 = computeCardLevelById("000", Number(input.cardExp?.["000"]) || 0).level;
-    const tall000 = overlays.some((o) => o.kind === "tall_plus_level" && o.targetCardId === "000") ? 1 : 0;
-    const cookie000 = overlays.some((o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === "000"));
-    const sub000 = evaluateCardSubAffixMods(input.v5Affixes?.["000"], altSet.has("000"), {
-      forceMaxRank: cookie000,
-      rankStepBonus: rulerBlessingMimic,
-    });
-    const self000 = 1 + (altSet.has("000") ? altBoostAmount : 0) + safeNonNeg(sub000.amplifyMult - 1);
-    rulerAddOwn = (resolveCardLevelValue("000", lv000 + tall000 + rulerBlessingMimic, 10) / 100) * self000;
-  }
-  let rulerAddMimic = 0;
-  if (rulerBlessingMimic) {
-    const lv035 = computeCardLevelById("035", Number(input.cardExp?.["035"]) || 0).level;
-    const tall035 = overlays.some((o) => o.kind === "tall_plus_level" && o.targetCardId === "035") ? 1 : 0;
-    const eff035 = lv035 + tall035 + rulerBlessingOwn;
-    const mimicScale = resolveCardLevelValue("035", eff035, 50) / 100;
-    const cookie035 = overlays.some((o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === "035"));
-    const sub035 = evaluateCardSubAffixMods(input.v5Affixes?.["035"], altSet.has("035"), {
-      forceMaxRank: cookie035,
-      rankStepBonus: rulerBlessingOwn,
-    });
-    const self035 = 1 + (altSet.has("035") ? altBoostAmount : 0) + safeNonNeg(sub035.amplifyMult - 1);
-    const lv000Mimic = Math.min(3, Math.max(1, Math.round(((eff035 - 1) / 6) * 2) + 1));
-    rulerAddMimic = (resolveCardLevelValue("000", lv000Mimic, 10) / 100) * mimicScale * self035;
-  }
-
   // Cushion 030 attachment
   const hasCushion = enabled.has("030");
   const eligibleCushion = (id: string) => enabled.has(id) && hasCardTag(id, "creature")
@@ -318,13 +289,14 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
       (cardId !== "035" ? rulerBlessingMimic : 0);
     const effectiveLevel = lvInfo.level + tallBonus + rulerBonusForSlot;
 
+    // 000 only advances the target's primary effect by one level. It must not
+    // promote the target's secondary affixes, so the blessing never enters
+    // `rankStepBonus`.
     const baseSubMods = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
       forceMaxRank: cookieActive,
-      rankStepBonus: rulerBonusForSlot,
     });
     const combinedSubMods = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
       forceMaxRank: cookieActive,
-      rankStepBonus: rulerBonusForSlot,
       extraAffixes: inheritedAffixes[i],
     });
     // Apply 079 Rainbow Diamond share strength boost on the inherited delta only
@@ -358,8 +330,6 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
 
     // Additive bonuses targeting this card
     let totalAdd = ownAltBonus + ownAmplifyBonus + incomingAdd[i];
-    if (cardId !== "000" && rulerAddOwn > 0) totalAdd += rulerAddOwn;
-    if (cardId !== "035" && rulerAddMimic > 0) totalAdd += rulerAddMimic;
 
     // Non-recursive attachment bonus from 030 愿望软垫 (and 035 mimic)
     if (cushionTarget === cardId) {
@@ -368,7 +338,6 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         rulerBlessingOwn + rulerBlessingMimic;
       const cSub = evaluateCardSubAffixMods(input.v5Affixes?.["030"], altSet.has("030"), {
         forceMaxRank: overlays.some((o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === "030")),
-        rankStepBonus: rulerBlessingOwn + rulerBlessingMimic,
       });
       const cSelf = 1 + (altSet.has("030") ? altBoostAmount : 0) + safeNonNeg(cSub.amplifyMult - 1);
       const cBonus = (resolveCardLevelValue("030", cLv, 20) / 100) * cSelf;
@@ -387,7 +356,6 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
           rulerBlessingOwn;
         const mSub = evaluateCardSubAffixMods(input.v5Affixes?.["035"], altSet.has("035"), {
           forceMaxRank: overlays.some((o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === "035")),
-          rankStepBonus: rulerBlessingOwn,
         });
         const mSelf = 1 + (altSet.has("035") ? altBoostAmount : 0) + safeNonNeg(mSub.amplifyMult - 1);
         const mimicScale = resolveCardLevelValue("035", mLv, 50) / 100;
@@ -456,30 +424,9 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     );
 
     if (canApply && (subMods.bonusPages > 0 || subMods.pageCostOverride !== null)) {
-      if (index000 >= 0 && cardId !== "000") {
-        const without000 = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
-          forceMaxRank: cookieActive,
-          rankStepBonus: Math.max(0, rulerBonusForSlot - 1),
-          extraAffixes: inheritedAffixes[i],
-        });
-        const costWithout000 = computeSlotPageCost(
-          cardId,
-          without000.pageCostOverride,
-          incomingZeroPage[i],
-          legacySlimmed,
-          permanentSlimmed,
-        );
-        const gain000 =
-          Math.max(0, subMods.bonusPages - without000.bonusPages) +
-          Math.max(0, costWithout000 - pageCost);
-        if (gain000 > 0) {
-          indirectCapacityGain[index000] = Number((indirectCapacityGain[index000] + gain000).toFixed(2));
-        }
-      }
       if (rainbowExpandSource[i] >= 0) {
         const withoutRainbow = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
           forceMaxRank: cookieActive,
-          rankStepBonus: rulerBonusForSlot,
         });
         const costWithoutRainbow = computeSlotPageCost(
           cardId,

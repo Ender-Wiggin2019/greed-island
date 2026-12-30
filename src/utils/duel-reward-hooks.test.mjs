@@ -60,7 +60,7 @@ function prepareAdventureIntegration({ deck = [], collection = {}, activeOverlay
     {
       bookVersion: 2,
       rulesVersion: 4,
-      growthVersion: 3,
+      growthVersion: 4,
       deck,
       cardExp,
       cardAffixes: {},
@@ -247,7 +247,7 @@ test("084 low/high levels share their exact luck value with risk dice and real a
   const noPaladin = evaluateActiveBuffs({ deck: [] }, { basePages: 3 });
   assert.equal(noPaladin.paladinLuckBonus, 10, "legacy callers keep the no-084 fallback");
 
-  for (const [exp, expected] of [[0, 3], [32, 21]]) {
+  for (const [exp, expected] of [[0, 3], [64, 21]]) {
     const buffs = evaluateActiveBuffs(
       { deck: ["084"], cardExp: { "084": exp } },
       { basePages: 3, ownedCardIds: new Set(["084"]) },
@@ -285,7 +285,7 @@ test("084 low/high levels share their exact luck value with risk dice and real a
   assert.equal(ordinaryReflect.luckDelta, 0, "the legacy fallback is not minted by ordinary reflection");
 });
 
-test("070 victory, 086 arrow escape and 019 soul escape settle their own rewards", () => {
+test("070 victory and 086 bow pay their bonuses; 019 escapes without extra luck", () => {
   const winCtx = context({
     collection: { "1014|normal": 1 },
     battleMods: { duelBonusCoins: { "070": 31 } },
@@ -306,12 +306,12 @@ test("070 victory, 086 arrow escape and 019 soul escape settle their own rewards
   assert.equal(bowBook.consumables["086"].remaining, 1);
 
   const soulBook = book();
-  const soulCtx = context({ battleMods: { alwaysFlee: true, soulEscapeLuck: 7 } });
+  const soulCtx = context({ battleMods: { soulEscapePct: 80 } });
   startBattle(soulBook, { mode: "magnet", npcId: "gang_boss" }, soulCtx);
   const soul = battleAction(soulBook, { kind: "flee" }, soulCtx);
   assert.equal(soul.outcome.result, "escaped");
-  assert.equal(soul.delta.luck, 7);
-  assert.equal(soul.outcome.luck, 7);
+  assert.equal(soul.delta.luck, 0);
+  assert.equal(soul.outcome.luck, 0);
 });
 
 test("applyAdventureAction keeps opening rewards idempotent across preset swaps and settles win/escape/truce once", () => {
@@ -384,7 +384,7 @@ test("applyAdventureAction routes 019 and 086 rewards through the settled outcom
   applyAdventureAction("spells/cast", { spellId: "1005" }, soul.ctx);
   const escapedSoul = applyAdventureAction("battle/action", { kind: "flee" }, soul.ctx);
   assert.equal(escapedSoul.response.outcome.result, "escaped");
-  assert.equal(escapedSoul.luckDelta, 3);
+  assert.equal(escapedSoul.luckDelta, 0);
   assert.equal(escapedSoul.coinDelta, escapedSoul.response.outcome.coins);
   assert.throws(
     () => applyAdventureAction("battle/action", { kind: "flee" }, soul.ctx),
@@ -395,7 +395,7 @@ test("applyAdventureAction routes 019 and 086 rewards through the settled outcom
   const bow = prepareAdventureIntegration({
     deck: ["086"],
     collection: bowCollection,
-    cardExp: { "086": 1 },
+    cardExp: { "086": 2 },
   });
   bow.bookState.consumables = { "086": { remaining: 2, max: 10 } };
   applyAdventureAction("spells/cast", { spellId: "1005" }, bow.ctx);

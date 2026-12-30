@@ -44,7 +44,7 @@ test("legacy egg cardExp remains usable by 065 and 092, with 092 reporting its r
     { cardId: "065" },
     { now, ownedCardIds: owned, activeCardIds: new Set(["065", "037"]), collection, effectiveLevel: 2 },
   );
-  assert.equal(state065.widgets!["037"].progress, 5.48);
+  assert.equal(state065.widgets!["037"].progress, 5.96);
   assert.equal(spring.remaining, 2);
 
   const state092: WidgetEngineBookState = {
@@ -60,18 +60,18 @@ test("legacy egg cardExp remains usable by 065 and 092, with 092 reporting its r
     { cardId: "092", targetCardId: "037" },
     { now, ownedCardIds: owned, activeCardIds: new Set(["092", "037"]), collection, effectiveLevel: 1 },
   );
-  assert.equal(state092.widgets!["037"].progress, 9);
+  assert.equal(state092.widgets!["037"].progress, 12);
   assert.equal(ticket.remaining, 9);
-  assert.match(ticket.statusText, /奇蛋孵化进度快进 \+4\/12 格/);
-  state092.widgets!["037"].progress = 11.52;
+  assert.match(ticket.statusText, /奇蛋孵化进度快进 \+7\/24 格/);
+  state092.widgets!["037"].progress = 23.52;
   const last = useConsumableCard(
     state092,
     { cardId: "092", targetCardId: "037" },
     { now, ownedCardIds: owned, activeCardIds: new Set(["092", "037"]), collection, effectiveLevel: 1 },
   );
-  assert.equal(state092.widgets!["037"].progress, 12);
+  assert.equal(state092.widgets!["037"].progress, 24);
   assert.equal(state092.widgets!["037"].hatched, false);
-  assert.match(last.statusText, /奇蛋孵化进度快进 \+0\.48\/12 格/);
+  assert.match(last.statusText, /奇蛋孵化进度快进 \+0\.48\/24 格/);
 });
 
 test("all 11 consumable cards decrement on use, keep the card at 0/max for 036 recovery, and refill on duplicate draw", () => {
@@ -104,7 +104,7 @@ test("all 11 consumable cards decrement on use, keep the card at 0/max for 036 r
     assert.equal(res.depleted, false);
     assert.equal(res.remaining, 4 - i);
   }
-  assert.equal(bookState.cardExp!["049"], 4);
+  assert.equal(bookState.cardExp!["049"], 8);
 
   // Use 5th (last) candy -> empty (0/5), card stays in collection & deck (never vanishes!) so 036 can recover it
   const lastRes = useConsumableCard(bookState, { cardId: "032", targetCardId: "049" }, { now, ownedCardIds: owned, altCardIds: alts, collection });
@@ -370,7 +370,7 @@ test("066 native quota counts legacy permanent grants and allows slot-full repla
   assert.equal(state.consumables?.["066"]?.remaining, 1);
 
   // Leveling 066 to Lv.2 (quota = 4) lets 052 receive native 【扩容 A】 even with a full affix slot (replaces chosen slot while preserving unlocked list!)
-  state.cardExp = { "066": 1 };
+  state.cardExp = { "066": 2 };
   state.v5Affixes = {
     "052": { unlocked: [{ id: "haste", rank: "S" }], equipped: ["haste"] },
   };

@@ -732,7 +732,7 @@ export const DEFAULT_BATTLE_MODS = Object.freeze({
   firstTurnRandomEnemy: false, stealChooseCard: false, stoneDecoy: false,
   muscleDuelBoost: false, firstStrikePierce: false, duelCoinMult: 1, startWolfWeaken: 0,
   walletProtect: false, fortressStart: false, fakeArmorDecoy: false, counterStunOnSteal: false,
-  firstStrikeIgnoreWall: false, soulEscapeLuck: 0, paladinLuckBonus: 0, duelBonusCoins: {},
+  firstStrikeIgnoreWall: false, soulEscapePct: 0, paladinLuckBonus: 0, duelBonusCoins: {},
 });
 
 const BATTLE_MAX_TURNS = 5;
@@ -1863,7 +1863,7 @@ function fleeChancePct(state, mods) {
     + (state.flags?.fleeFails || 0) * 15
     + (state.npc?.stunned > 0 ? 30 : 0)
     - (state.tier === 3 ? 10 : 0);
-  return Math.max(10, Math.min(95, Math.round(p)));
+  return Math.max(10, Math.min(100, Number(mods.soulEscapePct) || 0), Math.min(95, Math.round(p)));
 }
 
 const RESULT_TEXT = {
@@ -1878,7 +1878,6 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
   const adv = bookState.adventure;
   const npc = NPCS[state.npcId];
   let coins = 0;
-  let luck = 0;
   const cards = [];
   if (result !== "lost_loot") {
     coins += state.loot.coins;
@@ -1920,13 +1919,6 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
     if (bowBonus > 0) {
       coins += bowBonus;
       say("sys", `挫折之弓安全脱身奖励 +${bowBonus} 金币。`);
-    }
-  }
-  if (result === "escaped") {
-    luck = Math.max(0, Math.floor(Number(mods.soulEscapeLuck) || 0));
-    if (luck > 0) {
-      delta.luck += luck;
-      say("sys", `游魂枕护送灵魂脱身，奇运 +${luck}。`);
     }
   }
   if (result === "win" && mods.duelCoinMult && mods.duelCoinMult > 1) {
@@ -2001,7 +1993,7 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
     npcId: state.npcId,
     npcName: npc.name,
     coins,
-    luck,
+    luck: 0,
     cards: granted,
     newCards,
     walletLost: state.walletLost,
@@ -2055,7 +2047,8 @@ function consumeBowArrowForEscape(bookState, battle, ctx, say) {
 // Reuse the normal inventory, armory, pouch, deflection and settlement paths.
 function rhythmAction(bookState, state, action, ctx, mods, delta, random, lines, say) {
   const now = nowOf(ctx);
-  if (action?.kind === "bow_arrow") {
+  const soulEscape = action?.kind === "soul_escape";
+  if (soulEscape || action?.kind === "bow_arrow") {
     const round = state.rhythm;
     if (
       !round ||
@@ -2065,13 +2058,27 @@ function rhythmAction(bookState, state, action, ctx, mods, delta, random, lines,
     ) {
       throw Object.assign(new Error("对决进度已更新，请重新进入。"), { code: "RHYTHM_STALE", status: 409 });
     }
-    const ended = consumeBowArrowForEscape(bookState, state, ctx, say);
+    let ended;
+    if (soulEscape) {
+      if (!(mods.soulEscapePct > 0) || state.flags.soulAttemptTurn === state.turn) {
+        throw fail("SOUL_ESCAPE_UNAVAILABLE", "本段无法再次使用游魂枕。", 409);
+      }
+      state.flags.soulAttemptTurn = state.turn;
+      if (random() * 100 >= mods.soulEscapePct) {
+        say("you", "游魂枕未能带你脱身，本段对决继续。");
+        return { log: lines, ended: false, delta, battle: battleView(state, ctx) };
+      }
+      say("you", "游魂枕带你安全脱身了。");
+      ended = "escaped";
+    } else {
+      ended = consumeBowArrowForEscape(bookState, state, ctx, say);
+    }
     if (round.score) {
       round.history.push({
         turn: state.turn,
         score: round.score,
         sid: null,
-        spellName: "挫折之箭",
+        spellName: soulEscape ? "游魂枕" : "挫折之箭",
         enemy: null,
         protection: null,
         effect: "escape",
@@ -2439,6 +2446,8 @@ export function battleView(battle, ctx = {}) {
       firstStrikeSilent: Boolean(mods.firstStrikePierce && battle.turn === 1 && !battle.flags?.firstStrikeSilentUsed),
       muscleExtraReady: Boolean(mods.muscleDuelBoost && !battle.flags?.muscleExtraStealUsed),
       hasFakeDecoy: !battle.flags?.fakeDecoyUsed && !!bookState && spellCount(bookState, ctx, "1020") > 0,
+      soulEscapePct: Number(mods.soulEscapePct) || 0,
+      soulAttempted: battle.flags?.soulAttemptTurn === battle.turn,
       bowArrows: availableBowArrows(bookState, battle, ctx),
     },
     activeArmory: battle.rhythm?.armory ?? (Array.isArray(ctx.activeArmory) ? ctx.activeArmory : []),
@@ -3501,7 +3510,7 @@ export const RELICS = Object.freeze({
   bounty: Object.freeze({ id: "bounty", name: "绝兹绝拉悬赏令", max: 3, start: 0,
     text: "再赢 3 场对决，兑现 200 金币与稀有包券" }),
   bisky_notes: Object.freeze({ id: "bisky_notes", name: "比司吉修行笔记", max: 5, start: 0,
-    text: "接下来 5 次照料秘宝，Book! 成长卡经验 +1" }),
+    text: "接下来 5 次照料秘宝，Book! 成长卡基础经验 +2" }),
   sealed_wine: Object.freeze({ id: "sealed_wine", name: "封坛生酒券", max: 8, start: 0,
     text: "累计拆满 8 包后开封，按返奖额度最多获得 260 金币" }),
   countdown: Object.freeze({ id: "countdown", name: "生命之音倒计时", max: 4, start: 4,
@@ -3590,14 +3599,14 @@ export function relicsOnHarvest(bookState) {
   let growthBonus = 0;
   const notes = adv.relics.find((r) => r.id === "bisky_notes");
   if (notes) {
-    growthBonus = 1;
+    growthBonus = 2;
     notes.value = (Number(notes.value) || 0) + 1;
     if (notes.value >= RELICS.bisky_notes.max) {
       removeRelic(bookState, notes.id);
       appendText(delta, "比司吉的修行笔记练完了。");
       delta.relicEvents.push({ id: notes.id, kind: "complete" });
     } else {
-      appendText(delta, "照着修行笔记练习，成长卡经验 +1。");
+      appendText(delta, "照着修行笔记练习，成长卡基础经验 +2。");
       delta.relicEvents.push({ id: notes.id, kind: "progress", value: notes.value });
     }
   }

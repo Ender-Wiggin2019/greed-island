@@ -1,3 +1,4 @@
+import { SoulEscapeButton } from "../../src/components/duel/SoulEscapeButton.jsx";
 import { Grade } from "./Records.jsx";
 import React from "react";
 import {
@@ -817,6 +818,7 @@ function Pause({ app, r, trial }) {
           <Glyph name="map" size={18} />
           {trial.mode === "live" ? "返回小岛" : "回地图"}
         </button>
+        <SoulEscapeButton className="na-link" player={app.props.duel?.view?.player} onAttempt={app.props.duel?.fleeSoul} pending={app.props.duel?.pending} />
         {bowArrows > 0 && (
           <button
             className="na-link"

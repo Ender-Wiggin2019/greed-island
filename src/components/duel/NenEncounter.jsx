@@ -1,3 +1,4 @@
+import { SoulEscapeButton } from "./SoulEscapeButton.jsx";
 import React from "react";
 import { useI18n } from "../../i18n/react.jsx";
 import ArenaApp from "../../../experiments/nen-arena/ArenaApp.jsx";
@@ -90,6 +91,7 @@ export const nenEncounter = {
           home: app.home,
           mute: app.mute,
           fleeBow: app.fleeBow,
+          fleeSoul: app.fleeSoul,
           pending: app.state.pending,
           reviewOpen: app.state.reviewOpen,
           reviewHistory: app.reviewHistory,
@@ -109,6 +111,7 @@ export const nenEncounter = {
             <button className="na-link" disabled={app.state.pending} onClick={app.home}>
               返回小岛
             </button>
+            <SoulEscapeButton className="na-link" player={app.state.view?.player} onAttempt={app.fleeSoul} pending={app.state.pending} />
             {Number(app.state.view?.player?.bowArrows) > 0 && (
               <button
                 className="na-link"

@@ -83,7 +83,7 @@ test("v6 compatibility preview uses the live quote for all five migrated produce
     ["022", 16],
     ["006", 9],
     ["008", 14],
-    ["009", 12],
+    ["009", 50],
     ["046", 24],
   ];
   for (const [cardId, expected] of cases) {

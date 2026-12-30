@@ -468,6 +468,7 @@ export const NON_GROWTH_ROUTES = new Set([
 
 /** Widget card IDs that are legitimately allowed to award permanent growth cardExp. */
 export const GROWTH_WIDGET_IDS = new Set([
+  "014", // 断缘之剪 credits the cut duplicate
   "032", // 黄莺糖
   "031", // 往返明信片
   "098", // 银犬 (growth_bottle / exp)
