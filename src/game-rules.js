@@ -1,4 +1,6 @@
 /* Shared card-pack rules used by the Node/Worker API and local browser mode. */
+import { ECONOMY } from "./domain/economy-config.ts";
+import { repeatedChance } from "./domain/effect-scaling.ts";
 import {
   ENDGAME_TEN_PACKS,
   PACK_LADDER,
@@ -90,10 +92,10 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "013 幸运存折",
-    floorBonus: 10,
+    floorBonus: passbookFloorForLevel(1),
     title: "幸运存折 · 奇运显形",
-    summary: "放进 Book! 后显出一直在暗中积蓄的奇运刻度，奇运清空时回涌 10%。",
-    unlockNotice: "放进 Book! 即可看见暗中积蓄的奇运，清空时回涌 10%。",
+    summary: "出战后显示奇运刻度。中奖重置时，1 级至少保留 15 点奇运。",
+    unlockNotice: "放进 Book! 看见奇运，重置后仍保留一部分。",
     tone: "gold",
   }),
   [RISK_DICE_CARD_ID]: Object.freeze({
@@ -115,9 +117,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "084 圣骑士的首饰",
-    floorBonus: 5,
     title: "圣骑士的守护光环",
-    summary: "佩戴者可反弹诅咒。放入 Book! 出战生效：投掷风险骰子遭遇「大凶」时将自动反弹厄运并化险为夷；对决中的防壁也会升级为反射，幸运存折重置时留存初始幸运。",
+    summary: "佩戴者可反弹诅咒。放入 Book! 出战生效：投掷风险骰子遭遇「大凶」时将自动反弹厄运并化险为夷；对决中的防壁也会升级为反射。",
     unlockNotice: "放进 Book! 激活光环：护佑风险骰子免受大凶反噬，并将对决防壁升级为反射。",
     tone: "emerald",
   }),
@@ -128,10 +129,9 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "020 心度计",
-    floorBonus: 5,
     title: "澄心定运光环",
-    summary: "可令心绪归回十二点平静的奇异怀表。放入 Book! 出战生效：任意时段连续离线满 6 小时后，回归即可领取安眠金币，并在存折重置后稳住底运。",
-    unlockNotice: "放进 Book! 激活：连续离线满 6 小时回归即可领取安眠金币，并稳住奇运底线。",
+    summary: "可令心绪归回十二点平静的奇异怀表。放入 Book! 出战生效：任意时段连续离线满 6 小时后，回归即可领取安眠金币。",
+    unlockNotice: "放进 Book! 激活：连续离线满 6 小时回归即可领取安眠金币。",
     tone: "gold",
   }),
   [RAINBOW_DIAMOND_CARD_ID]: Object.freeze({
@@ -142,8 +142,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     badge: "光环",
     shortChip: "079 彩虹钻石",
     title: "彩虹折射",
-    summary: "常驻全幅异画爆率提升与奇运底线守护。",
-    unlockNotice: "放进 Book!：常驻异画爆率提升，并强化奇运回涌。",
+    summary: "将左邻已装备的副词条分享给右邻，扩容按原阶生效。",
+    unlockNotice: "放在两张卡中间，将左邻的副词条分享给右邻。",
     tone: "prismatic",
   }),
   [SILVER_HOUND_CARD_ID]: Object.freeze({
@@ -154,8 +154,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     badge: "光环",
     shortChip: "098 银犬",
     title: "吞金银盆",
-    summary: "在 Book! 时每开出 1 张重复卡，银盆存入 10 金币，可成长。",
-    unlockNotice: "放进 Book!：开出重复卡就往银盆里存金币。",
+    summary: "出战时，付费开包的重复卡能炼成白银。每 100 白银可兑换半价券或经验。",
+    unlockNotice: "放进 Book!，将付费包里的重复卡炼成白银。",
     tone: "silver",
   }),
   [BLUE_PLANET_CARD_ID]: Object.freeze({
@@ -166,8 +166,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     badge: "光环",
     shortChip: "081 蓝色行星",
     title: "星蓝辉光",
-    summary: "Book! 出战伙伴越多，全队工作台产出与成长加速越高。",
-    unlockNotice: "放进 Book!：出战伙伴越多，全队工作台加速越高。",
+    summary: `增强右侧宝石。图鉴每收录 20 种卡，全队产金 +${ECONOMY.planetBlockPct}%。`,
+    unlockNotice: "放进 Book!，增强右侧宝石，收录图鉴增加产金。",
     tone: "cosmos",
   }),
   [ANGEL_BREATH_CARD_ID]: Object.freeze({
@@ -177,10 +177,9 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "017 大天使的气息",
-    floorBonus: 10,
     title: "大天使的圣息光环",
-    summary: "如圣息般抚平厄运的至高庇佑。放入 Book! 出战生效：蓄力 24 小时后可将任意 1 张普通卡牌点化为全幅异画并赋予 1 条 S/SS 级副词条，同时常驻提升奇运底线与异画祝福。",
-    unlockNotice: "放进 Book! 激活：蓄力 24 小时点化全幅异画并赋予 S/SS 级副词条，常驻赐予异画与底运祝福。",
+    summary: "出战时获得异画祝福。蓄力 24 小时后，可点化 1 张尚未获得异画的常规出战卡，并赋予 S 或 SS 级副词条。",
+    unlockNotice: "放进 Book!，蓄满后可点化常规出战卡，附赠 S 或 SS 级副词条。",
     tone: "angel",
   }),
   [STARTER_CARD_ID]: Object.freeze({
@@ -203,8 +202,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     badge: "现钞",
     shortChip: "607 万金礼券",
     title: "万金礼券 · 现钞兑付",
-    summary: "玛莎多拉商会发行的通用定额钱票，每次抽到时立刻兑付 15 金币现钞。",
-    unlockNotice: "已立刻兑付 15 金币现钞。",
+    summary: "抽到即兑，最多 15 金币。按商会剩余返奖余额发放。",
+    unlockNotice: "现钞已结算，实收见本包明细。",
     tone: "gold",
   }),
 });
@@ -269,7 +268,7 @@ export function computeEffectiveAltChance(
   const mult = Number.isFinite(Number(altMult)) && Number(altMult) > 0 ? Number(altMult) : 1;
   const burst = Number.isFinite(Number(altBurstMult)) && Number(altBurstMult) > 0 ? Number(altBurstMult) : 1;
   if (angelBonus <= 0 && mult === 1 && burst === 1) return Math.max(0, Math.min(1, base));
-  const boosted = (base + angelBonus) * mult * burst;
+  const boosted = repeatedChance(base + angelBonus, mult * burst);
   return Math.min(1, Math.max(base, boosted));
 }
 
@@ -710,6 +709,12 @@ export const RARE_PACK_RANK_SHARES = Object.freeze({
   A: 71,
 });
 
+// Preserve the old 25-card pool's base shares to two decimal places.
+// Adding another S (098) should split that rank, not make S more common.
+export const FORTUNE_PACK_RANK_SHARES = Object.freeze({
+  S: 1.38, A: 9.73, B: 42.19, C: 13.48, D: 14.73, H: 18.49,
+});
+
 // Dedicated bucket shares for consumable Spell Packs (prevents lone ranks from distorting
 // ammo rates and gives players exciting S/SS heist trump pulls ~32% per 3-card pack).
 export const SPELL_PACK_RANK_SHARES = Object.freeze({
@@ -742,6 +747,45 @@ function luckWeightMultiplier(rank, luck = 0) {
   }
 }
 
+/** Paid duplicate-only packs help fill the album, without increasing the chance of a rarer rank. */
+export const DISCOVERY_STEP = 1;
+
+/** Album progress of the actual regular pool, including any 014 exclusions. */
+export function regularPoolProgress(pack, eligible, recorded) {
+  if (!pack || pack.forceAlt || Number(pack.altChance) >= 1 || !eligible?.length || !recorded) return null;
+  const seen = recorded instanceof Set ? recorded : new Set(recorded.map(String));
+  const missing = eligible.reduce((n, card) => n + Number(!seen.has(String(card.id))), 0);
+  return { total: eligible.length, missing };
+}
+
+/** Only advertise the next paid draw when it has a same-rank alternative. */
+export function visibleDiscoveryStreak(book, pack, eligible, recorded) {
+  const count = Math.floor(Number(book?.counters?.["discovery:" + pack?.id]) || 0);
+  if (count < 1 || pack?.forceAlt || book?.freePacks?.[pack?.id] > 0) return 0;
+  const seen = recorded instanceof Set ? recorded : new Set(recorded || []);
+  const ranks = new Set(eligible.filter(card => seen.has(String(card.id))).map(canonicalRankKey));
+  return eligible.some(card => !seen.has(String(card.id)) && ranks.has(canonicalRankKey(card))) ? count : 0;
+}
+
+export function discoveryWeights(pool, weights, recorded, misses) {
+  if (!(misses > 0) || !recorded) return weights;
+  const seen = recorded instanceof Set ? recorded : new Set(recorded);
+  const groups = new Map();
+  const adjusted = weights.map((weight, i) => {
+    const rank = canonicalRankKey(pool[i]);
+    const group = groups.get(rank) ?? { before: 0, after: 0 };
+    const next = seen.has(String(pool[i].id)) ? weight : weight * (1 + DISCOVERY_STEP * misses);
+    group.before += weight;
+    group.after += next;
+    groups.set(rank, group);
+    return next;
+  });
+  return adjusted.map((weight, i) => {
+    const { before, after } = groups.get(canonicalRankKey(pool[i]));
+    return after > 0 ? weight * (before / after) : 0;
+  });
+}
+
 export function cardDropWeights(pool, pack, luck = 0) {
   if (!Array.isArray(pool) || pool.length === 0) return [];
   const counts = {};
@@ -755,11 +799,11 @@ export function cardDropWeights(pool, pack, luck = 0) {
   return pool.map((card) => {
     const r = canonicalRankKey(card);
     const n = counts[r] || 1;
-    let base = isRare
-      ? (RARE_PACK_RANK_SHARES[r] ?? 10) / n
-      : isSpell
-        ? (SPELL_PACK_RANK_SHARES[r] ?? 5) / n
-        : (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.45);
+    let base;
+    if (isRare) base = (RARE_PACK_RANK_SHARES[r] ?? 10) / n;
+    else if (isSpell) base = (SPELL_PACK_RANK_SHARES[r] ?? 5) / n;
+    else if (pack?.id === "dorias") base = (FORTUNE_PACK_RANK_SHARES[r] ?? 0) / n;
+    else base = (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.45);
     // Travel/exploration spells (1039 同行 / 1016 漂流 / 1009 再来) unlock rare events
     // and the 15 event-exclusive cards, and 1039 is also spent escaping duels — boost
     // their share inside Spell Packs so players never run dry hunting reserved cards.
@@ -853,10 +897,11 @@ export const MAX_EXTRA_CARDS = 5;
  *   luck, ownedCardIds, priorPaidDraws | priorPaidOpenings, hasAngelBreath, altMult  (as before)
  *   severed: ids on the 014 sever board (excluded from the pool)
  *   extraCards: int, appended draws flagged `extra: true` (叠张 / 名单), max MAX_EXTRA_CARDS
- *   signpost: { cardId } — that card's weight ×8 when it is in the pool (1030 路标)
+ *   signpost: { cardId, weight? } — that card's weight ×8 by default when it is in the pool (1030 路标)
+ *   highRankWeightPct: percentage added to A/S/SS card weights (021 骷髅眼镜)
  *   unownedBoost: true — weight ×2 for cards not in ownedCardIds (1038 名单)
  *   allowedCardIds: optional card-id allowlist applied after pool/sever filtering
- *   recordedCardIds: legacy option. Special rewards stay outside pack pools.
+ *   recordedCardIds: permanent album discoveries, including cards later sold or consumed.
  *   uniqueWithinPack: when true, each main/extra draw removes its card from the
  *     remaining pool; if the pool is short, only the remaining unique cards are returned
  * `pack.forceAlt` packs (full_art, stereo_art) always return variant "alt".
@@ -877,8 +922,10 @@ export function drawPack(
     severed = [],
     extraCards = 0,
     signpost = null,
+    highRankWeightPct = 0,
     unownedBoost = false,
     unownedWeightMult = 1,
+    discoveryMisses = 0,
     allowedCardIds = null,
     uniqueWithinPack = false,
     recordedCardIds = ownedCardIds,
@@ -939,21 +986,27 @@ export function drawPack(
     : ownedCardIds
       ? new Set(ownedCardIds)
       : null;
+  const collectedSet = recordedCardIds instanceof Set ? recordedCardIds : new Set(recordedCardIds || []);
   const signpostId = signpost && signpost.cardId !== undefined && signpost.cardId !== null
     ? String(signpost.cardId)
     : null;
+  const signpostWeight = Math.max(1, Number(signpost?.weight) || SIGNPOST_WEIGHT_MULT);
+  const highRankWeight = Math.max(0, Number(highRankWeightPct) || 0);
   const effectiveUnownedMult = Number(unownedWeightMult) > 1
     ? Number(unownedWeightMult)
     : unownedBoost
       ? UNOWNED_WEIGHT_MULT
       : 1;
   const boostWeights = (list, weights) => {
-    if (!signpostId && effectiveUnownedMult <= 1) return weights;
+    if (!signpostId && effectiveUnownedMult <= 1 && highRankWeight <= 0) return weights;
     return weights.map((weight, i) => {
       const id = String(list[i].id);
       let mult = 1;
-      if (signpostId && id === signpostId) mult *= SIGNPOST_WEIGHT_MULT;
-      if (effectiveUnownedMult > 1 && !(ownedSet && ownedSet.has(id))) mult *= effectiveUnownedMult;
+      if (signpostId && id === signpostId) mult *= signpostWeight;
+      if (highRankWeight > 0 && ["A", "S", "SS"].includes(canonicalRankKey(list[i]))) {
+        mult *= 1 + highRankWeight / 100;
+      }
+      if (effectiveUnownedMult > 1 && !collectedSet.has(id) && !ownedSet?.has(id)) mult *= effectiveUnownedMult;
       return weight * mult;
     });
   };
@@ -1037,6 +1090,9 @@ export function drawPack(
       ) {
         weights = drawWeights.slice();
         weights[dicePoolIndex] = 0;
+      }
+      if (isPaidPack && !forceAlt && index === 0 && discoveryMisses > 0) {
+        weights = discoveryWeights(drawPool, weights, recordedCardIds, discoveryMisses);
       }
       picked = pickWeighted(drawPool, weights, random);
     }

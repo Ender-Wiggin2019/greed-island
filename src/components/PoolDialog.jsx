@@ -11,6 +11,9 @@ import {
   MAX_LUCK,
   eligibleCards as getPackCards,
   summarizePackOdds,
+  regularPoolProgress,
+  visibleDiscoveryStreak,
+  DISCOVERY_STEP,
 } from "../game-rules";
 import "../styles/shop.css";
 import "../styles/shop-stereo.css";
@@ -90,7 +93,10 @@ export default function PoolDialog({
     return ids;
   }, [altCardIds, book?.catalogAltUnlocked, owned, stereoUnlockedSet]);
   const recorded = stereo ? stereoUnlockedSet : forceAlt ? recordedAltIds : null;
-  const pool = useMemo(() => getPackCards(cards, pack), [cards, pack]);
+  const poolOptions = useMemo(() => ({
+    recordedCardIds: ownedCardIds, unlockedAltIds: recordedAltIds, unlockedStereoIds: stereoUnlockedSet,
+  }), [ownedCardIds, recordedAltIds, stereoUnlockedSet]);
+  const pool = useMemo(() => getPackCards(cards, pack, poolOptions), [cards, pack, poolOptions]);
   const remaining = useMemo(() => recorded
     ? pool.filter((card) => !recorded.has(String(card.id))) : pool, [pool, recorded]);
   const eligibleCards = useMemo(() => {
@@ -98,8 +104,10 @@ export default function PoolDialog({
     return remaining.filter((card) => !blocked.has(String(card.id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, severedKey]);
-  const packOdds = useMemo(() => summarizePackOdds(eligibleCards, pack, luck),
-    [eligibleCards, pack, luck]);
+  const discoveryStreak = visibleDiscoveryStreak(book, pack, eligibleCards, ownedCardIds);
+  const progress = regularPoolProgress(pack, eligibleCards, ownedCardIds);
+  const packOdds = useMemo(() => summarizePackOdds(eligibleCards, pack, luck, poolOptions),
+    [eligibleCards, pack, luck, poolOptions]);
   const mayHoldReserved = pack?.filter !== "spell" && (!pack.cardType || pack.cardType === "slot");
   const discoveredCount = recorded ? pool.length - remaining.length : eligibleCards.filter(
     (card) => ownedCardIds?.has(card.id) || owned.has(card.id + "-normal") || owned.has(card.id + "-alt"),
@@ -174,6 +182,7 @@ export default function PoolDialog({
             total: recorded ? pool.length : eligibleCards.length,
             found: discoveredCount,
           })}
+          {progress?.missing === 0 && <strong>{t("当前可抽的卡已收齐。想发现新卡，可以换个卡包。")}</strong>}
           {stereo
             ? <span className="pool-reserved-note">{t("其余立体全幅来自秘境宗师试炼、地图挑战或兑换券。通行证图鉴可按来源查看缺卡。")}</span>
             : mayHoldReserved && <span className="pool-reserved-note">{t("限定卡及其全幅异画通过秘境、地图挑战或兑换券获得。")}</span>}
@@ -189,6 +198,11 @@ export default function PoolDialog({
         {!recorded && packOdds.length > 0 && (
           <p className="pool-info">
             {t("下方为计入当前幸运值的单张基础概率，不含保底和其他加成。")}
+            {discoveryStreak > 0 && <strong>
+              {t("已连续 {n} 包重复。下次付费开同款包，首张同稀有度的新卡多 {tickets} 份抽取权重。抽到新卡后重置。", {
+                n: discoveryStreak, tickets: DISCOVERY_STEP * discoveryStreak,
+              })}
+            </strong>}
             {luck >= MAX_LUCK && <strong>{t("幸运已满，本包至少有一张 A 级以上或全幅异画。")}</strong>}
           </p>
         )}

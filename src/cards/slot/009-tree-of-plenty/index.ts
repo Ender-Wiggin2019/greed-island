@@ -5,8 +5,8 @@ const MIN_MS = 60 * 1000;
 
 const LEVEL_STAT = Object.freeze({
   label: "单颗果实产金",
-  min: 14,
-  max: 26,
+  min: 12,
+  max: 18,
   unit: "coin" as const,
 });
 
@@ -37,7 +37,7 @@ export const card009TreeOfPlenty: CardDefinition = {
     shortYield: true,
     soundCue: "coin",
     computeUnitCoins: ({ effectiveLevel }) => ({
-      unitCoins: resolveCardLevelValue("009", effectiveLevel, 14),
+      unitCoins: resolveCardLevelValue("009", effectiveLevel, 12),
     }),
     onClaim: ({ title, accrued, coins, doubleProc }) => {
       if (accrued < 6) return;

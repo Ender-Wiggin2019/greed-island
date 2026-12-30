@@ -30,7 +30,7 @@ test("buildGrowthEntry walks every level crossed on Phase B unified curves", () 
   );
   assert.equal(e.segments.at(-1)?.to, 0.333);
   assert.equal(e.toNext, 2);
-  assert.deepEqual(e.stat && [e.stat.from, e.stat.to, e.stat.unit], ["16", "20", "coin"]);
+  assert.deepEqual(e.stat && [e.stat.from, e.stat.to, e.stat.unit], ["16", "18", "coin"]);
 });
 
 test("a gain without level-up keeps one partial segment", () => {
@@ -93,11 +93,11 @@ test("mergeGrowthEntries keeps the earliest before and latest after", () => {
 
 test("the growth report uses the same final Lv.7 base values as the current workbench", () => {
   for (const [id, maxExp, expected] of [
-    ["022", 27, "28"],
-    ["046", 27, "42"],
-    ["009", 32, "26"],
-    ["069", 24, "27"],
-    ["078", 24, "40"],
+    ["022", 27, "22"],
+    ["046", 27, "36"],
+    ["009", 32, "18"],
+    ["069", 24, "16"],
+    ["078", 24, "20"],
     ["097", 27, "58"],
     ["008", 32, "13"],
     ["006", 27, "×1.48"],

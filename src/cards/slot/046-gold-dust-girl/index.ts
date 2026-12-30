@@ -7,7 +7,7 @@ const GUARD_CARD_ID = "unnumbered-gold-dust-girl-guard";
 const LEVEL_STAT = Object.freeze({
   label: "单份产金",
   min: 24,
-  max: 42,
+  max: 36,
   unit: "coin" as const,
 });
 
@@ -46,6 +46,7 @@ export const card046GoldDustGirl: CardDefinition = {
         statusSuffix: mutating && hasGuard ? "（隐藏彩蛋 · 门外护卫妥帖守夜！）" : undefined,
       };
     },
+    claimCoinMult: ({ payload }) => Number(payload?.sweepRatio) >= 0.7 ? 1.3 : 1,
   },
   presentation: {
     instrument: "vault",

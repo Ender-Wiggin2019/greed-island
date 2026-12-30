@@ -1,6 +1,6 @@
 /* ==========================================================================
    断缘剪影板 · № 014 断缘之剪 (SeverBoard.jsx) — Island Pop, coral accent
-   A paper strip on the Book! battle page: 1–5 cut slots, locked future slots
+   A paper strip on the Book! battle page: level-based cut slots, locked future slots
    with the level that opens them, 014's exp bar, and one rule line.
    A severed card is torn along the middle (two clipped halves pulled apart).
    Only transform / opacity animate; loops stop under reduced motion.
@@ -125,6 +125,19 @@
   align-items: flex-start;
   gap: 7px;
   padding: 6px 2px 10px;
+}
+
+/* Leave space between rows for the floating restore button and number tag. */
+.sv-board[data-wide] .sv-slots {
+  display: grid;
+  grid-template-columns: repeat(4, var(--sv-w));
+  justify-content: space-evenly;
+  gap: 24px 7px;
+}
+@container (min-width: 640px) {
+  .sv-board[data-wide="8"] .sv-slots {
+    grid-template-columns: repeat(8, var(--sv-w));
+  }
 }
 
 .sv-slot {

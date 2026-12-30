@@ -4,6 +4,7 @@ import {
   EVENT_GAUGE_MAX,
   MAIN_STORY_EVENTS,
   advanceEventProgress,
+  applyPostEventPassives,
   createEmptyEventGauge,
   findNextMainStory,
   incrementStoryPackCounter,
@@ -390,6 +391,96 @@ test("an overflow card cannot create a false Ruby move", () => {
   });
   assert.ok(!result.rubyMoved);
   assert.equal(state.widgets["076"].custom.roamCoins, 18);
+});
+
+test("076 snapshots the level-scaled move payout and preserves original-position fairness", () => {
+  const state: any = {
+    deck: ["076"],
+    widgets: { "076": { cardId: "076", custom: { lastEventSlotIdx: -1, roamCoins: 0 } } },
+  };
+  const result = (): any => ({
+    kind: "fortune" as const,
+    title: "",
+    narration: "",
+    rewardText: "",
+    coinsDelta: 0,
+    luckDelta: 0,
+    freePacks: {},
+    grantedCards: [],
+    gate: { allowed: true, tierBlocked: 0, battleSpellCount: 0, reason: null },
+    gauge: createEmptyEventGauge(),
+  });
+  applyPostEventPassives(state, result(), {
+    activeDeck: ["076"],
+    hasWanderingRuby: true,
+    wanderingRubyMovedCoins: 54,
+    wanderingRubyStayedCoins: 18,
+  });
+  assert.equal(state.widgets["076"].custom.roamCoins, 54);
+  assert.equal(state.widgets["076"].custom.roamCoinsFrozen, true);
+
+  applyPostEventPassives(state, result(), {
+    activeDeck: ["076"],
+    hasWanderingRuby: true,
+    wanderingRubyMovedCoins: 54,
+    wanderingRubyStayedCoins: 18,
+  });
+  assert.equal(state.widgets["076"].custom.roamCoins, 72);
+  applyPostEventPassives(state, result(), {
+    activeDeck: ["076"],
+    hasWanderingRuby: true,
+    wanderingRubyMovedCoins: 54,
+    wanderingRubyStayedCoins: 18,
+  });
+  applyPostEventPassives(state, result(), {
+    activeDeck: ["076"],
+    hasWanderingRuby: true,
+    wanderingRubyMovedCoins: 54,
+    wanderingRubyStayedCoins: 18,
+  });
+  assert.equal(state.widgets["076"].custom.roamCoins, 90, "the third original-position event still pays");
+  applyPostEventPassives(state, result(), {
+    activeDeck: ["076"],
+    hasWanderingRuby: true,
+    wanderingRubyMovedCoins: 54,
+    wanderingRubyStayedCoins: 18,
+  });
+  assert.equal(state.widgets["076"].custom.roamCoins, 90, "the fourth original-position event stops paying");
+});
+
+test("076 keeps a 035 mimic on the same first-move/original-position schedule", () => {
+  const state: any = {
+    deck: ["035"],
+    widgets: { "076": { cardId: "076", custom: { lastEventSlotIdx: -1, roamCoins: 0 } } },
+  };
+  const result: any = {
+    kind: "fortune" as const,
+    title: "",
+    narration: "",
+    rewardText: "",
+    coinsDelta: 0,
+    luckDelta: 0,
+    freePacks: {},
+    grantedCards: [],
+    gate: { allowed: true, tierBlocked: 0, battleSpellCount: 0, reason: null },
+    gauge: createEmptyEventGauge(),
+  };
+  applyPostEventPassives(state, result, {
+    activeDeck: ["035"],
+    hasWanderingRuby: true,
+    wanderingRubySlotIdx: 0,
+    wanderingRubyMovedCoins: 54,
+    wanderingRubyStayedCoins: 18,
+  });
+  assert.equal(state.widgets["076"].custom.roamCoins, 54);
+  applyPostEventPassives(state, result, {
+    activeDeck: ["035"],
+    hasWanderingRuby: true,
+    wanderingRubySlotIdx: 0,
+    wanderingRubyMovedCoins: 54,
+    wanderingRubyStayedCoins: 18,
+  });
+  assert.equal(state.widgets["076"].custom.roamCoins, 72);
 });
 
 test("late journey catch-up only tops up the next real action and never banks offline departures", () => {

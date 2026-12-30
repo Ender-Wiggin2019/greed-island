@@ -194,6 +194,7 @@ test("P0-4: 036 blocks concurrent repair, 055 rejects grudge >= 5 and grants 0 j
   const r5 = interactWithWidget(s055, { cardId: "055", action: "primary" }, { now: t0, walletCoins: 500 });
   assert.equal(r5.eventProgressDelta, 0, "055 payment must not farm journey gauge");
   assert.equal(s055.widgets?.["055"]?.custom?.grudge, 5);
+  assert.equal(r5.rewards[0]?.amount, 1, "4/5 payment only adds the final grudge layer");
   assert.throws(
     () => interactWithWidget(s055, { cardId: "055", action: "primary" }, { now: t0, walletCoins: 500 }),
     (err: { code?: string }) => err.code === "GRUDGE_FULL",
@@ -224,7 +225,8 @@ test("P0-5: 018 stacks multiplicatively with deck discounts, 035 grows Lv.1..7 d
   const effRate = effectiveRateForPack("relic", 0.35, { packId: "relic", pct: 20 } as never, null, t0);
   assert.equal(effRate, 0.48);
 
-  // 035 Lv.3 (cardExp: 4 on S-curve [0,1,3,7,13,21,32]) mimics 049 at Lv.3 (+28%, so 049 +20% + mimic +28% = 1.48)
+  // 035 Lv.3 (cardExp: 4 on S-curve [0,1,3,7,13,21,32]) now copies at 58%;
+  // 049's level-1 20% and the Lv.3 copied contribution settle at 1.328×.
   const pipe035 = evaluateBookPipeline({
     deck: ["049", "035"],
     cardExp: { "035": 4 },
@@ -236,7 +238,7 @@ test("P0-5: 018 stacks multiplicatively with deck discounts, 035 grows Lv.1..7 d
     cardExp: { "035": 4 },
     widgets: { "035": { cardId: "035", targetCardId: "049" } },
   }, { now: t0 });
-  assert.equal(buffs035.treasuryCoinMult, 1.48);
+  assert.equal(buffs035.treasuryCoinMult, 1.328);
 
   // 064 rejects reserved event cards
   const b064: WidgetEngineBookState = { deck: ["064"] };
@@ -249,7 +251,9 @@ test("P0-5: 018 stacks multiplicatively with deck discounts, 035 grows Lv.1..7 d
   // 092 rejects passive cards and boosts 031 by 9 minutes (30% of 30m), NOT 1.8 hours
   const b092: WidgetEngineBookState = {
     deck: ["092", "031", "001"],
-    widgets: { "031": { cardId: "031", accrualAt: t0, custom: {} } },
+    // Shadow Ticket must have real elapsed sanctuary progress; an exact-now
+    // anchor has no benefit and is correctly rejected as an invalid target.
+    widgets: { "031": { cardId: "031", accrualAt: t0 - MIN, custom: {} } },
   };
   ensureConsumableStock(b092, "092");
   assert.throws(

@@ -48,7 +48,7 @@ import {
 } from "../src/game-rules.js";
 import { PACK_LADDER, PACK_LADDER_IDS, packPool } from "../src/pack-ladder.js";
 import { evaluateBookPipeline } from "../src/domain/book-pipeline.ts";
-import { computeCardLevelFromExp } from "../src/domain/cards-catalog.ts";
+import { computeCardLevelById, getCardGrowthSpec } from "../src/cards/core/growth-curves.ts";
 import { countBattleSpells } from "../src/domain/duel-engine.ts";
 import { MAIN_STORY_EVENTS } from "../src/domain/event-engine.ts";
 import { evaluateActiveBuffs, evaluateWidgetViews } from "../src/domain/widgets-engine.ts";
@@ -71,7 +71,7 @@ const RANK_SCORE = { SS: 10, S: 8, A: 6, B: 4, C: 3, D: 2, E: 1, F: 1, G: 1, H: 
 
 // Safe auto-interactable widget cards (excludes manual-target forge/reroll drawers that need player picks)
 const AUTO_WIDGET_IDS = new Set([
-  "022", "046", "009", "006", "008", "069", "078", "089", "093",
+  "022", "046", "009", "006", "008", "069", "078", "089", "093", "673",
   "076", "098", "056", "027", "059", "060", "063", "023", "099", "004",
   "037", "038", "039", "040", "041", "042", "043", "044", "045",
 ]);
@@ -461,6 +461,7 @@ export function simulatePlayer({
   totalCardsPulled += starterDraws.length;
 
   const trace = [];
+  const purchaseTrace = [];
   const log = (minute, text) => {
     if (recordTrace) trace.push({ minute, text });
   };
@@ -479,6 +480,11 @@ export function simulatePlayer({
   let diceRolls = 0;
   let softlockErrors = 0;
   let timedIncome = 0;
+  let paidWithNewCard = 0;
+  let paidWithoutNewCard = 0;
+  let longestPaidRepeat = 0;
+  let completedPoolSwitches = 0;
+  let firstFortyPaid = null;
   let guardHits = 0;
   const firstPaid = {};
   const journeyMinutes = []; // Only resolved events, excluding rerolls and TV previews.
@@ -572,10 +578,13 @@ export function simulatePlayer({
       if (t === "slot") slotOwned += 1;
       else if (t === "spell") spellsOwned += 1;
     }
-    const deckLevels = (bookState.deck || []).map((cid) => computeCardLevelFromExp(bookState.cardExp?.[cid] || 0, 5).level);
+    const naturalLevel = (id) => computeCardLevelById(id, bookState.cardExp?.[id] || 0, {
+      hatched: bookState.widgets?.[id]?.hatched || undefined,
+    }).level;
+    const deckLevels = (bookState.deck || []).map(naturalLevel);
     const avgDeckLevel = deckLevels.length ? round2(deckLevels.reduce((a, b) => a + b, 0) / deckLevels.length) : 1;
-    const cardsLeveledUp = Object.entries(bookState.cardExp || {}).filter(
-      ([cid, exp]) => computeCardLevelFromExp(exp, 5).level > 1 && owned.has(cid),
+    const cardsLeveledUp = Object.keys(bookState.cardExp || {}).filter(
+      (cid) => owned.has(cid) && getCardGrowthSpec(cid) && naturalLevel(cid) > 1,
     ).length;
 
     const totalPacks = paidPacksCount + freePacksOpened;
@@ -583,6 +592,9 @@ export function simulatePlayer({
       minute,
       coins,
       paidPacks: paidPacksCount,
+      paidWithNewCard,
+      longestPaidRepeat,
+      permanentCatalog: bookState.catalogUnlocked?.length || 0,
       freePacks: freePacksOpened,
       totalPacks,
       freeShare: totalPacks > 0 ? round2(freePacksOpened / totalPacks) : 0,
@@ -638,7 +650,9 @@ export function simulatePlayer({
         );
         for (const v of orderedViews) {
           if (!AUTO_WIDGET_IDS.has(v.cardId)) continue;
-          if (v.status !== "ready") continue;
+          // Stock an empty pond once. It cannot become "ready" without that action.
+          const needsFry = v.cardId === "008" && v.charges === 0 && v.status === "running";
+          if (!needsFry && v.status !== "ready") continue;
           // 006 wine: let it age slightly for better yield unless full
           if (v.cardId === "006" && v.progressRatio < 0.5) continue;
           const payload = v.cardId === "046"
@@ -650,15 +664,18 @@ export function simulatePlayer({
             const wRes = runAction("widgets/interact", payload);
             if (wRes.coinDelta > 0) {
               income.widget += wRes.coinDelta;
-              if (!["076", "089"].includes(v.cardId)) timedIncome += wRes.coinDelta;
+              const paidTax = v.cardId === "099" ? Number(wRes.response?.widget?.meta?.paidTax) || 0 : 0;
+              if (!["076", "089"].includes(v.cardId)) timedIncome += Math.max(0, wRes.coinDelta - paidTax);
             }
             if (wRes.newlyUnlockedPacks?.length) {
               unlocksThisMinute += wRes.newlyUnlockedPacks.length;
               recordUnlocks(m, wRes.newlyUnlockedPacks);
             }
             if (wRes.coinDelta > 0) log(m, `照料工作台 ${v.cardId}：+${wRes.coinDelta} 金币（余额 ${coins}）`);
-          } catch {
-            // Skip widgets whose specific preconditions aren't met yet
+          } catch (error) {
+            // An earlier Panda claim can make the precomputed list stale.
+            // A programming error must never be counted as a skipped action.
+            if (!error?.code) throw error;
           }
         }
 
@@ -681,6 +698,9 @@ export function simulatePlayer({
               ownsDice: true,
               ownsPaladin: buffEval.hasPaladin,
               hasDarkJade: buffEval.hasDarkJade,
+              rewardMult: buffEval.riskDiceRewardMult,
+              darkJadeCoins: buffEval.darkJadeCoins,
+              paladinLuckBonus: buffEval.paladinLuckBonus,
               random: rng,
             });
             luck = rollRes.nextLuck;
@@ -863,7 +883,7 @@ export function simulatePlayer({
         const goal = overrides.saveForArt && ["stereo_art", "full_art"].find(
           id => unlockedSet.has(id) && firstPaid[id] === undefined,
         );
-        const buyId = goal ? (coins >= priceOf(goal) ? goal : null) : choosePaidPack({
+        let buyId = goal ? (coins >= priceOf(goal) ? goal : null) : choosePaidPack({
           policy: persona.buyPolicy,
           unlockedSet,
           priceOf,
@@ -873,7 +893,23 @@ export function simulatePlayer({
         });
         if (!buyId) break;
 
+        // Optional counterfactual. The normal benchmark keeps its original policy.
+        // Model a collector reading the shop labels, without seeing any future draws.
+        if (overrides.avoidCompletedFortune && buyId === "dorias" && !bookState.severed?.length
+          && unlockedSet.has("relic") && priceOf(buyId) > 0 && priceOf("relic") > 0 && coins >= priceOf("relic")) {
+          const recordedCardIds = new Set(bookState.catalogUnlocked || []);
+          const pool = id => packPool(CATALOG, packById.get(id), { recordedCardIds });
+          const fortune = pool(buyId);
+          if (fortune.length && fortune.every(c => recordedCardIds.has(c.id))
+            && pool("relic").some(c => !recordedCardIds.has(c.id))) {
+            buyId = "relic";
+            completedPoolSwitches++;
+          }
+        }
+
         const pack = packById.get(buyId);
+        const catalogBeforePurchase = bookState.catalogUnlocked?.length || 0;
+        const knownAtPurchase = recordTrace ? new Set(bookState.catalogUnlocked || []) : null;
         const res = resolvePackOpen({
           bookState,
           pack,
@@ -897,6 +933,26 @@ export function simulatePlayer({
           freeOpenedThisMinute += 1;
         } else {
           paidPacksCount += 1;
+          // Measure the experience across all purchased packs. Vouchers are
+          // ignored here, as are new finishes for an already discovered card.
+          if ((bookState.catalogUnlocked?.length || 0) > catalogBeforePurchase) {
+            paidWithNewCard++;
+            paidWithoutNewCard = 0;
+          } else {
+            longestPaidRepeat = Math.max(longestPaidRepeat, ++paidWithoutNewCard);
+          }
+          // Fixed exposure avoids mistaking fewer purchases for fewer dry spells.
+          if (paidPacksCount === 40) firstFortyPaid = { minute: m, paidWithNewCard, longestPaidRepeat };
+          if (knownAtPurchase) {
+            // A trace can distinguish a pool with one rare card missing from
+            // a long string of duplicates in a still-wide basic pool.
+            const pool = packPool(CATALOG, pack, { recordedCardIds: knownAtPurchase });
+            purchaseTrace.push({
+              paid: paidPacksCount, minute: m, pack: buyId, cost: res.chargeCost,
+              unseen: pool.filter(card => !knownAtPurchase.has(card.id)).map(card => card.id),
+              drawn: res.draws.map(draw => draw.id), repeat: paidWithoutNewCard,
+            });
+          }
           paidInLoop += 1;
           firstPaid[buyId] ??= m;
           if (paidInLoop >= 120 && coins >= startLoopCoins) {
@@ -937,9 +993,12 @@ export function simulatePlayer({
     maxFreeBurstInMinute,
     softlockErrors,
     firstPaid,
+    completedPoolSwitches,
+    firstFortyPaid,
     journeyMinutes,
     guardHits,
     trace,
+    purchaseTrace,
   };
 }
 
@@ -960,6 +1019,9 @@ function aggregateCheckpoint(runs, minute) {
   return {
     minute,
     paidPacks: avgOf((s) => s.paidPacks),
+    paidWithNewCard: avgOf((s) => s.paidWithNewCard),
+    longestPaidRepeatP50: p50Of((s) => s.longestPaidRepeat),
+    permanentCatalog: avgOf((s) => s.permanentCatalog),
     freePacks: avgOf((s) => s.freePacks),
     freeSharePct: round2(avgOf((s) => s.freeShare) * 100),
     collectible: avgOf((s) => s.collectibleOwned),
@@ -1073,7 +1135,7 @@ export function evaluateHealth(report) {
       "STEADY_LATE_PROGRESS",
       "120 分钟中后期成长可达性",
       status,
-      `标准玩家 120m 已解锁 ${snap120.unlockedPacks}/${TOTAL_PACK_COUNT} 包、主线 ${snap120.stories}/8 章、收录 ${snap120.collectible} 种`,
+      `标准玩家 120m 已解锁 ${snap120.unlockedPacks}/${TOTAL_PACK_COUNT} 包、主线 ${snap120.stories}/${MAIN_STORY_EVENTS.length} 章、收录 ${snap120.collectible} 种`,
     );
   }
 
@@ -1251,7 +1313,7 @@ export function formatMarkdownReport(report, comparison = null) {
   for (const a of Object.values(archetypes)) {
     const s = a.checkpoints[finalMin];
     lines.push(
-      `| **${a.label}** (\`${a.id}\`) | ${s.paidPacks} | ${s.freePacks} (${s.freeSharePct}%) | ${s.collectible} (${s.slotOwned}) | ${s.altOwned} (${s.stereoOwned}) | ${s.unlockedPacks}/${TOTAL_PACK_COUNT} | ${s.stories}/8 | ${s.widgetActions} | ${s.widgetIncomeSharePct}% | ${a.maxSimultaneousUnlocks.p50} |`,
+      `| **${a.label}** (\`${a.id}\`) | ${s.paidPacks} | ${s.freePacks} (${s.freeSharePct}%) | ${s.collectible} (${s.slotOwned}) | ${s.altOwned} (${s.stereoOwned}) | ${s.unlockedPacks}/${TOTAL_PACK_COUNT} | ${s.stories}/${MAIN_STORY_EVENTS.length} | ${s.widgetActions} | ${s.widgetIncomeSharePct}% | ${a.maxSimultaneousUnlocks.p50} |`,
     );
   }
   lines.push(``);
@@ -1267,7 +1329,7 @@ export function formatMarkdownReport(report, comparison = null) {
     for (const m of meta.checkpoints) {
       const s = a.checkpoints[m];
       lines.push(
-        `| ${m}m | ${s.paidPacks} | ${s.freePacks} | ${s.collectible} (${s.slotOwned}) | ${s.unlockedPacks}/${TOTAL_PACK_COUNT} | ${s.stories}/8 | ${s.eventsDone} | ${s.widgetActions} | ${s.widgetCoins} | ${s.coinsWallet} |`,
+        `| ${m}m | ${s.paidPacks} | ${s.freePacks} | ${s.collectible} (${s.slotOwned}) | ${s.unlockedPacks}/${TOTAL_PACK_COUNT} | ${s.stories}/${MAIN_STORY_EVENTS.length} | ${s.eventsDone} | ${s.widgetActions} | ${s.widgetCoins} | ${s.coinsWallet} |`,
       );
     }
     lines.push(``);

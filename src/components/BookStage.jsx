@@ -52,13 +52,17 @@ import {
   evaluateBookDeck,
 } from "../book-engine";
 import { BOOK_MAX_PAGES } from "../domain/book-limits.ts";
-import { computeCardLevelFromExp, DEFAULT_EXP_THRESHOLDS } from "../domain/cards-catalog.ts";
+import { computeCardLevelById, getCardGrowthSpec, resolveCardLevelValue } from "../cards/core/growth-curves.ts";
 import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
-import { evaluateBookPipeline } from "../domain/book-pipeline.ts";
+import { acceptsDirectBoost, evaluateBookPipeline } from "../domain/book-pipeline.ts";
 import { evaluateActiveBuffs, supportsPrimaryBoost, ticketDiscount } from "../domain/widgets-engine.ts";
 import { hasCardTag } from "../domain/card-tags.ts";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { STARTER_CARD_ID } from "../game-rules";
+import { NPCS, buildTravelRoster } from "../spell-engine";
+import { chanceLabel } from "../domain/effect-scaling.ts";
+import { cycleTime, quoteProduction } from "../domain/production-preview.ts";
+import { buildHarvestPreview } from "../domain/harvest-preview.ts";
 import { thumbURL } from "../game";
 import { warmCardPreviews } from "../utils/card-previews";
 import { prefersLightRendering } from "../utils/opening-render";
@@ -299,8 +303,10 @@ function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted
   const card = slot.card || fallbackCard(slot.cardId);
   const tier = getRarityTier(card);
   const showDock = !slot.overflow && (growth || vault);
-  // Boosts (own affixes + cards to the left) read as a plain "+N%" instead of the engine multiplier.
-  const boostPct = pipeSlot?.active && supportsPrimaryBoost(pipeSlot.mimicCardId ?? pipeSlot.cardId) && pipeSlot.effectiveMult > 1 ? Math.round((pipeSlot.effectiveMult - 1) * 100) : 0;
+  // Multipliers have three decimals. A Lv.2 Aquamarine grants 1.2%, not 1%.
+  const boostPct = pipeSlot?.active && supportsPrimaryBoost(pipeSlot.mimicCardId ?? pipeSlot.cardId)
+    ? Number(((pipeSlot.effectiveMult - 1) * 100).toFixed(1))
+    : 0;
   const resolvedBaseLv = growth && (!growth.egg || growth.awakened) ? growth.level : 0;
   const levelBonus = growth && (!growth.egg || growth.awakened) && pipeSlot?.active ? Math.max(0, Math.floor(pipeSlot.effectiveLevel) - resolvedBaseLv) : 0;
   return (
@@ -713,20 +719,55 @@ export default function BookStage({
       }),
     [altCardIds, book?.v5Affixes, bookState?.activeOverlays, bookState?.cardExp, bookState?.cushionTargetId, bookState?.widgets, evalDeck, now],
   );
-  // Match the live store, including position-dependent boosts, while previewing a draft.
-  const { pipeline, shopDiscountPct, altPrimaryBoost } = useMemo(
+  // Match the live store, including directional card effects, while previewing a draft.
+  const draftBuffs = useMemo(
     () => evaluateActiveBuffs(
       { ...bookState, deck: previewDeck, v5Affixes: book?.v5Affixes ?? bookState?.v5Affixes },
       { basePages: deckEval.baseSlots, now, altCardIds, ownedCardIds, walletCoins: coins },
     ),
     [altCardIds, book?.v5Affixes, bookState, coins, deckEval.baseSlots, now, ownedCardIds, previewDeck],
   );
+  const { pipeline, shopDiscountPct, altPrimaryBoost } = draftBuffs;
+  const quotes = useMemo(() => {
+    const items = new Map();
+    for (const slot of draftBuffs.pipeline.slots) {
+      const quote = quoteProduction(bookState ?? {}, slot.cardId, draftBuffs, ownedCardIds, altCardIds);
+      if (quote) items.set(slot.cardId, quote);
+    }
+    return items;
+  }, [altCardIds, bookState, draftBuffs, ownedCardIds]);
+  // The card under the pointer is the one whose return the player is testing.
+  const mainQuote = quotes.get(drag?.cardId) ?? quotes.values().next().value;
+  function productionHint() {
+    if (drag) return t("试排中 · 松手暂存，确认后生效");
+    if (mainQuote?.id === "060") return t("签收时三选一 · 缺卡、咒语或金币");
+    if (quotes.size > 0) return t("共 {n} 张产金卡 · 点卡看各自收益", { n: quotes.size });
+    return t("点卡看各自收益");
+  }
+  const harvestView = useMemo(
+    () => buildHarvestPreview({
+      bookState,
+      deck: previewDeck,
+      buffEval: draftBuffs,
+      cardAffixes,
+      legacyEvaluation: deckEval,
+      ownedCardIds,
+      altCardIds,
+      catalogById: byId,
+      walletCoins: coins,
+      now,
+    }),
+    [altCardIds, bookState, byId, cardAffixes, coins, deckEval, draftBuffs, now, ownedCardIds, previewDeck],
+  );
   const deckCreatures = useMemo(
     () =>
       deck
-        .filter((cid) => hasCardTag(cid, "creature"))
+        .filter((cid) => {
+          const slot = pipeline.byCardId.get(cid);
+          return slot?.active && hasCardTag(cid, "creature") && acceptsDirectBoost(slot.mimicCardId || cid);
+        })
         .map((cid) => ({ id: cid, name: byId.get(cid)?.name || cid })),
-    [byId, deck],
+    [byId, deck, pipeline],
   );
   const pageLayout = useMemo(
     () => ({
@@ -739,14 +780,12 @@ export default function BookStage({
     [deckEval.baseSlots, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, pipeline.usedPages],
   );
 
-  const vaultById = useMemo(() => new Map((deckEval.vaults || []).map((v) => [v.cardId, v])), [deckEval.vaults]);
+  const vaultById = useMemo(() => new Map((harvestView.vaults || []).map((v) => [v.cardId, v])), [harvestView.vaults]);
   // Server growth views (session.adventure.growth) back up the local ones when the session has no cardExp.
   const advGrowth = useMemo(
     () => new Map((Array.isArray(adventure?.growth) ? adventure.growth : []).map((g) => [String(g.cardId), g])),
     [adventure?.growth],
   );
-  const harvestPreview = deckEval.harvestPreview || { base: 0, multiplier: 1, expectedCoins: 0, ready: false };
-  const hasVaultInBook = (deckEval.vaults || []).some((v) => v.active);
 
   /* ---------- 014 断缘剪影板 (from the committed deck, so a drag preview never reflows the page) ---------- */
   const severView = useMemo(() => {
@@ -754,8 +793,10 @@ export default function BookStage({
     if (Number(bookState?.schemaVersion) < 6) return fallback;
     const active = Boolean(adventure?.sever?.active || committedEval.sever?.active);
     const exp014 = Math.max(0, Math.floor(Number(bookState?.cardExp?.["014"]) || 0));
-    const lv014 = computeCardLevelFromExp(exp014, 5, false);
-    const slots014 = active ? Math.max(Number(adventure?.sever?.slots) || 0, lv014.level * 2) : 0;
+    const lv014 = computeCardLevelById("014", exp014);
+    const spec014 = getCardGrowthSpec("014");
+    const baseSlots014 = Math.round(resolveCardLevelValue("014", lv014.level, 2));
+    const slots014 = active ? Math.max(Number(adventure?.sever?.slots) || 0, Number(committedEval.sever?.slots) || 0, baseSlots014) : 0;
     return {
       ...fallback,
       active,
@@ -766,16 +807,19 @@ export default function BookStage({
       stepCopies: lv014.stepCopies,
       stepNeed: lv014.stepNeed,
       progress: lv014.progress,
-      thresholds: DEFAULT_EXP_THRESHOLDS,
+      thresholds: spec014.thresholds,
+      slotCounts: spec014.values,
       cards: Array.isArray(bookState?.severed) ? bookState.severed.slice(0, slots014) : (fallback.cards || []),
     };
   }, [adventure?.sever, bookState?.cardExp, bookState?.schemaVersion, bookState?.severed, committedEval.sever]);
   const severOn = Boolean(severView.active);
   const severSlots = Math.max(1, Number(severView.slots) || 1);
   const baseSeverCards = useMemo(() => {
-    const src = Array.isArray(bookState?.severed) ? committedEval.sever?.cards : adventure?.sever?.cards ?? committedEval.sever?.cards;
+    const src = Number(bookState?.schemaVersion) >= 6
+      ? severView.cards
+      : Array.isArray(bookState?.severed) ? committedEval.sever?.cards : adventure?.sever?.cards ?? committedEval.sever?.cards;
     return (Array.isArray(src) ? src : []).map(String);
-  }, [adventure?.sever?.cards, bookState?.severed, committedEval.sever?.cards]);
+  }, [adventure?.sever?.cards, bookState?.schemaVersion, bookState?.severed, committedEval.sever?.cards, severView.cards]);
   const baseSeverKey = baseSeverCards.join(",");
   const severCards = useMemo(() => {
     if (!severPending) return baseSeverCards;
@@ -817,6 +861,52 @@ export default function BookStage({
     [altPrimaryBoost, bookState?.affixStacks, bookState?.cardExp, bookState?.catalogAltUnlocked, bookState?.catalogUnlocked, bookState?.consumables, bookState?.gmUnlocked, bookState?.widgets, cardAffixes, cards, deck, owned, v5Affixes],
   );
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  const gmTargets = useMemo(() => {
+    const excluded = new Set((Array.isArray(bookState?.gmExcludedIds) ? bookState.gmExcludedIds : []).map(String));
+    // Ask the existing travel roster for all previously encountered real NPCs,
+    // then remove the GM blacklist only for display so an excluded target can
+    // be selected again and restored.
+    const rosterBook = { ...(bookState || {}), gmExcludedIds: [] };
+    const knownOpponents = buildTravelRoster(rosterBook, "1005")
+      .filter((entry) => entry?.kind === "battle" && entry?.npcId)
+      .map((entry) => ({
+        id: String(entry.npcId),
+        name: entry.name || entry.npcId,
+        subtitle: entry.subtitle || "",
+        excluded: excluded.has(String(entry.npcId)),
+      }));
+    const opponentsById = new Map(knownOpponents.map((entry) => [entry.id, entry]));
+    // A legacy/random activation may have excluded a valid NPC before it was
+    // recorded in the travel roster. Keep that target visible for revocation.
+    for (const id of excluded) {
+      const npc = NPCS[id];
+      if (!npc || opponentsById.has(id)) continue;
+      opponentsById.set(id, {
+        id,
+        name: npc.name || id,
+        subtitle: npc.title || "",
+        excluded: true,
+      });
+    }
+    const opponents = [...opponentsById.values()];
+    const affixCards = entries
+      .filter((entry) => entry.owned && entry.deckCard && entry.v5Unlocked?.length > 0)
+      .map((entry) => ({
+        id: entry.id,
+        card: entry.card,
+        name: entry.card?.name || entry.id,
+        variant: entry.alt > 0 ? "alt" : "normal",
+        affixSummary: entry.v5Unlocked.map((affix) => affix.short).join(" · "),
+      }));
+    const fullArtCards = cards
+      .filter((card) => card.type !== "gm" && Number(owned?.get(`${card.id}-alt`) || 0) > 0)
+      .map((card) => ({
+        id: String(card.id),
+        card,
+        name: card.name,
+      }));
+    return { opponents, affixCards, fullArtCards };
+  }, [bookState, cards, entries, owned]);
   const growthOf = useCallback(
     (slot) => {
       const v6Growth = entryById.get(String(slot?.cardId || ""))?.growth;
@@ -1991,10 +2081,17 @@ export default function BookStage({
   const passives = [];
   const discountPct = shopDiscountPct;
   if (discountPct > 0) passives.push({ id: "discount", tone: "leaf", text: t("卡包降价 {pct}%", { pct: discountPct }) });
-  if (deckEval.vaultSpeed > 1) passives.push({ id: "speed", tone: "sun", text: t("金库加速 ×{n}", { n: fmtNum(deckEval.vaultSpeed) }) });
-  if (deckEval.altMult > 1) passives.push({ id: "alt", tone: "pink", text: t("异画率 ×{n}", { n: fmtNum(deckEval.altMult) }) });
-  if (deckEval.extraDrawChance > 0) passives.push({ id: "extra", tone: "sea", text: t("{pct}% 多开一张", { pct: Math.round(deckEval.extraDrawChance * 100) }) });
-  if (deckEval.encoreChancePct > 0) passives.push({ id: "encore", tone: "sea", text: t("{pct}% 送卡包券", { pct: fmtNum(deckEval.encoreChancePct) }) });
+  if (draftBuffs.growthExpMult > 1) passives.push({ id: "growth", tone: "leaf", text: t("开包经验 +{pct}%", { pct: fmtNum((draftBuffs.growthExpMult - 1) * 100) }) });
+  if (draftBuffs.treasuryCoinMult !== 1) passives.push({
+    id: "income", tone: "sun",
+    text: draftBuffs.treasuryCoinMult > 1
+      ? t("全队产金 +{pct}%", { pct: fmtNum((draftBuffs.treasuryCoinMult - 1) * 100) })
+      : t("全队产金 ×{n}", { n: fmtNum(draftBuffs.treasuryCoinMult) }),
+  });
+  if (draftBuffs.widgetSpeedMult > 1) passives.push({ id: "speed", tone: "sun", text: t("全队提速 +{pct}%", { pct: fmtNum((draftBuffs.widgetSpeedMult - 1) * 100) }) });
+  if (draftBuffs.altMult * draftBuffs.altBurstMult > 1) passives.push({ id: "alt", tone: "pink", text: t("异画机会 ×{n}", { n: fmtNum(draftBuffs.altMult * draftBuffs.altBurstMult) }) });
+  if (draftBuffs.extraDrawChance > 0) passives.push({ id: "extra", tone: "sea", text: t("{chance} 多开一张", { chance: chanceLabel(draftBuffs.extraDrawChance) }) });
+  if (draftBuffs.guaranteedExtraDraw) passives.push({ id: "guaranteed", tone: "sea", text: t("下包必多开一张") });
   if (deckEval.luckVisible) passives.push({ id: "luck", tone: "violet", text: t("看得见奇运") });
   if (deckEval.hasDice) passives.push({ id: "dice", tone: "coral", text: book?.diceStreak > 0 ? t("风险骰子 · {n} 连吉", { n: book.diceStreak }) : t("可掷风险骰子") });
   const overflowCount = slots.filter((sl) => sl.overflow).length;
@@ -2540,10 +2637,10 @@ export default function BookStage({
               <div className="gb-cushion">
                 <small>{t("愿望软垫垫给")}</small>
                 {deckCreatures.length === 0 ? (
-                  <span className="gb-cushion-hint">{t("放入一张生物卡，就能垫给它增强")}</span>
+                  <span className="gb-cushion-hint">{t("放入能受增幅的生物卡，软垫会自动托住第一张")}</span>
                 ) : (
                   deckCreatures.map((cr) => {
-                    const bound = bookState?.cushionTargetId === cr.id;
+                    const bound = pipeline.cushionTargetId === cr.id;
                     return (
                       <button
                         key={cr.id}
@@ -2552,11 +2649,12 @@ export default function BookStage({
                         aria-pressed={bound}
                         onClick={() => {
                           playClick();
-                          handleBindCushion(bound ? null : cr.id);
+                          handleBindCushion(bookState?.cushionTargetId === cr.id ? null : cr.id);
                         }}
                       >
                         {cr.name}
-                        {bound ? " +20%～30%" : ""}
+                        {bound && bookState?.cushionTargetId !== cr.id ? t(" · 自动") : ""}
+                        {bound && pipeline.cushionBonusPct > 0 ? " +" + fmtNum(pipeline.cushionBonusPct) + "%" : ""}
                       </button>
                     );
                   })
@@ -2585,7 +2683,7 @@ export default function BookStage({
               <div
                 className={
                   "gb-yield" +
-                  (deck.length === 0 ? " is-none" : " is-ready") +
+                  (previewDeck.length === 0 ? " is-none" : " is-ready") +
                   (drag ? " is-preview" : "")
                 }
                 role="status"
@@ -2595,24 +2693,30 @@ export default function BookStage({
                   <VaultPouchGlyph size={22} />
                 </span>
                 <span className="gb-yield-text">
-                  {deck.length === 0 ? (
+                  {previewDeck.length === 0 ? (
                     <>
                       <b>{t("Book! 当前空置")}</b>
                       <small>{t("拖入产金卡、奇蛋或对决武装，在商店与对决中实时生效")}</small>
                     </>
                   ) : (
                     <>
-                      <b>
-                        {t("已装备 {n} 张出战卡", { n: deck.length })}
-                        {deck.some((cid) => hasCardTag(String(cid), "armory"))
-                          ? t("（含 {n} 张对决武装）", { n: deck.filter((cid) => hasCardTag(String(cid), "armory")).length })
-                          : ""}
-                      </b>
-                      <small>
-                        {drag
-                          ? t("松手暂存草稿 · 点击底部「确认生效」应用到工作台")
-                          : t("回到商店工作台实时生效 · 遭遇猎人前可一键切换预设")}
-                      </small>
+                      {mainQuote ? (
+                        <>
+                          <b>
+                            {tx(byId.get(mainQuote.id)?.name || mainQuote.id)} · <Coin size="xs" /> {mainQuote.coins}
+                            {t(mainQuote.id === "006" ? " / 首阶 · 每 {time}"
+                              : mainQuote.id === "008" ? " / 两尾 · 每 {time}"
+                              : mainQuote.id === "060" ? " / 选钱袋 · 冷却 {time}"
+                              : " / 份 · 每 {time}", { time: cycleTime(mainQuote.intervalMs, t) })}
+                          </b>
+                          <small>{productionHint()}</small>
+                        </>
+                      ) : (
+                        <>
+                          <b>{t("已装备 {n} 张出战卡", { n: previewDeck.length })}</b>
+                          <small>{t("点卡查看生效范围，确认后应用到工作台")}</small>
+                        </>
+                      )}
                     </>
                   )}
                 </span>
@@ -2730,6 +2834,8 @@ export default function BookStage({
           <CardInspector
             item={selectedItem}
             slot={selectedSlot}
+            production={quotes.get(selectedItem.id)}
+            activeBadge={draftBuffs.badges.find((badge) => badge.cardId === selectedItem.id)}
             pipeline={pipeline}
             deckIndex={deck.indexOf(selectedItem.id)}
             deckLength={deck.length}
@@ -2761,6 +2867,7 @@ export default function BookStage({
             cushionTargetId={bookState?.cushionTargetId || null}
             onBindCushion={typeof onBindCushion === "function" ? handleBindCushion : undefined}
             onTriggerGmToy={onTriggerGmToy}
+            gmTargets={gmTargets}
             hasHiddenEgg={hasActionableHiddenEgg(selectedItem.id, {
               owned,
               ownedCardIds,

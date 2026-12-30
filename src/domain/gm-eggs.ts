@@ -17,6 +17,10 @@ export interface GmEasterEggSpec {
   unlockHint: string;
   toyLabel: string;
   toyDescription: string;
+  /** True when the route itself has a direct, non-destructive state mutation. */
+  actionable: boolean;
+  /** Existing UI entry used by the hidden card; this never grants a new rule effect. */
+  uiEntry: "toy" | "opponent" | "affix" | "foil";
 }
 
 const HEIST_HINT = "集齐 166 张常规卡后，在灯塔向磊扎窃取";
@@ -28,6 +32,8 @@ export const GM_EASTER_EGG_SPECS: Readonly<Record<string, GmEasterEggSpec>> = Ob
     unlockHint: HEIST_HINT,
     toyLabel: "GM 逐客令",
     toyDescription: "将 1 位不喜欢的随机对手加入黑名单，今后永不再遇",
+    actionable: true,
+    uiEntry: "opponent",
   }),
   "-002": Object.freeze({
     id: "-002",
@@ -35,6 +41,10 @@ export const GM_EASTER_EGG_SPECS: Readonly<Record<string, GmEasterEggSpec>> = Ob
     unlockHint: HEIST_HINT,
     toyLabel: "GM 清零橡皮",
     toyDescription: "随时免费无损重选任意卡牌的副词条装配",
+    // The current design treats this as a shortcut into the existing free
+    // Book!副词条装配 view; it does not mutate state by itself.
+    actionable: false,
+    uiEntry: "affix",
   }),
   "-001": Object.freeze({
     id: "-001",
@@ -42,6 +52,9 @@ export const GM_EASTER_EGG_SPECS: Readonly<Record<string, GmEasterEggSpec>> = Ob
     unlockHint: HEIST_HINT,
     toyLabel: "GM 摄影定格",
     toyDescription: "解锁无水印全幅箔光鉴赏模式",
+    // This is a read-only shortcut into the existing held full-art viewer.
+    actionable: false,
+    uiEntry: "foil",
   }),
   "-000": Object.freeze({
     id: "-000",
@@ -49,6 +62,8 @@ export const GM_EASTER_EGG_SPECS: Readonly<Record<string, GmEasterEggSpec>> = Ob
     unlockHint: HEIST_HINT,
     toyLabel: "GM 奇迹开关",
     toyDescription: "随时手动立刻蓄满一次岛屿旅途事件进度条",
+    actionable: true,
+    uiEntry: "toy",
   }),
 });
 

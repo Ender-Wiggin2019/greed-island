@@ -91,6 +91,8 @@ export interface PendingEventPreview {
 }
 
 export interface BookAuraLink {
+  /** Only direct primary-strength links are suppressed by a fixed target. */
+  primaryBoost?: boolean;
   fromCardId: string;
   toCardId: string;
   label: string;
@@ -275,6 +277,12 @@ export interface WidgetStateEntry {
   cooldownUntil?: number;
   lastTriggeredAt?: number;
   hatched?: boolean;
+  /** Timed output already produced under a previous Book! layout. */
+  accrualLedger?: {
+    version: number;
+    units: number;
+    coins: number;
+  };
   custom?: Record<string, unknown>;
 }
 

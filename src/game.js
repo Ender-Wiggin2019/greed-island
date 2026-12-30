@@ -46,7 +46,7 @@ export const series = {
     title: "奇运包",
     en: "FORTUNE PACK",
     tag: "奇运宝石",
-    desc: "奇运道具、命运宝石与高倍率增幅秘宝。",
+    desc: "奇运道具、命运宝石，还有找新卡、炼银的帮手。",
   },
   spell: {
     title: "咒语包",

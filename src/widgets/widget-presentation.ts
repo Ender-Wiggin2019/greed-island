@@ -181,10 +181,16 @@ export function presentTile(
       const goal = CELL_GOALS[id];
       max = goal.max;
       unit = goal.unit;
-      value =
-        id === "102" && (view.progressLabel === "可加速" || view.progressLabel === "圣息共鸣")
-          ? max
-          : Math.min(max, num(view.progressLabel));
+      if (id === "102") {
+        const copies = Number(view.custom?.voucherCopies);
+        value = Number.isFinite(copies)
+          ? Math.min(max, Math.max(0, Math.floor(copies)))
+          : view.progressLabel === "可加速" || view.progressLabel === "圣息共鸣"
+            ? max
+            : Math.min(max, num(view.progressLabel));
+      } else {
+        value = Math.min(max, num(view.progressLabel));
+      }
       break;
     }
     case "gauge": {
@@ -226,6 +232,7 @@ export function presentTile(
   let ctaLabel = view.actionLabel;
   if (isConsumableCard(id) && CONSUMABLE_SPECS[id]?.needsTarget === "duel_only") ctaLabel = "对决中用";
   else if (instrument === "vault" && view.charges > 0) ctaLabel = `${view.actionLabel} ${view.charges} 份`;
+  else if (id === "055") ctaLabel = view.ready ? "投币蓄怨 · 10 金币" : "怨气已满";
 
   return {
     instrument,

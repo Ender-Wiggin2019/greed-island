@@ -6,13 +6,15 @@
  *  - S regular (18 cards):      Lv.1 -> Lv.7  | increments 1/2/4/6/8/11      (maxExp 32)
  *  - S consumables (3 cards):   Lv.1 -> Lv.7  | increments 1/2/4/6/8/10      (maxExp 31)
  *  - A regular (36 cards):      Lv.1 -> Lv.7  | increments 1/2/3/5/7/9       (maxExp 27)
- *  - Master Eggs (9 cards):     hatch 12 + Lv.1 -> Lv.7 | post-hatch 1/2/3/5/7/9 (maxExp 39)
+ *  - Master Eggs (9 cards):     hatch 12 + Lv.1 -> Lv.7 (039: Lv.5) | post-hatch 1/2/3/5/7/9 (maxExp 39)
  *  - B/C/D regular (33 cards):  Lv.1 -> Lv.7  | increments 1/2/3/4/6/8       (maxExp 24)
  *  - B/A consumables (8 cards): Lv.1 -> Lv.7  | increments 1/2/3/4/6/8       (maxExp 24)
  *
  * Every adjacent level strictly changes the card's value or mechanic (verified
  * by the Zero-Dead-Level CI test in `src/cards/core/contract.test.ts`).
  * ============================================================================ */
+
+import { ECONOMY } from "../../domain/economy-config.ts";
 
 export type GrowthStatUnit =
   | "coin"
@@ -211,22 +213,22 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
   spec("000", CURVE_SS_3, "全书主效加成", "pct", [10, 20, 30],
     (_lv, v) => `使出战中其他卡牌的主效果与副词条均临时提升 1 阶，且主效果提升 +${v}%`),
   spec("001", CURVE_SS_3, "生物效果倍率", "mult", [2.0, 2.2, 2.5],
-    (_lv, v) => `使右侧所有生物卡牌的效果乘以 ×${trimNum(v)}`),
+    (_lv, v) => `右侧生物主效果 ×${trimNum(v)}。同类增幅相加，辅助卡另看实际效果`),
   spec("081", CURVE_SS_3, "宝石效果倍率", "mult", [2.0, 2.2, 2.5],
-    (_lv, v) => `使右侧所有宝石卡牌的效果乘以 ×${trimNum(v)}；图鉴每收录 20 种，全书产金提升 +6%`),
+    (_lv, v) => `右侧宝石主效果 ×${trimNum(v)}，同类增幅相加。图鉴每收录 20 种，全队产金 +${ECONOMY.planetBlockPct}%`),
   spec("017", CURVE_SS_3, "SS 副词条概率", "pct", [0, 50, 100],
     (lv, v) =>
       lv >= 3
-        ? "蓄力 24 小时，将 1 张普通卡牌点化为全幅异画，并必定赋予 1 条 SS 级副词条"
+        ? "蓄力 24 小时，将 1 张未有异画的常规出战卡点化为全幅异画，并必定赋予 1 条 SS 级副词条"
         : v > 0
-          ? `蓄力 24 小时，将 1 张普通卡牌点化为全幅异画，并赋予 1 条 S 级副词条（${v}% 概率直接升为 SS 级）`
-          : "蓄力 24 小时，将 1 张普通卡牌点化为全幅异画，并赋予 1 条随机 S 级副词条",
+          ? `蓄力 24 小时，将 1 张未有异画的常规出战卡点化为全幅异画，并赋予 1 条 S 级副词条（${v}% 概率直接升为 SS 级）`
+          : "蓄力 24 小时，将 1 张未有异画的常规出战卡点化为全幅异画，并赋予 1 条随机 S 级副词条",
     {
       maxLevelUnlock: "点化全幅异画时，100% 必定赋予 SS 级副词条",
       formatValue: (lv, v) => (lv >= 3 ? "100% SS 级" : v > 0 ? `${v}% 升 SS 级` : "随机 S 级"),
     }),
-  spec("102", CURVE_SS_3, "圣光蓄力加速", "pct", [50, 85, 120],
-    (_lv, v) => `商店买包基础享受 8% 折扣，同时加快大天使的气息蓄力速度 +${v}%`),
+  spec("102", CURVE_SS_3, "单次圣息推进", "pct", [50, 85, 120],
+    (_lv, v) => `买包基础减价 8%。已有大天使时，可消耗 1 张一次推进 ${v}% 圣息，最多补满本轮`),
   spec("110", CURVE_SS_3, "买包折扣", "minus_pct", [12, 16, 20],
     (_lv, v) => `商店买包基础享受 ${v}% 折扣，利梅罗城堡问答大会享受 1 次豁免`,
     { formatValue: (_lv, v) => `${v}% 折扣` }),
@@ -252,7 +254,7 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
     }),
   spec("008", CURVE_S_REG_7, "单尾鱼售价", "coin", [7, 8, 9, 10, 11, 12, 13],
     (_lv, v) => `投放鱼苗后定时繁殖（池塘容量 24 尾），捕捞时每尾鱼可售 ${Math.round(v)} 金币`),
-  spec("009", CURVE_S_REG_7, "单颗果实产金", "coin", [14, 16, 18, 20, 22, 24, 26],
+  spec("009", CURVE_S_REG_7, "单颗果实产金", "coin", [12, 13, 14, 15, 16, 17, 18],
     (_lv, v) => `定时结出金果，每颗产出 ${Math.round(v)} 金币；集满 6 颗收获时赠送 1 张基础包券`),
   spec("012", CURVE_S_REG_7, "保留来源卡概率", "pct", [10, 25, 40, 55, 70, 85, 100],
     (lv, v) =>
@@ -264,14 +266,14 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
       formatValue: (_lv, v) => `${Math.min(100, Math.round(v))}% 保留`,
     }),
   spec("015", CURVE_S_REG_7, "许愿基础金币", "coin", [110, 130, 150, 170, 190, 210, 230],
-    (_lv, v) => `每 12 分钟可许愿一次：获得 ${Math.round(v)} 金币、未收录新卡或 2 张卡包券`),
-  spec("016", CURVE_S_REG_7, "经验获取加成", "pct", [25, 30, 35, 40, 45, 50, 55],
-    (_lv, v) => `出战中每有 1 张未满级卡牌，全书卡牌获得的经验提升 +${Math.round(v)}%`),
+    (_lv, v) => `每 12 分钟许愿一次，选 ${Math.round(v)} 金币、未收录卡或 1 张稀有包券`),
+  spec("016", CURVE_S_REG_7, "经验获取加成", "pct", [2, 2.3, 2.6, 2.9, 3.2, 3.5, 3.8],
+    (_lv, v) => `每张出战卡使开包、温养和黄莺糖经验 +${trimNum(v, 1)}%。右邻满级再加 20%`),
   spec("031", CURVE_S_REG_7, "回赠经验", "exp", [1.15, 1.55, 2.0, 2.5, 3.0, 3.5, 4.0],
-    (lv) => `每 30 分钟可寄出 1 张重复卡牌，为指定卡牌提供 ${postcardGrantForLevel(lv).label}`,
+    (lv) => `每 30 分钟寄出 1 张普通重复卡，回赠 ${postcardGrantForLevel(lv).label}。寄 A／S／SS 卡再加 1／2／3 点`,
     { formatValue: (lv) => postcardGrantForLevel(lv).label }),
-  spec("035", CURVE_S_REG_7, "模仿强度", "pct", [100, 108, 116, 124, 132, 140, 148],
-    (_lv, v) => `自身不占书页并额外提供 1 页容量，可模仿 1 张被动出战卡的主效果（发挥 ${Math.round(v)}% 强度）`,
+  spec("035", CURVE_S_REG_7, "模仿强度", "pct", [50, 54, 58, 62, 66, 70, 74],
+    (_lv, v) => `不占页，容量 +1。模仿 1 张被动卡，增幅发挥 ${Math.round(v)}%，页数与特殊能力照常生效`,
     { formatValue: (_lv, v) => `${Math.round(v)}% 强度` }),
   spec("036", CURVE_S_REG_7, "修复提速", "pct", [0, 10, 20, 30, 40, 50, 60],
     (lv, v) =>
@@ -296,7 +298,7 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
       formatValue: (lv, v) => (lv >= 7 ? `跳 2 张 · 推进 +${Math.round(v)}%` : v > 0 ? `推进 +${Math.round(v)}%` : "跳过 1 张冷却"),
     }),
   spec("077", CURVE_S_REG_7, "全幅异画倍率", "mult", [1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0],
-    (_lv, v) => `开包获得全幅异画的概率乘以 ×${trimNum(v)}；付费开包出全幅异画时赠送 1 张稀有包券`),
+    (_lv, v) => `异画判定机会 ×${trimNum(v)}。付费开包出异画时赠 1 张稀有包券`),
   spec("080", CURVE_S_REG_7, "被托卡牌增幅", "pct", [5, 10, 15, 20, 25, 30, 35],
     (lv, v) =>
       lv >= 7
@@ -322,18 +324,18 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
   spec("098", CURVE_S_REG_7, "炼银效率", "pct", [0, 10, 20, 30, 40, 50, 60],
     (_lv, v) =>
       v > 0
-        ? `重复卡牌炼成白银的效率提升 +${Math.round(v)}%；每 100 白银可兑换半价券或经验瓶`
-        : "将重复卡牌炼成白银，每 100 白银可兑换商店半价券或 2 点经验瓶",
+        ? `付费包重复卡炼银 +${Math.round(v)}%，100 白银换半价券或 2 点基础经验。只有经验瓶受主效果增幅`
+        : "付费包重复卡炼银，100 白银换半价券或 2 点基础经验。只有经验瓶受主效果增幅",
     { formatValue: (_lv, v) => (v > 0 ? `+${Math.round(v)}% 炼银` : "基础炼银") }),
   spec("099", CURVE_S_REG_7, "代领产出加成", "pct", [5, 10, 15, 20, 25, 30, 35],
-    (_lv, v) => `全书定时产金卡牌储量上限 +2；每 3 分钟一键代领产金并温养奇蛋，代领金币额外提升 +${Math.round(v)}%`),
+    (_lv, v) => `储量 +2。每 3 分钟代收产金、鱼和满阶酒或温养奇蛋，得 12 金币小费。代收产金 +${Math.round(v)}%。单领退税无额外奖励`),
 
   /* ===================== A 级常规（36 张 · Lv.1 → Lv.7 · 累计 27） ===================== */
   spec("003", CURVE_A_REG_7, "冷却缩短比例", "minus_pct", [50, 55, 60, 65, 70, 75, 80],
     (_lv, v) => `每 6 分钟蓄满一次清水；倾倒后，使出战中所有定时卡牌的冷却立刻缩短 ${Math.round(v)}%`,
     { formatValue: (_lv, v) => `缩短 ${Math.round(v)}%` }),
   spec("004", CURVE_A_REG_7, "开汤异画加成", "pct", [80, 100, 120, 140, 160, 180, 200],
-    (_lv, v) => `随时间或付费开包蓄热；满热开汤后 10 分钟内，全幅异画出现概率提升 +${Math.round(v)}%`),
+    (_lv, v) => `随时间或付费开包蓄热；满热开汤后 10 分钟内，异画判定机会增加 +${Math.round(v)}%`),
   spec("006", CURVE_A_REG_7, "酒价倍率", "mult", [1.0, 1.08, 1.16, 1.24, 1.32, 1.4, 1.48],
     (_lv, v) => `每 4 分钟醇化 1 阶（最高 6 阶），开坛售酒按 ×${trimNum(v)} 倍率结算金币`),
   spec("010", CURVE_A_REG_7, "稀有故事权重", "mult", [1.8, 2.05, 2.3, 2.55, 2.8, 3.05, 3.3],
@@ -345,7 +347,7 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
     { formatValue: (_lv, v) => `最高 ${Math.round(v)}%` }),
   spec("019", CURVE_A_REG_7, "脱身奇运", "luck", [3, 6, 9, 12, 15, 18, 21],
     (_lv, v) => `遭遇对决事件时 100% 安全灵魂脱身，脱身时赠送 ${Math.round(v)} 点奇运`),
-  spec("022", CURVE_A_REG_7, "单份产金", "coin", [16, 18, 20, 22, 24, 26, 28],
+  spec("022", CURVE_A_REG_7, "单份产金", "coin", [16, 17, 18, 19, 20, 21, 22],
     (_lv, v) => `四次元口袋每 5 分钟产出 ${Math.round(v)} 金币，基础储量 3 份`),
   spec("024", CURVE_A_REG_7, "正面奇遇概率", "pct", [4, 8, 12, 16, 20, 24, 28],
     (lv, v) => {
@@ -355,8 +357,8 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
         : `出发前预览奇遇吉凶并可免费换台 ${rerolls} 次，正面奇遇概率提升 +${Math.round(v)}%`;
     },
     { maxLevelUnlock: "最后一次换台时，必定出现正面奇遇" }),
-  spec("026", CURVE_A_REG_7, "离线产速加成", "pct", [50, 62, 74, 86, 98, 110, 122],
-    (_lv, v) => `离线期间全书定时产出与长耗时进度速度提升 +${Math.round(v)}%（在线期间 +15%）`),
+  spec("026", CURVE_A_REG_7, "离线产速加成", "pct", [50, 58, 66, 74, 82, 90, 98],
+    (_lv, v) => `全队在线提速 ${ECONOMY.dwarfOnlinePct}%，离线改为提速 ${Math.round(v)}%`),
   spec("029", CURVE_A_REG_7, "配送提速", "pct", [0, 6, 12, 18, 24, 30, 36],
     (lv, v) =>
       lv >= 7
@@ -368,26 +370,26 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
       maxLevelUnlock: "解除稀有度限制，可直接预约 S 级常规卡牌",
       formatValue: (_lv, v) => (v > 0 ? `+${Math.round(v)}% 配送速度` : "标准配送"),
     }),
-  spec("046", CURVE_A_REG_7, "单份产金", "coin", [24, 27, 30, 33, 36, 39, 42],
+  spec("046", CURVE_A_REG_7, "单份产金", "coin", [24, 26, 28, 30, 32, 34, 36],
     (_lv, v) => `每 6 分钟产出 ${Math.round(v)} 金币，亲手擦拭金星可获得 +30% 擦拭额外金币`),
-  spec("047", CURVE_A_REG_7, "全书产速加成", "pct", [30, 35, 40, 45, 50, 55, 60],
-    (_lv, v) => `全书定时产出与长耗时速度提升 +${Math.round(v)}%，离线储量上限翻倍`),
+  spec("047", CURVE_A_REG_7, "全书产速加成", "pct", [10, 11, 12, 13, 14, 15, 16],
+    (_lv, v) => `全队提速 +${Math.round(v)}%。离线时按份储存的容量翻倍`),
   spec("048", CURVE_A_REG_7, "右侧增幅", "pct", [30, 34, 38, 42, 46, 50, 54],
     (_lv, v) => `使右侧 2 张卡牌的主效果提升 +${Math.round(v)}%`),
-  spec("049", CURVE_A_REG_7, "全书产金加成", "pct", [20, 24, 28, 32, 36, 40, 44],
-    (_lv, v) => `歌声祝福：全书定时与主动卡牌产出的金币提升 +${Math.round(v)}%`),
+  spec("049", CURVE_A_REG_7, "全书产金加成", "pct", [20, 21, 22, 23, 24, 25, 26],
+    (_lv, v) => `全队产金 +${Math.round(v)}%`),
   spec("050", CURVE_A_REG_7, "新卡权重倍率", "mult", [1.4, 1.52, 1.64, 1.76, 1.88, 2.0, 2.12],
-    (_lv, v) => `开包时未收录新卡的出现权重乘以 ×${trimNum(v)}`),
+    (_lv, v) => `开包时，未收录卡的抽取权重 ×${trimNum(v)}`),
   spec("053", CURVE_A_REG_7, "消费回馈上限", "coin", [28, 34, 40, 46, 52, 58, 64],
-    (_lv, v) => `提升生物卡牌出现率；每实付 240 金币按出战生物数回馈金币（单次上限 ${Math.round(v)} 金币）`),
+    (_lv, v) => `每实付 240 金币按出战生物数回馈金币（最低 8，单次上限 ${Math.round(v)} 金币；抽卡权重不变）`),
   spec("054", CURVE_A_REG_7, "副词条出现率", "pct", [30, 40, 50, 60, 70, 80, 90],
     (lv, v) =>
       lv >= 7
-        ? `开包获得副词条的概率提升 +${Math.round(v)}%；每 16 鳞粉保底必定出 S 级以上副词条`
-        : `开包获得副词条的概率提升 +${Math.round(v)}%；攒满 16 鳞粉下一包必出副词条`,
+        ? `普通卡副词条判定机会 ×${trimNum(1 + v / 100)}；每 16 鳞粉保底必定出 S 级以上副词条`
+        : `普通卡副词条判定机会 ×${trimNum(1 + v / 100)}；攒满 16 鳞粉下一包必出副词条`,
     { maxLevelUnlock: "鳞粉保底触发时，必定产出 S 级以上副词条" }),
-  spec("055", CURVE_A_REG_7, "满怨额外金币", "coin", [10, 18, 26, 34, 42, 50, 58],
-    (_lv, v) => `投币积攒 3 点怨气使下场对决首次偷牌数量翻倍，满怨触发额外获得 ${Math.round(v)} 金币`),
+  spec("055", CURVE_A_REG_7, "首偷额外金币", "coin", [10, 18, 26, 34, 42, 50, 58],
+    (_lv, v) => `可投币积攒怨气。对决首次偷牌成功时消耗 3 层，偷牌数量翻倍并额外获得 ${Math.round(v)} 金币，剩余怨气保留`),
   spec("057", CURVE_A_REG_7, "书页容量", "pages", [2, 2.5, 3, 3.5, 4, 4.5, 5],
     (_lv, v) => `使 Book! 书页容量额外增加 ${trimNum(v, 1)} 页，并在对决中保护钱包免受盗窃`),
   spec("058", CURVE_A_REG_7, "再次触发概率", "pct", [25, 29, 33, 37, 41, 45, 49],
@@ -396,7 +398,7 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
   spec("059", CURVE_A_REG_7, "上课奇遇奖励", "pct", [35, 41, 47, 53, 59, 65, 71],
     (_lv, v) => `积攒学时开课；上课期间买包享受 9 折，且奇遇奖励提升 +${Math.round(v)}%`),
   spec("061", CURVE_A_REG_7, "体检奖励倍率", "mult", [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6],
-    (_lv, v) => `每 5 分钟可投入 10 金币体检（产出药水、经验或金币），奖励按 ×${trimNum(v)} 倍率结算`),
+    (_lv, v) => `每 5 分钟可花 10 金币体检。25% 获得药水，否则获 ${Math.round(16 * v)} 金币并推进 ${Math.round(20 * v)} 点旅途`),
   spec("072", CURVE_A_REG_7, "手术失手率", "minus_pct", [20, 17, 14, 11, 8, 5, 0],
     (lv, v) =>
       lv >= 7
@@ -407,20 +409,20 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
       formatValue: (_lv, v) => `${Math.max(0, Math.round(v))}% 失手率`,
     }),
   spec("073", CURVE_A_REG_7, "转祸横财金币", "coin", [25, 33, 41, 49, 57, 65, 73],
-    (_lv, v) => `遭遇负面奇遇、大凶或受损时，将灾祸转化为 ${Math.round(v)} 金币横财`),
-  spec("074", CURVE_A_REG_7, "左侧单卡增幅", "pct", [8, 9.5, 11, 12.5, 14, 15.5, 17],
-    (_lv, v) => `左侧每有 1 张出战卡牌，使右侧相邻卡牌的主效果提升 +${trimNum(v, 1)}%（无张数上限）`),
+    (_lv, v) => `大凶转得 ${Math.round(v)} 金币，普通负面奇遇的基础横财至少为此数。特殊故事按剧情结算`),
+  spec("074", CURVE_A_REG_7, "左侧单卡增幅", "pct", [1, 1.2, 1.4, 1.6, 1.8, 2, 2.2],
+    (_lv, v) => `左侧每有 1 张出战卡，右邻主效果 +${trimNum(v, 1)}%`),
   spec("075", CURVE_A_REG_7, "变色奇遇倍率", "mult", [1.0, 1.12, 1.24, 1.36, 1.48, 1.6, 1.72],
     (_lv, v) => `岛屿事件升级为高回报变色奇遇，变色奇遇奖励按 ×${trimNum(v)} 倍率结算`),
   spec("079", CURVE_A_REG_7, "共享词条强度", "pct", [100, 106, 112, 118, 124, 130, 136],
-    (_lv, v) => `将左侧相邻卡牌的副词条共享给右侧相邻卡牌（发挥 ${Math.round(v)}% 强度）`,
+    (_lv, v) => `将左邻已装备的副词条分享给右邻。数值效果发挥 ${Math.round(v)}%，扩容按原阶生效`,
     { formatValue: (_lv, v) => `${Math.round(v)}% 强度` }),
   spec("082", CURVE_A_REG_7, "反击额外金币", "coin", [10, 18, 26, 34, 42, 50, 58],
     (_lv, v) => `对决被偷袭时反抢 1 张最稀有卡牌并震晕对手，反击额外获得 ${Math.round(v)} 金币`),
   spec("088", CURVE_A_REG_7, "震落金币", "coin", [10, 18, 26, 34, 42, 50, 58],
     (_lv, v) => `对决开局震晕对手 1 回合且首回合无视防壁，同时震落 ${Math.round(v)} 金币`),
   spec("089", CURVE_A_REG_7, "消费退税率", "minus_pct", [16, 18, 20, 22, 24, 26, 28],
-    (_lv, v) => `商店买包按实付金额的 ${Math.round(v)}% 退税（单次上限 240 金币，对决胜战 +20 金币）`,
+    (lv, v) => `按实付金额的 ${Math.round(v)}% 退税，最多攒 ${240 + (lv - 1) * 30} 金币。对决获胜另得 20 金币`,
     { formatValue: (_lv, v) => `${Math.round(v)}% 退税` }),
   spec("090", CURVE_A_REG_7, "开局翻牌数", "count", [2, 3, 4, 5, 6, 7, 99],
     (lv, v) =>
@@ -477,25 +479,25 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
     (_lv, v) => `对决施放偷牌咒语时可自选 1 张目标卡牌，触发时额外获得 ${Math.round(v)} 金币`),
   spec("052", CURVE_BCD_7, "消费回馈金币", "coin", [48, 55, 62, 69, 76, 83, 90],
     (_lv, v) => `抽到立得 25 金币；商店每实付 400 金币额外产出 ${Math.round(v)} 金币`),
-  spec("056", CURVE_BCD_7, "复刻比例", "minus_pct", [50, 56, 62, 68, 74, 80, 86],
-    (_lv, v) => `每 8 分钟可复刻一次其他卡牌上一次收获的 ${Math.round(v)}% 金币`,
+  spec("056", CURVE_BCD_7, "复刻比例", "minus_pct", [50, 54, 58, 62, 66, 70, 74],
+    (_lv, v) => `出战时记录工作台收获和冒险中最高的一笔金币，退税和返奖除外。显影领取 ${Math.round(v)}%，用后清空，冷却 12 分钟`,
     { formatValue: (_lv, v) => `${Math.round(v)}% 复刻` }),
-  spec("060", CURVE_BCD_7, "折算基础金币", "coin", [28, 34, 40, 46, 52, 58, 64],
-    (_lv, v) => `每 7 分钟定期找回未收录卡牌或补给消耗品；全部收齐时改为产出基础 ${Math.round(v)} 金币`),
+  spec("060", CURVE_BCD_7, "折算基础金币", "coin", [24, 26, 28, 30, 32, 34, 36],
+    (_lv, v) => `每 7 分钟三选一，找回未收录的 B～H 级常规卡、拿咒语或 ${Math.round(v)} 金币。缺卡收齐后改领金币`),
   spec("062", CURVE_BCD_7, "时间加速", "pct", [100, 120, 140, 160, 180, 200, 220],
     (_lv, v) => `占用 2 页，使右侧相邻的 1 张卡牌时间加速 +${Math.round(v)}%`),
   spec("063", CURVE_BCD_7, "餐点增益强度", "mult", [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6],
-    (_lv, v) => `每 8 分钟免费享用一份营养餐获得 15 分钟增益，增益强度乘以 ×${trimNum(v)}`),
-  spec("069", CURVE_BCD_7, "单份产金", "coin", [15, 17, 19, 21, 23, 25, 27],
-    (_lv, v) => `每 5 分钟产出 ${Math.round(v)} 金币，持续在位连领可叠加最多 8 层增产`),
+    (_lv, v) => `每 8 分钟三选一。提速 ${Math.round(ECONOMY.mealSpeedPct * v)}% 持续 15 分钟、立即加 ${Math.round(v)} 点经验或立即推进 ${Math.round(35 * v)} 点旅途`),
+  spec("069", CURVE_BCD_7, "单份产金", "coin", [10, 11, 12, 13, 14, 15, 16],
+    (_lv, v) => `每 5 分钟产出 ${Math.round(v)} 金币，每连领 1 次增产 ${ECONOMY.tonicClaimPct}%，撤下清零`),
   spec("076", CURVE_BCD_7, "挪位产金", "coin", [30, 34, 38, 42, 46, 50, 54],
     (_lv, v) => `旅途前挪换位置收获 ${Math.round(v)} 金币（原位 ${Math.round(v * 0.6)} 金币）；满印记换指定包券`),
-  spec("078", CURVE_BCD_7, "单份产金", "coin", [22, 25, 28, 31, 34, 37, 40],
-    (_lv, v) => `每 5 分钟产出 ${Math.round(v)} 金币，Book! 每空余 1 页增产 +16%（最多计 5 页）`),
+  spec("078", CURVE_BCD_7, "单份产金", "coin", [14, 15, 16, 17, 18, 19, 20],
+    (_lv, v) => `每 5 分钟产出 ${Math.round(v)} 金币，每空 1 页增产 ${ECONOMY.sapphireEmpty * 100}%，独自出战可存 ${ECONOMY.sapphireSoloCharges} 份`),
   spec("083", CURVE_BCD_7, "破防额外金币", "coin", [10, 18, 26, 34, 42, 50, 58],
     (_lv, v) => `对决无视防壁与暗幕并识破事件陷阱，破防壁时额外获得 ${Math.round(v)} 金币`),
   spec("093", CURVE_BCD_7, "稿酬倍率", "mult", [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6],
-    (_lv, v) => `每 6 分钟按图鉴收录数量发放稿酬，稿酬倍率乘以 ×${trimNum(v)}`),
+    (_lv, v) => `每 6 分钟领取 ${ECONOMY.catalogBase} 金币。图鉴每收录 ${ECONOMY.catalogStep} 种，稿酬额外增加 ${trimNum(v)} 金币`),
   spec("266", CURVE_BCD_7, "买包折扣", "minus_pct", [6, 7.5, 9, 10.5, 12, 13.5, 15],
     (_lv, v) => `商店买包享受 ${trimNum(v, 1)}% 折扣`,
     { formatValue: (_lv, v) => `${trimNum(v, 1)}% 折扣` }),
@@ -521,9 +523,9 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
   spec("598", CURVE_BCD_7, "单生物震落金币", "coin", [10, 13, 16, 19, 22, 25, 28],
     (_lv, v) => `对决开局按场上其他生物卡牌数量震落金币，每张生物震落 ${Math.round(v)} 金币（≥2 张额外翻开敌方未翻开的卡牌）`),
   spec("7018", CURVE_BCD_7, "生物双倍概率", "pct", [10, 13, 16, 19, 22, 25, 28],
-    (_lv, v) => `不可思议之池繁殖速度 +50%，并使右侧所有生物卡牌双倍收获概率提升 +${Math.round(v)}%`),
+    (_lv, v) => `鱼塘繁殖提速 50%，右侧生物有 ${Math.round(v)}% 基础机会双倍收获`),
   spec("unnumbered-non-beckoning-cat", CURVE_BCD_7, "全幅异画倍率", "mult", [1.45, 1.55, 1.65, 1.75, 1.85, 1.95, 2.05],
-    (_lv, v) => `以产金 -10% 为代价，使开包获得全幅异画的概率乘以 ×${trimNum(v)}`),
+    (_lv, v) => `产金 -15%，异画判定机会 ×${trimNum(v)}。黑暗翡翠可消除减产`),
 
   /* ===================== 11 张有限消耗品（Lv.1 → Lv.7 · B/A 累计 24 / S 累计 31） ===================== */
   spec("066", CURVE_BCD_7, "可扩容上限", "count", [3, 4, 5, 6, 7, 8, 9],
@@ -551,7 +553,7 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
     (lv, v) => `消耗品（共 ${4 + Math.max(1, Math.floor(lv))} 粒）：令 1 张卡牌在 ${Math.round(v)} 小时内临时等级 +1`,
     { consumableCaps: [5, 6, 7, 8, 9, 10, 11] }),
   spec("068", CURVE_BCD_7, "双倍持续时长", "minutes", [10, 12, 14, 16, 18, 20, 24],
-    (lv, v) => `消耗品（共 ${4 + Math.max(1, Math.floor(lv))} 粒）：${Math.round(v)} 分钟内所有手动工作台互动触发双倍`,
+    (lv, v) => `消耗品（共 ${4 + Math.max(1, Math.floor(lv))} 粒）：${Math.round(v)} 分钟内，口袋、鱼塘等收获必定双倍，温养和寄信经验也翻倍`,
     { consumableCaps: [5, 6, 7, 8, 9, 10, 11] }),
   spec("070", CURVE_BCD_7, "胜战额外金币", "coin", [0, 10, 20, 30, 40, 50, 60],
     (lv, v) =>
@@ -586,21 +588,24 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
     (lv, v) => {
       const pills = 2 + Math.max(1, Math.floor(lv));
       return v > 0
-        ? `消耗品（共 ${pills} 粒）：清空全书定时卡牌冷却并推进一轮，同时推进长耗时卡牌进度 +${Math.round(v)}%`
-        : `消耗品（共 ${pills} 粒）：清空全书定时卡牌冷却并立刻推进一轮产出`;
+        ? `消耗品（共 ${pills} 粒）：出战短计时卡刷新一轮，出战长蓄力和已开始孵化的奇蛋另推进 ${Math.round(v)}%`
+        : `消耗品（共 ${pills} 粒）：出战短计时卡刷新一轮`;
     },
     {
       consumableCaps: [3, 4, 5, 6, 7, 8, 9],
       formatValue: (lv, v) => `${2 + Math.max(1, Math.floor(lv))} 粒${v > 0 ? ` · 长耗时 +${Math.round(v)}%` : ""}`,
     }),
   spec("092", CURVE_S_CONS_7, "长耗时推进", "pct", [30, 35, 40, 45, 50, 55, 60],
-    (lv, v) => `消耗品（共 ${8 + Math.max(1, Math.floor(lv)) * 2} 张）：立刻完成 1 张定时卡牌，或推进长耗时卡牌与奇蛋进度 +${Math.round(v)}%`,
+    (lv, v) => {
+      const eggSteps = Math.max(4, Math.round(EGG_HATCH_EXP * v / 100));
+      return `消耗品（共 ${8 + Math.max(1, Math.floor(lv)) * 2} 张）：立刻完成 1 张定时卡牌，或推进长耗时卡牌 +${Math.round(v)}%。奇蛋实际快进 ${eggSteps}/${EGG_HATCH_EXP} 格`;
+    },
     { consumableCaps: [10, 12, 14, 16, 18, 20, 22] }),
 
   /* ===================== 9 颗大师蛋（孵化 12 + 觉醒 Lv.1 → Lv.7 · 总计 39） ===================== */
-  spec("037", CURVE_EGG_POST_7, "冷却缩短", "minus_pct", [20, 23, 26, 29, 32, 36, 40],
-    (_lv, v) => `破壳觉醒：全书所有主动与定时卡牌冷却时间缩短 ${Math.round(v)}%`,
-    { hatchExp: EGG_HATCH_EXP, formatValue: (_lv, v) => `缩短 ${Math.round(v)}%` }),
+  spec("037", CURVE_EGG_POST_7, "全书产速加成", "pct", [6, 7, 8, 9, 10, 11, 12],
+    (_lv, v) => `破壳觉醒，全队提速 +${Math.round(v)}%`,
+    { hatchExp: EGG_HATCH_EXP, formatValue: (_lv, v) => `提速 ${Math.round(v)}%` }),
   spec("038", CURVE_EGG_POST_7, "异画主效加成", "pct", [25, 29, 33, 37, 41, 45, 50],
     (_lv, v) => `破壳觉醒：所有全幅异画卡牌的主效果加成提升至 +${Math.round(v)}%`,
     { hatchExp: EGG_HATCH_EXP }),
@@ -614,16 +619,16 @@ const SPECS_LIST: readonly CardGrowthSpec[] = [
     (_lv, v) => `破壳觉醒：岛屿旅途进度推进速度提升 +${Math.round(v)}%`,
     { hatchExp: EGG_HATCH_EXP }),
   spec("042", CURVE_EGG_POST_7, "成长与孵蛋效率", "pct", [50, 62, 74, 86, 98, 110, 125],
-    (_lv, v) => `破壳觉醒：全书卡牌经验获取与奇蛋孵化效率提升 +${Math.round(v)}%`,
+    (_lv, v) => `破壳觉醒，开包、黄莺糖和温养获得的经验提升 +${Math.round(v)}%`,
     { hatchExp: EGG_HATCH_EXP }),
   spec("043", CURVE_EGG_POST_7, "概率效果倍率", "mult", [1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1],
-    (_lv, v) => `破壳觉醒：出战中所有概率类触发效果乘以 ×${trimNum(v)}`,
+    (_lv, v) => `破壳觉醒，额外开卡和产出双倍的触发机会 ×${trimNum(v)}，各自最多触发一次`,
     { hatchExp: EGG_HATCH_EXP }),
   spec("044", CURVE_EGG_POST_7, "抽卡多开概率", "pct", [20, 24, 28, 32, 36, 40, 45],
     (_lv, v) => `破壳觉醒：每次开包有 +${Math.round(v)}% 概率额外多开出 1 张卡牌`,
     { hatchExp: EGG_HATCH_EXP }),
-  spec("045", CURVE_EGG_POST_7, "全书产金加成", "pct", [15, 20, 25, 30, 35, 40, 45],
-    (_lv, v) => `破壳觉醒：商店买包享 9 折，且全书产金收益提升 +${Math.round(v)}%`,
+  spec("045", CURVE_EGG_POST_7, "全书产金加成", "pct", [6, 7, 8, 9, 10, 11, 12],
+    (_lv, v) => `破壳觉醒，商店买包享 9 折，全队产金 +${Math.round(v)}%`,
     { hatchExp: EGG_HATCH_EXP }),
 ];
 

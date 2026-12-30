@@ -118,7 +118,7 @@ import {
   eligibleCards,
   endgamePackConfigs,
 } from "./game-rules";
-import { evaluateBookDeck } from "./book-engine";
+import { buildHarvestPreview } from "./domain/harvest-preview.ts";
 import { getStorageScope, subscribeConfig } from "./storage/config";
 import {
   captureCurrentArchive,
@@ -1189,8 +1189,12 @@ function Game({ fromTitle, fromCloud }) {
     [adventureCall],
   );
   const triggerGmToy = useCallback(
-    async (cardId, targetId = null) => {
-      const res = await adventureCall("gm/toy", { cardId, ...(targetId ? { targetId } : {}) });
+    async (cardId, targetId = null, options = {}) => {
+      const res = await adventureCall("gm/toy", {
+        cardId,
+        ...(targetId ? { targetId } : {}),
+        ...(options?.remove ? { remove: true } : {}),
+      });
       if (res?.text) {
         setJourneyNotice({
           title: "GM 暗域特权发动",
@@ -2179,8 +2183,8 @@ function Game({ fromTitle, fromCloud }) {
   const bookAlert = !isBookPage(page) && !bookDiscoveries?.visiting && activeNewBookCardIds.length
     ? t("Book! 有新卡，打开即清除提醒") : "";
   const livePocket = useMemo(
-    () => getLivePocket(session, now, { ownedCardIds, altCardIds, walletCoins: session?.coins ?? 0 }),
-    [altCardIds, now, ownedCardIds, session],
+    () => getLivePocket(session, now, { ownedCardIds: heldCardIds, altCardIds, walletCoins: session?.coins ?? 0 }),
+    [altCardIds, now, heldCardIds, session],
   );
   const liveDice = useMemo(
     () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
@@ -2193,7 +2197,7 @@ function Game({ fromTitle, fromCloud }) {
     const bookState = session?.bookState;
     if (bookState && byId.size > 0) {
       try {
-        const ev = evaluateBookDeck({
+        const view = buildHarvestPreview({
           bookState,
           ownedCardIds,
           altCardIds,
@@ -2201,7 +2205,7 @@ function Game({ fromTitle, fromCloud }) {
           walletCoins: session?.coins ?? 0,
           now: harvestTick * 5000,
         });
-        const p = ev?.harvestPreview || {};
+        const p = view?.harvestPreview || {};
         return { ready: Boolean(p.ready), expected: Math.max(0, Math.round(Number(p.expectedCoins) || 0)) };
       } catch {
         /* fall back to the session snapshot */
@@ -2543,6 +2547,11 @@ function Game({ fromTitle, fromCloud }) {
                 {packs.length > 0 && (
                   <PackCounter
                     packs={packs}
+                    cards={cards}
+                    recordedCardIds={ownedCardIds}
+                    severed={adventure?.sever?.active ? adventure.sever.cards : []}
+                    book={session?.book}
+                    now={now}
                     initialPackId={counterFocus}
                     coins={displayedCoins}
                     busy={Boolean(busy || opening) || !session}
@@ -2626,7 +2635,7 @@ function Game({ fromTitle, fromCloud }) {
                     now={now}
                     luck={session?.luck ?? 0}
                     walletCoins={displayedCoins}
-                    ownedCardIds={ownedCardIds}
+                    ownedCardIds={heldCardIds}
                     altCardIds={altCardIds}
                     owned={owned}
                     cardsById={byId}
@@ -2794,7 +2803,7 @@ function Game({ fromTitle, fromCloud }) {
             session={session}
             cards={cards}
             owned={owned}
-            ownedCardIds={ownedCardIds}
+            ownedCardIds={heldCardIds}
             coins={displayedCoins}
             inspecting={Boolean(detail)}
             focus={page === "album" ? "collection" : "battle"}

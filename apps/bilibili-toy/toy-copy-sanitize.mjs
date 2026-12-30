@@ -122,6 +122,9 @@ export const TOY_FILE_REPLACEMENTS = Object.freeze({
   ],
   "src/card-adjustments.js": [
     ["魔女的回春药", "魔女的回春丸"],
+    ["回春药和套票", "回春丸和套票"],
+    ["魔女的媚药", "魔女的倾心药"],
+    ["可用媚药", "可用倾心药"],
   ],
   "src/components/FieldGuide.jsx": [
     ["魔女的回春药", "魔女的回春丸"],

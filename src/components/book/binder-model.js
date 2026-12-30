@@ -19,6 +19,8 @@ import {
   hasCardFilterTag,
   hasCardTag,
 } from "../../domain/card-tags.ts";
+import { eggProgressOf } from "../../domain/growth-credit.ts";
+import { EGG_HATCH_EXP } from "../../cards/core/growth-curves.ts";
 import { isConsumableCard } from "../../domain/consumables.ts";
 
 const ARMORY_FILTER_IDS = new Set([
@@ -198,11 +200,10 @@ export function buildBinderEntries({
         .filter(Boolean);
       expand = v5Entry.equipped.includes("expand");
       const isMasterEgg = hasCardTag(id, "egg") && id !== "007";
-      const eggProgress = isMasterEgg ? Math.min(12, Math.max(exp, Math.floor(Number(widgets?.[id]?.progress) || 0))) : exp;
-      const eggHatched = isMasterEgg && Boolean(widgets?.[id]?.hatched || exp >= 12);
-      const effectiveExp = isMasterEgg ? (eggHatched ? Math.max(12, exp) : eggProgress) : exp;
+      const eggProgress = isMasterEgg ? eggProgressOf({ cardExp, widgets }, id) : exp;
+      const eggHatched = isMasterEgg && Boolean(widgets?.[id]?.hatched || exp >= EGG_HATCH_EXP);
       primary = getPrimaryAffixView(card, {
-        exp: effectiveExp,
+        exp,
         hasAltArt: hasAlt,
         hatched: eggHatched,
         altBoost: altPrimaryBoost,
@@ -214,10 +215,10 @@ export function buildBinderEntries({
             level: 1,
             maxLevel: primary?.maxLevel ?? 7,
             exp: eggProgress,
-            nextExp: 12,
+            nextExp: EGG_HATCH_EXP,
             stepCopies: eggProgress,
-            stepNeed: 12,
-            progress: Math.max(0, Math.min(1, eggProgress / 12)),
+            stepNeed: EGG_HATCH_EXP,
+            progress: eggProgress / EGG_HATCH_EXP,
             awakened: false,
             maxed: false,
             egg: true,

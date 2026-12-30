@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Change only the four tuning knobs in isolated, disposable source copies.
+// Change only the pack-return rate in isolated, disposable source copies.
 // Production and the checked-in baseline are never modified by a comparison.
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +20,7 @@ const variants = {
 async function compare(patch) {
   const root = mkdtempSync(resolve(tmpdir(), "gi-economy-"));
   try {
-    for (const name of ["src", "data", "shared", "package.json", "tools/benchmark-sim.mjs"]) {
+    for (const name of ["src", "data", "shared", "experiments/nen-arena", "package.json", "tools/benchmark-sim.mjs"]) {
       cpSync(resolve(project, name), resolve(root, name), { recursive: true });
     }
     symlinkSync(resolve(project, "node_modules"), resolve(root, "node_modules"), "junction");

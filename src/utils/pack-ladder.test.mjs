@@ -18,6 +18,7 @@ import {
   MAX_LUCK,
   PACK_ART_IDS,
   PACK_CONFIG,
+  cardDropWeights,
   drawPack,
   eligibleCards,
   packArtId,
@@ -160,6 +161,34 @@ test("pools: reserved and gm cards are never regular; relic has items, pure_slot
   assert.ok(dorias.includes("025") && !dorias.includes("079") && !dorias.includes("015"));
 });
 
+test("Fortune's four collection helpers share existing ranks without raising rarity", () => {
+  const fortune = packById("dorias");
+  const pool = packPool(cards, fortune);
+  assert.equal(pool.length, 29);
+  const added = new Set(["044", "050", "064", "098"]);
+  const previous = pool.filter((card) => !added.has(card.id));
+  assert.equal(previous.length, 25);
+  const shares = (list, weights) => {
+    const sum = weights.reduce((a, b) => a + b, 0);
+    const ranks = {};
+    list.forEach((card, i) => {
+      assert.ok(weights[i] > 0, card.id);
+      ranks[card.rank] = (ranks[card.rank] ?? 0) + 100 * weights[i] / sum;
+    });
+    return ranks;
+  };
+  // The previous pack used the count-adjusted standard table.
+  const before = shares(previous, cardDropWeights(previous, { ...fortune, id: "old_fortune" }));
+  const after = shares(pool, cardDropWeights(pool, fortune));
+  assert.deepEqual(Object.keys(before).sort(), Object.keys(after).sort());
+  for (const [rank, share] of Object.entries(before)) {
+    assert.ok(Math.abs(after[rank] - share) < 0.005, rank);
+  }
+  const cut = packPool(cards, fortune, { severed: ["098"] });
+  assert.ok(!cut.some((card) => card.id === "098"));
+  assert.ok(Math.abs(shares(cut, cardDropWeights(cut, fortune)).S - 1.38) < 1e-9);
+});
+
 test("reserved event cards never drop from any regular pack across many seeded draws", () => {
   const random = mulberry32(20261209);
   let total = 0;
@@ -263,12 +292,33 @@ test("extraCards appends draws flagged extra; signpost and unownedBoost reweight
   const plain = freq({}, 11);
   const signposted = freq({ signpost: { cardId: target } }, 11);
   assert.ok(signposted > plain * 4, `signpost x8 expected a big jump (${plain} -> ${signposted})`);
+  const lovePotionLv7 = freq({ signpost: { cardId: target, weight: 20 } }, 11);
+  assert.ok(lovePotionLv7 > signposted, `064's stored level weight should beat the 1030 default (${signposted} -> ${lovePotionLv7})`);
 
   // unownedBoost doubles weight of cards not yet owned
   const owned = new Set(packPool(cards, pureSlot).map((c) => c.id).filter((id) => id !== target));
   const boosted = freq({ ownedCardIds: owned, unownedBoost: true }, 11);
   const unboosted = freq({ ownedCardIds: owned }, 11);
   assert.ok(boosted > unboosted * 1.5, `unownedBoost expected ~x2 (${unboosted} -> ${boosted})`);
+
+  // 021's A+ bonus is applied in the same weighted picker as the signpost.
+  const high = packPool(cards, pureSlot).find((card) => card.rank === "A");
+  const low = packPool(cards, pureSlot).find((card) => card.rank === "B" && card.id !== high?.id);
+  assert.ok(high && low);
+  const probe = [high, low];
+  const probeWeights = cardDropWeights(probe, pureSlot, 0);
+  const baseHighProb = probeWeights[0] / (probeWeights[0] + probeWeights[1]);
+  const boostedHighProb = (probeWeights[0] * 1.21) / (probeWeights[0] * 1.21 + probeWeights[1]);
+  const threshold = (baseHighProb + boostedHighProb) / 2;
+  const plainHigh = drawPack(cards, pureSlot, () => threshold, 0.04, {
+    allowedCardIds: probe.map((card) => card.id),
+  })[0].id;
+  const boostedHigh = drawPack(cards, pureSlot, () => threshold, 0.04, {
+    allowedCardIds: probe.map((card) => card.id),
+    highRankWeightPct: 21,
+  })[0].id;
+  assert.equal(plainHigh, low.id);
+  assert.equal(boostedHigh, high.id);
 });
 
 test("retired wilds cannot unlock, and disposable spells never pad the spell shop count", () => {

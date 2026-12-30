@@ -21,20 +21,41 @@ import { commitBookPresetDraft } from "./book-presets.ts";
 import { applyRiskDiceRoll } from "../game-rules.js";
 import { ECONOMY } from "./economy-config.ts";
 import { applyPostEventPassives, normalizeEventGauge, VILLAGER_JOURNEY_COINS } from "./event-engine.ts";
+import { SUB_AFFIX_IDS } from "./sub-affixes.ts";
+import { presentTile } from "../widgets/widget-presentation.ts";
 
-test("056 photo payouts and 081 Blue Planet treasury scaling are uncapped in Phase B", () => {
+test("056 pays the old exposure once and 081 scales with permanent discoveries", () => {
   const photo: WidgetEngineBookState = { deck: ["056"], stats: { lastBigCoinGain: 2_000_000 } };
   const photoResult = interactWithWidget(photo, { cardId: "056", action: "primary" }, { now: 2_000_000, random: () => 0 });
   assert.equal(photoResult.coinsDelta, 1_000_000);
-  assert.equal(photo.stats?.lastBigCoinGain, 2_000_000);
+  assert.equal(photo.stats?.lastBigCoinGain, 0);
+  assert.throws(() => interactWithWidget(photo, { cardId: "056", action: "primary" },
+    { now: 2_720_000 }), { code: "PHOTO_EMPTY" });
 
   const buffs = evaluateActiveBuffs({
     deck: ["048", "081", "035", "076"],
     widgets: { "035": { cardId: "035", targetCardId: "081" } },
   }, { now: 2_000_000, basePages: 6, ownedCardIds: Array.from({ length: 140 }, (_, i) => String(i)) });
-  // 140 recorded cards -> 7 × 20 blocks × +6% = +42% per 081; 048 boosts 081 & 035 by +30% each (zero nesting!) -> > 2.0
-  assert.ok(buffs.treasuryCoinMult > 2.0, `uncapped 081 treasury mult should exceed old 1.48 cap, got ${buffs.treasuryCoinMult}`);
+  // 7 blocks × 1% × (1.3 + 0.65) = 13.65% before rounding.
+  assert.equal(buffs.treasuryCoinMult, 1.137); // 9.1% from 081 + 4.55% from its 035 copy
   assert.ok((buffs.pipeline.byCardId.get("076")?.effectiveMult ?? 0) > 2, "gem aura still applies");
+});
+
+test("023 event reward charge is consumed by the event path, not dropped by buff evaluation", () => {
+  const buffs = evaluateActiveBuffs({
+    deck: ["023"],
+    activeTempBuffs: [{
+      id: "impromptu-book-boost",
+      cardId: "023",
+      label: "即兴新章 · 奇遇奖励 +10%",
+      detail: "本次岛屿奇遇奖励额外提升 +10%",
+      accent: "violet",
+      chargesLeft: 1,
+      kind: "event_reward_boost",
+      value: 0.1,
+    }],
+  });
+  assert.equal(buffs.eventRewardMult, 1.1);
 });
 
 test("a full tree awards usable vouchers even with a stale pack list, and hidden E-H companions boost 008/046 silently", () => {
@@ -63,7 +84,8 @@ test("a full tree awards usable vouchers even with a stale pack list, and hidden
 
   // 046 gold dust girl + hidden 406 guard gives ×1.2 coins
   const baseGirlState: WidgetEngineBookState = {
-    deck: ["046"],
+    // Compare the same production position, changing only companion ownership.
+    deck: [...state.deck!],
     widgets: { "046": { cardId: "046", charges: 2, accrualAt: now } },
   };
   const baseGirl = interactWithWidget(baseGirlState, { cardId: "046", action: "primary" }, { now, ownedCardIds: new Set(["046"]) });
@@ -74,7 +96,7 @@ test("a full tree awards usable vouchers even with a stale pack list, and hidden
 
 test("simplified pocket creatures (049/050/051) have zero stance clutter and scale with 001 一坪的密林", () => {
   const now = 2_000_000;
-  // 001 on the LEFT of 049/050/051 doubles all 3 creatures!
+  // 001 helps all three creatures, with reduced transmission through team effects.
   const state: WidgetEngineBookState = {
     deck: ["001", "049", "050", "051", "096"],
     widgets: {
@@ -84,10 +106,10 @@ test("simplified pocket creatures (049/050/051) have zero stance clutter and sca
   };
 
   const mods = evaluateActiveBuffs(state, { now, basePages: 6 });
-  // Base 049 is +20% treasury gold; doubled by 001 -> +40% (treasuryCoinMult = 1.4)!
-  assert.equal(mods.treasuryCoinMult, 1.4);
-  // Base 050 is ×1.4 unowned weight (+0.4); doubled by 001 -> ×1.8!
-  assert.equal(mods.unownedWeightMult, 1.8);
+  // 049 passes 25% of the family bonus through to the treasury.
+  assert.equal(mods.treasuryCoinMult, 1.25);
+  // 050 uses the same support rule: 1 + 0.4 × 1.25.
+  assert.equal(mods.unownedWeightMult, 1.5);
 
   // 051 掌上飞龙 single-button refreshes cooldowns without stances
   const fly = interactWithWidget(state, { cardId: "051", action: "primary", targetCardId: "096" }, { now, basePages: 6 });
@@ -291,7 +313,7 @@ test("long-cycle sanctuaries (005, 012, 017, 029) work end-to-end and 012 protec
   assert.equal(claimed.grantedCards[0].id, "263");
 });
 
-test("078 孤独的蓝宝石 caps empty-page bonus, removes solo speed/double price, and raises solo storage", () => {
+test("078 孤独的蓝宝石 tapers empty-page bonuses, removes solo speed/double price, and raises solo storage", () => {
   const now = 50_000_000;
   const soloState: WidgetEngineBookState = {
     deck: ["078"],
@@ -302,7 +324,7 @@ test("078 孤独的蓝宝石 caps empty-page bonus, removes solo speed/double pr
   assert.equal(views[0].maxCharges, ECONOMY.sapphireSoloCharges);
   assert.equal(views[0].charges, 2, "solo sapphire keeps the normal 5-minute interval");
   const soloClaim = interactWithWidget(soloState, { cardId: "078", action: "primary" }, { now, basePages: 5 });
-  assert.equal(soloClaim.coinsDelta, 72, "level 1: 2 charges × 22 × (1 + 4 empty pages × 16%)");
+  assert.equal(soloClaim.coinsDelta, 31, "level 1: 2 charges × 14 × (1 + 4 empty pages × 3%)");
 
   // 014 sever cap scales cleanly Lv.1..7 -> 2..8 slots (Lv.3 = 4 slots)
   const severState: WidgetEngineBookState = { deck: ["014"], cardExp: { "014": 3 } };
@@ -370,7 +392,7 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
     { cardId: "093", action: "primary" },
     { now, basePages: 3, ownedCardIds: new Set(Array.from({ length: 40 }, (_, i) => `owned-${i}`)) },
   );
-  assert.equal(catalogPay.coinsDelta, 25, "12 + floor(30 × .40 + 10 × .15) at level 1");
+  assert.equal(catalogPay.coinsDelta, 10, "8 + floor(40 / 15) × 1 at level 1");
 
   const beetle: WidgetEngineBookState = { deck: ["053", "049"] };
   const beetleOpts = {
@@ -395,6 +417,15 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
   const rubyPay = interactWithWidget(ruby, { cardId: "076", action: "primary" }, { now, basePages: 6 });
   assert.equal(rubyPay.coinsDelta, 130, "ruby applies clean linear 1.30x multiplier from Lv.1 048");
   assert.equal(rubyPay.eventProgressDelta, 0, "claiming ruby never advances the journey");
+
+  // New journey deposits are snapshotted at event time, so a later deck
+  // multiplier cannot re-price the stored 54-coin Lv.7 move.
+  const frozenRuby: WidgetEngineBookState = {
+    deck: ["048", "076"],
+    widgets: { "048": { cardId: "048" }, "076": { cardId: "076", custom: { roamCoins: 54, roamCoinsFrozen: true } } },
+  };
+  const frozenRubyPay = interactWithWidget(frozenRuby, { cardId: "076", action: "primary" }, { now, basePages: 6 });
+  assert.equal(frozenRubyPay.coinsDelta, 54, "event-time Ruby value is not amplified again at claim");
   const rubyPreview = evaluateWidgetViews(
     {
       deck: ["048", "076"],
@@ -516,8 +547,10 @@ test("089 amplification raises the rate below the cap and fortune only changes t
   assert.match(hit.statusText, /倍率翻倍/);
   state.deck = ["043", "058", "089"];
   state.cardExp = { "043": 12, "058": 18 };
-  assert.equal(evaluateWidgetViews(state, ctx).find(v => v.cardId === "089")?.previewCoins, 23);
-  assert.equal(claim(0.999).coinsDelta, 23);
+  // 043/058/fortune improve the odds; the outcome still requires a roll.
+  assert.equal(evaluateWidgetViews(state, ctx).find(v => v.cardId === "089")?.previewCoins, 16);
+  assert.equal(claim(0.999).coinsDelta, 16);
+  assert.equal(claim(0.01).coinsDelta, 23);
 });
 
 test("guaranteed doubles match 076/089 previews, preserve locked returns and enable 099 at one whole coin", () => {
@@ -1002,7 +1035,7 @@ test("076 Ruby honors shared return pool while 006 Wine Spring pays full WYSIWYG
   assert.equal(rubyView.throttled, true);
   assert.match(rubyView.statusLine, /返奖额度可领 38\/\d+ 金币，余款购包后补领/);
 
-  // 006 Wine Spring at Lv.6 (exp=20 on A-curve, ×1.4) Stage 6 pays 100% of its raw yield (160 × 1.4 = 224)
+  // 006 Wine Spring at Lv.6 (exp=20 on A-curve, ×1.4) Stage 6 pays 100% of its raw yield (90 × 1.4 = 126)
   const wineState: WidgetEngineBookState = {
     deck: ["006"],
     cardExp: { "006": 20 },
@@ -1012,8 +1045,8 @@ test("076 Ruby honors shared return pool while 006 Wine Spring pays full WYSIWYG
   const fullWine = evaluateWidgetViews(wineState, { now, basePages: 6 }).find((v) => v.cardId === "006")!;
   assert.equal(fullWine.throttled ?? false, false);
   assert.equal(fullWine.previewCoins, fullWine.rawPreviewCoins);
-  assert.equal(fullWine.previewCoins, 224);
-  assert.equal(fullWine.statusLine, "陈酿满阶 · 可领 +224 金币");
+  assert.equal(fullWine.previewCoins, 126);
+  assert.equal(fullWine.statusLine, "陈酿满阶 · 可领 +126 金币");
 });
 
 test("004 美肌温泉 accrues smoothly by time alone once equipped, pauses on unequip, and reaches ready without opening packs", () => {
@@ -1067,11 +1100,11 @@ test("004 美肌温泉 accrues smoothly by time alone once equipped, pauses on u
 
 test("003 涌水之壶 halves remaining effective cooldown on 023 即兴书 and advances 0.5 effective cycle on producers even at >2x haste", () => {
   const now = 200_000_000;
-  // Hatched 037 Lv.1 (+0.20) + 047 Lv.1 (+0.30) => 1.5x global widgetSpeedMult;
-  // SS haste on 023 & 022 gives 1.35x => 2.025x total speed.
-  // 023 effective cooldown = round(480_000 / 2.025) = 237_037 ms.
+  // 037 Lv.1 and 047 Lv.7 contribute 22% total global speed.
+  // 023 with SS haste runs at 1.22 × 1.35 = 1.647× speed.
   const state: WidgetEngineBookState = {
     deck: ["037", "047", "003", "023", "022"],
+    cardExp: { "047": 27 },
     v5Affixes: {
       "023": { unlocked: [{ id: "haste", rank: "SS" }], equipped: ["haste"] },
       "022": { unlocked: [{ id: "haste", rank: "SS" }], equipped: ["haste"] },
@@ -1085,12 +1118,12 @@ test("003 涌水之壶 halves remaining effective cooldown on 023 即兴书 and 
   };
   const ctx = { now, ownedCardIds: new Set(state.deck), basePages: 8 };
 
-  // Before pour: 023 is at 0% (etaMs = 237_037) and 022 has 0 charges
+  // Before pour: 023 is at 0% (etaMs = 291_439) and 022 has 0 charges
   const before023 = evaluateWidgetViews(state, ctx).find((v) => v.cardId === "023")!;
   assert.equal(before023.ready, false);
-  assert.equal(before023.etaMs, 237_037);
+  assert.equal(before023.etaMs, 291_439);
 
-  // Pour 003: 023 drops by 50% (Lv.1 -> 118_519 ms remaining, 50% progress)
+  // Pour 003: 023 drops by 50% (Lv.1 -> 145_719 ms remaining, 50% progress)
   interactWithWidget(state, { cardId: "003", action: "primary" }, ctx);
   const afterViews = evaluateWidgetViews(state, ctx);
   const after023 = afterViews.find((v) => v.cardId === "023")!;
@@ -1098,9 +1131,10 @@ test("003 涌水之壶 halves remaining effective cooldown on 023 即兴书 and 
 
   assert.equal(after023.ready, false, "023 must not become 100% ready from a single 003 pour");
   assert.equal(after023.progressLabel, "50%");
-  assert.equal(after023.etaMs, 118_518);
+  assert.equal(after023.etaMs, 145_719);
 
-  // Multi-charge producer 022 (effective interval 138_889 ms) advances by 0.5 effective cycle, NOT >1 full charge
+  // Multi-charge producer 022 (effective interval 191_083 ms) advances by 0.5 effective cycle, NOT >1 full charge
+  assert.equal(after022.etaMs, 95_541);
   assert.equal(after022.charges, 0, "022 should advance by 0.5 effective cycle rather than overflowing into 1 full charge");
 
   // Pouring 003 a second time when 023 is at 50% halves remaining cooldown again (50% -> 75%, still not 100%)
@@ -1109,7 +1143,7 @@ test("003 涌水之壶 halves remaining effective cooldown on 023 即兴书 and 
   const second023 = evaluateWidgetViews(state, ctx).find((v) => v.cardId === "023")!;
   assert.equal(second023.ready, false);
   assert.equal(second023.progressLabel, "75%");
-  assert.equal(second023.etaMs, 59_259);
+  assert.equal(second023.etaMs, 72_859);
 });
 
 test("051 掌上飞龙 prioritizes cooling 003 涌水之壶 over earlier ready/producer cards, skips already-full 003, and advances 059", () => {
@@ -1142,6 +1176,7 @@ test("051 掌上飞龙 prioritizes cooling 003 涌水之壶 over earlier ready/p
   // and 001 boosts 051 to refreshCount = 2 -> must skip 003 and refresh both 023 and 056.
   const skipState: WidgetEngineBookState = {
     deck: ["003", "023", "056", "001", "051"],
+    stats: { lastBigCoinGain: 100 },
     widgets: {
       "003": { cardId: "003", accrualAt: now - 10 * 60_000 },
       "023": { cardId: "023", accrualAt: now },
@@ -1201,14 +1236,19 @@ test("Transport Ticket uses the actual position multiplier, including 081 → 07
     else assert.equal(badge, undefined);
   };
   check(["266"], 6);
+  assert.equal(
+    ticketDiscount({ cardId: "266", mimicCardId: null, active: true, effectiveLevel: 2, effectiveMult: 1 })?.pct,
+    7.5,
+    "266 keeps its half-percent growth value instead of rounding it away",
+  );
   check(["074", "266"], 6);
-  check(["022", "049", "074", "266"], 7);
+  check(["022", "049", "074", "266"], 6.12);
   check(["022", "074", "049", "266"], 6);
-  check(["081", "022", "074", "266"], 7);
+  check(["081", "022", "074", "266"], 6.12);
   check(["013", "022", "074", "266"], 0, 3);
   const fullArt = evaluateActiveBuffs({ deck: ["266"] }, { altCardIds: new Set(["266"]) });
-  assert.equal(fullArt.shopDiscountPct, Math.round(6 * fullArt.pipeline.slots[0].effectiveMult));
-  assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "027"] }).shopDiscountPct, 11);
+  assert.equal(fullArt.shopDiscountPct, ticketDiscount(fullArt.pipeline.slots[0])?.pct);
+  assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "027"] }).shopDiscountPct, 10);
   assert.equal(evaluateActiveBuffs({ deck: ["022", "074", "266"], activeTempBuffs: [
     { kind: "half_price_pack", id: "strong", value: 50, cardId: "098", chargesLeft: 1, label: "5 折", detail: "下 1 包 5 折", accent: "sun" },
   ] }).shopDiscountPct, 50);
@@ -1218,12 +1258,12 @@ test("016 counts a maxed right neighbor, and 081 uses permanent regular records 
   const ctx = { now: 1_800_000_000_000, basePages: 6 };
   // 022 A-rank max is exp=27 (Lv.7)
   const king = evaluateActiveBuffs({ deck: ["016", "022"], cardExp: { "022": 27 } }, ctx);
-  assert.equal(king.growthExpMult, 1.45);
+  assert.equal(king.growthExpMult, 1.24);
   const reversed = evaluateActiveBuffs({ deck: ["022", "016"], cardExp: { "022": 27 } }, ctx);
-  assert.equal(reversed.growthExpMult, 1.25);
+  assert.equal(reversed.growthExpMult, 1.04);
   const ids = CARD_CATALOG.filter(c => c.type !== "gm").slice(0, 20).map(c => c.id);
   const book = { deck: ["081"], catalogUnlocked: ids };
-  assert.equal(evaluateActiveBuffs(book, { ...ctx, ownedCardIds: ids.slice(0, 4) }).treasuryCoinMult, 1.06);
+  assert.equal(evaluateActiveBuffs(book, { ...ctx, ownedCardIds: ids.slice(0, 4) }).treasuryCoinMult, 1.01);
   assert.equal(evaluateActiveBuffs({ ...book, catalogUnlocked: [...ids.slice(0, 19), "-001"] }, ctx).treasuryCoinMult, 1);
 });
 
@@ -1246,10 +1286,10 @@ test("identical redemptions keep both charges of the voucher or powder", () => {
   }
 });
 
-test("scaled storage, journey threshold and pond speed match the active formation", () => {
+test("fixed storage, scaled journey threshold and pond speed match the active formation", () => {
   const ctx = { now: 2_000_000, basePages: 10 };
-  assert.equal(evaluateActiveBuffs({ deck: ["048", "099"] }, ctx).storageCapBonus, 3);
-  assert.equal(evaluateActiveBuffs({ deck: ["048", "101"] }, ctx).eventGaugeThresholdMult, 0.74);
+  assert.equal(evaluateActiveBuffs({ deck: ["048", "099"] }, ctx).storageCapBonus, 2);
+  assert.equal(evaluateActiveBuffs({ deck: ["048", "101"] }, ctx).eventGaugeThresholdMult, 0.755);
   assert.equal(evaluateActiveBuffs({ deck: ["048", "7018"] }, ctx).kitonCount, 1.3);
 });
 
@@ -1260,4 +1300,235 @@ test("022 shows its resolved bank capacity without leaking another deck's storag
     assert.equal(view?.manifest.effectLine, `四次元口袋定时攒金币，当前最多存 ${cap} 份`);
     assert.match(WIDGET_MANIFESTS["022"].effectLine, /基础容量 3 份/);
   }
+});
+
+test("065 only advances active started master eggs and preserves fractional 12-cell progress", () => {
+  const now = 2_100_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["065", "037"],
+    cardExp: { "065": 1, "037": 0 },
+    widgets: {
+      "037": { cardId: "037", progress: 5, accrualAt: now, cooldownUntil: 0 },
+      // This is a stale, un-equipped record and must not receive the potion.
+      "038": { cardId: "038", progress: 7, accrualAt: now, cooldownUntil: 0 },
+      "039": { cardId: "039", progress: 4, accrualAt: now, cooldownUntil: 0, hatched: true },
+    },
+  };
+  const ctx = {
+    now,
+    basePages: 6,
+    ownedCardIds: new Set(["065", "037"]),
+    collection: { "065|normal": 1, "037|normal": 1 },
+  };
+
+  interactWithWidget(state, { cardId: "065", action: "primary" }, ctx);
+  assert.equal(state.widgets?.["037"]?.progress, 5.48, "Lv.2 +4% means +0.48 of the 12 cells");
+  assert.equal(state.widgets?.["038"]?.progress, 7, "un-equipped stale eggs are untouched");
+  assert.equal(state.widgets?.["039"]?.progress, 4, "hatched eggs are untouched");
+
+  interactWithWidget(state, { cardId: "065", action: "primary" }, ctx);
+  assert.equal(state.widgets?.["037"]?.progress, 5.96, "fractional progress survives the second use");
+  assert.equal(state.widgets?.["037"]?.hatched ?? false, false);
+  assert.equal(state.widgets?.["040"], undefined, "the potion does not create missing egg records");
+});
+
+test("017 rejects an owned low-rank plain card before consuming the ready sanctuary", () => {
+  const now = 2_200_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["017"],
+    widgets: {
+      "017": { cardId: "017", accrualAt: now - 24 * 3_600_000, custom: { pausedElapsedMs: 0 } },
+    },
+  };
+
+  assert.throws(
+    () => interactWithWidget(
+      state,
+      { cardId: "017", action: "primary", targetCardId: "163" },
+      { now, basePages: 6, ownedCardIds: new Set(["017", "163"]) },
+    ),
+    (err: { code?: string }) => err.code === "INVALID_TARGET",
+  );
+  assert.equal(state.widgets?.["017"]?.custom?.pausedElapsedMs, 0);
+});
+
+test("102 advances existing 017 charge once and clamps the final remainder", () => {
+  const now = 2_300_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["102", "017"],
+    catalogUnlocked: ["102", "017"],
+    widgets: {
+      "017": { cardId: "017", accrualAt: now - 20 * 3_600_000, custom: { pausedElapsedMs: 0 } },
+    },
+  };
+  const ctx = {
+    now,
+    basePages: 6,
+    ownedCardIds: new Set(["102", "017"]),
+    collection: { "102|normal": 1, "017|normal": 1 },
+  };
+
+  const before = evaluateWidgetViews(state, ctx).find((view) => view.cardId === "102");
+  assert.equal(before?.ready, true);
+  assert.equal(before?.custom?.angelRemainingMs, 4 * 3_600_000);
+  assert.match(before?.statusLine || "", /还差 4 小时/);
+
+  const result = interactWithWidget(state, { cardId: "102", action: "primary" }, ctx);
+  assert.equal(result.meta?.angelBoostMs, 4 * 3_600_000);
+  assert.equal(result.meta?.angelBoostPct, 16.7);
+  assert.equal(state.widgets?.["017"]?.custom?.pausedElapsedMs, 4 * 3_600_000);
+  assert.deepEqual(result.collectionDelta, [{ cardId: "102", variant: "normal", delta: -1 }]);
+  assert.match(result.statusText, /刚好填满/);
+});
+
+test("017 enters affix-blessing fallback once all owned regular full arts are collected, breaking the 017/102 deadlock", () => {
+  const now = 2_400_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["017", "102"],
+    catalogUnlocked: ["017", "022", "049", "102"],
+    catalogAltUnlocked: ["017", "022", "049", "102"],
+    catalogStereoUnlocked: ["017"],
+    cardExp: { "017": 12 }, // Lv.3 -> 100% SS affix
+    widgets: {
+      "017": { cardId: "017", accrualAt: now - 25 * 3_600_000, custom: { pausedElapsedMs: 0 } },
+    },
+  };
+  const ctx = {
+    now,
+    basePages: 6,
+    ownedCardIds: new Set(["017", "022", "049", "102"]),
+    altCardIds: new Set(["017", "022", "049", "102"]),
+    collection: { "017|alt": 1, "022|alt": 1, "049|alt": 1, "102|alt": 2 },
+    random: () => 0,
+  };
+
+  // Before discharging 017: 017 enters affix fallback mode and 102 directs the player there.
+  const beforeViews = evaluateWidgetViews(state, ctx);
+  const view017 = beforeViews.find((v) => v.cardId === "017")!;
+  const view102Before = beforeViews.find((v) => v.cardId === "102")!;
+  assert.equal(view017.ready, true);
+  assert.equal(view017.actionLabel, "赐福");
+  assert.equal(view017.custom?.angelAffixFallback, true);
+  assert.equal(view102Before.ready, false);
+  assert.equal(view102Before.custom?.angelAffixFallback, true);
+  assert.match(view102Before.statusLine, /赐福副词条/);
+
+  // 017 discharges cleanly without minting duplicate full-art, grants an SS affix, and resets its timer.
+  const blessRes = interactWithWidget(state, { cardId: "017", action: "primary", targetCardId: "049" }, ctx);
+  assert.equal(blessRes.grantedCards.length, 0);
+  assert.equal(blessRes.collectionDelta.length, 0);
+  assert.equal(blessRes.meta?.affixOnlyFallback, true);
+  assert.equal(state.v5Affixes?.["049"]?.unlocked.some((a) => a.rank === "SS"), true);
+  assert.equal(state.widgets?.["017"]?.accrualAt, now);
+  assert.equal(state.widgets?.["017"]?.custom?.pausedElapsedMs, 0);
+
+  // Immediately after 017 resets, 102 becomes usable to accelerate 017 again.
+  const view102After = evaluateWidgetViews(state, ctx).find((v) => v.cardId === "102")!;
+  assert.equal(view102After.ready, true);
+  assert.equal(view102After.custom?.angelCanAccelerate, true);
+  const boostRes = interactWithWidget(state, { cardId: "102", action: "primary" }, ctx);
+  assert.equal(boostRes.meta?.angelBoostPct, 50);
+  assert.deepEqual(boostRes.collectionDelta, [{ cardId: "102", variant: "alt", delta: -1 }]);
+});
+
+test("017 still rejects already-alt target while another non-alt regular card exists, and still resets when target has all SS affixes in fallback mode", () => {
+  const now = 2_500_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["017"],
+    widgets: {
+      "017": { cardId: "017", accrualAt: now - 24 * 3_600_000, custom: { pausedElapsedMs: 0 } },
+    },
+  };
+  assert.throws(
+    () =>
+      interactWithWidget(
+        state,
+        { cardId: "017", action: "primary", targetCardId: "049" },
+        { now, basePages: 6, ownedCardIds: new Set(["017", "022", "049"]), altCardIds: new Set(["049"]) },
+      ),
+    (err: { code?: string }) => err.code === "ALREADY_ALT",
+  );
+
+  // Once 022 is also full-art and 049 already owns every sub-affix at SS, 017 still discharges and resets cleanly.
+  state.v5Affixes = {
+    "049": {
+      unlocked: SUB_AFFIX_IDS.map((id) => ({ id, rank: "SS" as const })),
+      equipped: ["amplify", "haste"],
+    },
+  };
+  const maxedRes = interactWithWidget(
+    state,
+    { cardId: "017", action: "primary", targetCardId: "049" },
+    { now, basePages: 6, ownedCardIds: new Set(["017", "022", "049"]), altCardIds: new Set(["022", "049"]) },
+  );
+  assert.equal(maxedRes.grantedCards.length, 0);
+  assert.equal(maxedRes.meta?.affixOnlyFallback, true);
+  assert.equal(maxedRes.meta?.affixOutcome, "kept");
+  assert.equal(state.widgets?.["017"]?.accrualAt, now);
+});
+
+test("102 marks initial 017 summon ready at 3 copies, prioritizes resonance over full 017, and respects paused 017", () => {
+  const now = 2_600_000_000;
+  // 1. First summon of 017 (3 copies, no 017 owned yet) must be ready in view.
+  const summonState: WidgetEngineBookState = { deck: ["102"], catalogUnlocked: ["102"] };
+  const summonView = evaluateWidgetViews(summonState, {
+    now,
+    basePages: 6,
+    ownedCardIds: new Set(["102"]),
+    collection: { "102|normal": 3 },
+  }).find((v) => v.cardId === "102")!;
+  assert.equal(summonView.ready, true);
+  assert.equal(summonView.progressLabel, "圣息共鸣");
+  assert.equal(summonView.custom?.angelCanResonate, true);
+  assert.equal(summonView.custom?.angelResonateStage, "normal");
+  assert.equal(summonView.custom?.angelCanAccelerate, false);
+
+  // 2. With 3 copies and 017 normal already at 100% charge, resonance upgrade stays ready and overrides acceleration.
+  const upgradeState: WidgetEngineBookState = {
+    deck: ["102", "017"],
+    catalogUnlocked: ["102", "017"],
+    widgets: {
+      "017": { cardId: "017", accrualAt: now - 30 * 3_600_000, custom: { pausedElapsedMs: 0 } },
+    },
+  };
+  const upgradeCtx = {
+    now,
+    basePages: 6,
+    ownedCardIds: new Set(["102", "017"]),
+    collection: { "102|normal": 3, "017|normal": 1 },
+  };
+  const upgradeView = evaluateWidgetViews(upgradeState, upgradeCtx).find((v) => v.cardId === "102")!;
+  assert.equal(upgradeView.ready, true);
+  assert.equal(upgradeView.custom?.angelCanResonate, true);
+  assert.equal(upgradeView.custom?.angelResonateStage, "alt");
+  assert.equal(upgradeView.custom?.angelCanAccelerate, false);
+  const upgradeRes = interactWithWidget(upgradeState, { cardId: "102", action: "primary" }, upgradeCtx);
+  assert.equal(upgradeRes.grantedCards[0]?.id, "017");
+  assert.equal(upgradeRes.grantedCards[0]?.variant, "alt");
+
+  // 3. Paused / unequipped 017 must not accrue phantom 0.25x elapsed time while inspected by 102.
+  const pausedState: WidgetEngineBookState = {
+    deck: ["102"],
+    catalogUnlocked: ["102", "017"],
+    catalogAltUnlocked: ["017"],
+    catalogStereoUnlocked: ["017"],
+    widgets: {
+      "017": { cardId: "017", accrualAt: now - 120 * 3_600_000, custom: { pausedElapsedMs: 0, isPaused: true } },
+    },
+  };
+  const pausedCtx = {
+    now,
+    basePages: 6,
+    ownedCardIds: new Set(["102", "017"]),
+    altCardIds: new Set(["017"]),
+    collection: { "102|normal": 1, "017|alt": 1 },
+  };
+  const pausedView = evaluateWidgetViews(pausedState, pausedCtx).find((v) => v.cardId === "102")!;
+  assert.equal(pausedView.ready, true);
+  assert.equal(pausedView.custom?.angelElapsedMs, 0);
+  assert.equal(pausedView.custom?.angelRemainingMs, 24 * 3_600_000);
+  assert.equal(presentTile(pausedView).value, 1, "102 ticket gauge shows actual voucher copies (1/3), not charge %");
+  const pausedRes = interactWithWidget(pausedState, { cardId: "102", action: "primary" }, pausedCtx);
+  assert.equal(pausedRes.meta?.angelBoostPct, 50);
+  assert.equal(pausedState.widgets?.["017"]?.custom?.isPaused, true);
 });

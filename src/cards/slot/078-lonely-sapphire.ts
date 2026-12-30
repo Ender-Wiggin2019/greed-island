@@ -6,8 +6,8 @@ const MIN_MS = 60 * 1000;
 
 const LEVEL_STAT = Object.freeze({
   label: "单份产金",
-  min: 22,
-  max: 40,
+  min: 14,
+  max: 20,
   unit: "coin" as const,
 });
 
@@ -29,7 +29,7 @@ export const card078LonelySapphire: CardDefinition = {
     isTimedOutput: true,
     cooldownMs: 5 * MIN_MS,
     actionLabel: "领取",
-    effectLine: "Book! 每张空页增产 16%，最多计五页；独自出战储量上限提高",
+    effectLine: `每空 1 页增产 ${ECONOMY.sapphireEmpty * 100}%，独自出战可存 ${ECONOMY.sapphireSoloCharges} 份`,
   }),
   chargeAccrual: {
     intervalMs: 5 * MIN_MS,
@@ -39,9 +39,9 @@ export const card078LonelySapphire: CardDefinition = {
     shortYield: true,
     soundCue: "coin",
     computeUnitCoins: ({ effectiveLevel, buffs }) => {
-      const emptyBonus = 1 + Math.min(ECONOMY.sapphireMaxEmpty, Math.max(0, buffs.emptyPages)) * ECONOMY.sapphireEmpty;
+      const emptyBonus = 1 + buffs.emptyPages * ECONOMY.sapphireEmpty;
       return {
-        unitCoins: resolveCardLevelValue("078", effectiveLevel, 22) * emptyBonus,
+        unitCoins: resolveCardLevelValue("078", effectiveLevel, 14) * emptyBonus,
       };
     },
     formatStatusLine: ({ charges, maxCharges, ready, coinNote, buffs }) => {
@@ -57,7 +57,6 @@ export const card078LonelySapphire: CardDefinition = {
     unit: "份",
   },
   caps: [
-    { key: "sapphireMaxEmpty", value: ECONOMY.sapphireMaxEmpty, description: "最多计入 5 张空页（+80%）" },
-    { key: "sapphireSoloCharges", value: ECONOMY.sapphireSoloCharges, description: "独自出战时基础储量上限提升至 5 份" },
+    { key: "sapphireSoloCharges", value: ECONOMY.sapphireSoloCharges, description: "独自出战时基础储量上限提升至 6 份" },
   ],
 };

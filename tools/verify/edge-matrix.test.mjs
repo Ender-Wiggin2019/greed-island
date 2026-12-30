@@ -207,15 +207,12 @@ test("Edge Matrix [EMPTY_WALLET]: 0-coin economy rescues via 022 and rejects una
 });
 
 /* ============================================================================
- * 2. Snapshot: FULL_BOOK_48 (48-card cap + overflow rejection)
+ * 2. Snapshot: FULL_BOOK (the actual deckable pool and the page budget)
  * ============================================================================ */
-test("Edge Matrix [FULL_BOOK_48]: 48-card cap evaluates cleanly and 49th card rolls back atomically", async () => {
-  const deckCandidates = REGULAR_DECKABLE.slice(0, BOOK_MAX_CARDS + 2).map((c) => c.id);
-  assert.ok(deckCandidates.length >= BOOK_MAX_CARDS + 1, "Not enough deckable cards to test 48-card cap");
-
+test("Edge Matrix [FULL_BOOK]: real pool overflow, illegal additions and duplicates roll back atomically", async () => {
+  const deckCandidates = REGULAR_DECKABLE.map((c) => c.id);
+  assert.equal(new Set(deckCandidates).size, BOOK_MAX_CARDS, "Structural size must match the distinct deckable pool");
   const collection = Object.fromEntries(REGULAR_CARDS.map((c) => [`${c.id}|normal`, 2]));
-  // Ensure 002 (page bonus) and 039 (hatched egg) or high pages? Let's check actual max capacity.
-  // Give all 170 regular cards so base pages are maxed + slimming / 002 if needed.
   const h = createVerifyHarness({
     coins: 5_000,
     collection,
@@ -226,10 +223,14 @@ test("Edge Matrix [FULL_BOOK_48]: 48-card cap evaluates cleanly and 49th card ro
     seed: 202,
   });
 
-  // Equip up to the exact legal cap allowed by page limits, and verify attempting 49 cards always rejects atomically
-  const overflowDeck = deckCandidates.slice(0, BOOK_MAX_CARDS + 1);
-  const overRes = await callAndCheck(h, "book/deck", { deck: overflowDeck });
-  assert.equal(overRes.ok, false, "49-card deck must be rejected");
+  // All 114 distinct cards exist, but this unmodified book has too few pages.
+  // A 115th distinct legal card does not exist. Exercise both independent failure paths.
+  const overRes = await callAndCheck(h, "book/deck", { deck: deckCandidates });
+  assert.equal(overRes.ok, false);
+  assert.equal(overRes.error.code, "BOOK_OVER_CAPACITY");
+  const illegal = await callAndCheck(h, "book/deck", { deck: [...deckCandidates, SPELL_CARDS[0].id] });
+  assert.equal(illegal.ok, false);
+  assert.equal(illegal.error.code, "BOOK_INVALID_CARD");
 
   // Also test duplicate card ID rejection
   const dupRes = await callAndCheck(h, "book/deck", { deck: ["022", "022"] });

@@ -23,6 +23,7 @@
 
 import { normalizeArenaState } from "./domain/nen-session.js";
 import { ECONOMY } from "./domain/economy-config.ts";
+import { eggProgressOf } from "./domain/growth-credit.ts";
 import { normalizeEconomy, payReturn } from "./domain/economy.ts";
 import { isRegisteredStereoCard } from "./utils/stereo-collection.js";
 import { normalizeEndings } from "./domain/endings.js";
@@ -30,6 +31,7 @@ import { islandPass } from "./island-pass.js";
 import { MAX_FREE_PACKS, RETIRED_PACK_SIZES, STEREO_ART_PACK_ID, addPackVouchers, computeUnlockedPackIds, convertRetiredVouchers, echoVoucherId, isRetiredPack, packProgressMeta } from "./pack-ladder.js";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
 import { BOOK_MAX_CARDS, BOOK_MAX_PAGES, SLIMMING_POTION_ID } from "./domain/book-limits.ts";
+import { computeCardLevelById, getCardGrowthSpec, resolveCardEffectLine, resolveCardLevelValue } from "./cards/core/growth-curves.ts";
 
 // NOTE: BOOK_GAMEPLAY_VERSION gates the one-time v1 -> v2 beta migration in both
 // runtimes. Rules v3 / v4 are data-compatible upgrades handled inside
@@ -710,7 +712,7 @@ const EX = {
   "266": { name: "通行", text: "卡包降价 5%", discount: 5 },
   "585": { name: "泡泡", text: "开库底金 +5", base: 5 },
   "598": { name: "狼群", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 } },
-  "607": { name: "现钞", text: "抽到立得 15 金币", instant: { coins: 15 } },
+  "607": { name: "现钞", text: "抽到即兑，最多 15 金币", instant: { coins: 15 } },
   "673": { name: "绿藻", text: "开库底金 +4", base: 4 },
   "7018": { name: "奇鱼", text: "开库底金 +6", base: 6 },
   "unnumbered-antique-clock": { name: "古钟", text: "开库底金 +6", base: 6 },
@@ -1652,6 +1654,36 @@ export function resolveDeckSlots({
   return { slots, capacity, basePages, bonusPages, pagesUsed: r2(pagesUsed), synergies: [] };
 }
 
+// Display progress follows the card's own ladder. Temporary levels affect the
+// current effect but never make a card appear to have earned permanent XP.
+// Only update the public view; the legacy vault compatibility ops stay intact.
+function setCurrentGrowthView(slot, state) {
+  const id = slot.cardId;
+  const spec = getCardGrowthSpec(id);
+  if (!spec) return;
+  const egg = spec.hatchExp > 0;
+  const exp = Number(state.cardExp?.[id]) || 0;
+  const hatched = egg && Boolean(state.widgets?.[id]?.hatched || exp >= spec.hatchExp);
+  const current = computeCardLevelById(id, exp, { hatched });
+  if (current.isEggUnhatched) {
+    const cells = eggProgressOf(state, id);
+    Object.assign(current, { exp: cells, eggProgress: cells, stepCopies: cells, progress: cells / spec.hatchExp });
+  }
+  const awakened = egg ? !current.isEggUnhatched : current.maxed;
+  const name = current.isEggUnhatched ? "孵化" : spec.statLabel;
+  const text = current.isEggUnhatched
+    ? "温养推进孵化，破壳后解锁专属效果"
+    : resolveCardEffectLine(id, slot.effectiveLevel || current.level);
+  slot.level = current.level;
+  slot.growth = { ...current, cardId: id, egg, awakened, label: name };
+  const display = { name, text, level: current.level, maxLevel: current.maxLevel, awakened };
+  if (slot.exclusive) Object.assign(slot.exclusive, display, { title: name, summary: text, detail: text });
+  if (slot.exclusiveAffix) Object.assign(slot.exclusiveAffix, display, {
+    detail: text, short: name + " " + slot.exclusiveAffix.rank,
+  });
+  if (slot.exclusiveSpec) Object.assign(slot.exclusiveSpec, display);
+}
+
 function layoutFor(bookState, { ownedCardIds, altCardIds, catalogById, now } = {}) {
   const s = bookState || {};
   const pipeline = Number(s.schemaVersion) >= 6 ? evaluateBookPipeline({
@@ -1685,6 +1717,9 @@ function layoutFor(bookState, { ownedCardIds, altCardIds, catalogById, now } = {
     slot.free = resolved.pageCost === 0;
     slot.effectiveMult = resolved.effectiveMult;
     slot.mimicCardId = resolved.mimicCardId || null;
+    // 052 pack returns and 014 slots use the level mapped to the copied card.
+    slot.effectiveLevel = resolved.effectiveLevel;
+    slot.behaviorLevel = resolved.behaviorLevel;
     if (!slot.free) slot.freeReason = null;
     // Permanent page discounts and single-bottle consumables are handled solely by v6 engines.
     if (slot.cardId === SLIMMING_POTION_ID || slot.cardId === "071") slot.exclusiveSpec = {};
@@ -1805,6 +1840,21 @@ function vaultRuntime(state, id, active, now) {
   const params = vaultParams(id, level, def.kind === "charges" ? vaultCapBonus(active) : 0);
   const st = normalizeVaultState(state?.vaults?.[id]);
   if (def.kind === "pile") {
+    // Since v6 these two legacy piles never refill. Their original balance is
+    // an outstanding refund, separate from new silver or spent-pack tax.
+    if (Number(state.schemaVersion) >= 6 && st.stored > 0) {
+      let credit = Math.floor(normalizeEconomy(state.economy).availableCents / 100);
+      for (let i = 0; i < idx; i++) {
+        const prior = active[i].cardId;
+        if (VAULT_DEFS[prior]?.kind === "pile") credit -= normalizeVaultState(state.vaults?.[prior]).stored;
+      }
+      const amount = Math.min(st.stored, Math.max(0, credit));
+      return {
+        id, def, idx, active: isActive, level: computeCardLevelById(id, state.cardExp?.[id] || 0).level,
+        params: { ...params, maxUnits: st.stored, maxAmount: st.stored }, st, speed: 1,
+        raw: st.stored, units: amount, amount, nextInMs: null,
+      };
+    }
     const amount = Math.min(params.maxAmount, st.stored);
     return { id, def, idx, active: isActive, level, params, st, speed: 1, raw: amount, units: amount, amount, nextInMs: null };
   }
@@ -1946,7 +1996,7 @@ function advanceVault(state, id, active, units, now) {
 function resetVaultAfterClaim(state, claim, now) {
   const def = VAULT_DEFS[claim.cardId];
   const st = normalizeVaultState(state.vaults[claim.cardId]);
-  if (def.kind === "pile") st.stored = 0;
+  if (def.kind === "pile") st.stored = Number(state.schemaVersion) >= 6 ? Math.max(0, st.stored - claim.amount) : 0;
   else if (def.kind === "charges") st.banked = claim.units >= claim.maxUnits ? 0 : Number(Math.max(0, st.banked - claim.units).toFixed(6));
   else st.banked = 0;
   if (def.kind !== "pile" && st.anchor != null) st.anchor = Number(now);
@@ -1993,6 +2043,22 @@ export function simulateVaultHarvest({
 } = {}) {
   const state = bookState || createEmptyBookState();
   const isV6 = Number(state.schemaVersion) >= 6;
+  // Refunds inherited from the old economy have already been priced. Do not
+  // multiply them, re-roll them with dice or trigger quests on a partial refund.
+  if (isV6 && vaultClaims?.some((c) => VAULT_DEFS[c.cardId]?.kind === "pile")) {
+    const timed = vaultClaims.filter((c) => VAULT_DEFS[c.cardId]?.kind !== "pile");
+    const refunds = vaultClaims.reduce((n, c) => n + (VAULT_DEFS[c.cardId]?.kind === "pile" ? c.amount : 0), 0);
+    const resolved = timed.length ? simulateVaultHarvest({
+      bookState, slots, capacity, vaultClaims: timed, ownedCardIds, catalogById, walletCoins, random, previewOnly,
+    }) : {
+      base: 0, multiplier: 1, crystalBurst: 0, totalCoins: 0, steps: [], shattered: [], quest: {},
+      expDelta: {}, nextDeck: null, freePacksGranted: {}, notes: [], diceOutcome: null,
+      nextDiceStreak: null, bonusDraws: [], revengeConsumed: false, roamSeen: null, zeroed: false, halved: false,
+    };
+    const base = resolved.base + refunds;
+    const totalCoins = resolved.totalCoins + refunds;
+    return { ...resolved, base, multiplier: base > 0 ? r2(totalCoins / base) : 1, totalCoins };
+  }
   const vaultPrincipal = (vaultClaims || []).reduce((sum, claim) => sum + Math.max(0, Number(claim.amount) || 0), 0);
   const owned = toSet(ownedCardIds);
   const active = activeOf(slots);
@@ -2446,7 +2512,7 @@ export function applyHarvestToBookState(bookState, harvest) {
   const total = Math.max(0, Number(harvest.totalCoins) || 0);
   state.stats.harvests += 1;
   state.stats.harvestCoinsTotal += total;
-  state.stats.bestHarvest = Math.max(state.stats.bestHarvest, total);
+  state.stats.bestHarvest = Math.max(state.stats.bestHarvest, harvest.singleCoins ?? total);
   state.stats.lastHarvest = total;
   if (state.tutorial.step !== "done") {
     state.tutorial = {
@@ -2470,13 +2536,18 @@ export function performHarvest({
   walletCoins = 0,
   now = Date.now(),
   random = Math.random,
+  excludeCardIds = new Set(),
 } = {}) {
   const state = ensureShape(bookState);
   const layout = layoutFor(state, { ownedCardIds, altCardIds, catalogById, now });
   rebaseVaults(state, { slots: layout.slots, now });
   const active = activeOf(layout.slots);
+  const excluded = excludeCardIds instanceof Set
+    ? excludeCardIds
+    : new Set(Array.isArray(excludeCardIds) ? excludeCardIds.map(String) : []);
   const claims = [];
   for (const s of active) {
+    if (excluded.has(String(s.cardId))) continue;
     if (!VAULT_DEFS[s.cardId]) continue;
     const rt = vaultRuntime(state, s.cardId, active, now);
     if (rt.amount <= 0) continue;
@@ -2496,19 +2567,20 @@ export function performHarvest({
     walletCoins,
     random,
   });
+  if (Number(state.schemaVersion) >= 6) {
+    const timed = claims.filter((claim) => claim.kind !== "pile");
+    const refunds = claims.filter((claim) => claim.kind === "pile").reduce((sum, c) => sum + c.amount, 0);
+    const production = result.totalCoins - refunds;
+    if (refunds) result.totalCoins = production + payReturn(state, refunds);
+    result.singleCoins = timed.length <= 1 ? production : Math.min(production, Math.max(...timed.map(c => c.amount)));
+  }
   if (pipeline) {
-    // API aliases share a single payout with the workbench. Pack-funded
-    // piles draw on returns; elapsed-time production pays full face value.
-    const principal = claims.reduce((sum, c) => sum + c.amount, 0);
-    const piles = claims.filter(c => c.kind === "pile").reduce((sum, c) => sum + c.amount, 0);
-    const cashback = Math.round(result.totalCoins * piles / principal);
-    result.totalCoins = payReturn(state, cashback) + (result.totalCoins - cashback);
-    for (const { cardId } of claims) {
+    for (const { cardId, kind } of claims) {
+      if (kind === "pile") continue;
       const entry = state.widgets?.[cardId];
       if (!entry) continue;
       entry.charges = 0;
       entry.accrualAt = now;
-      if (cardId === "089") entry.custom = { ...entry.custom, taxCoins: 0, taxPaid: 0 };
       if (cardId === "008") entry.custom = { ...entry.custom, fishCount: 2 };
     }
   }
@@ -2832,7 +2904,11 @@ export function applyPackOpenToBook({
         const procs = Math.floor(state.counters[id] / pearlSpec.every);
         state.counters[id] %= pearlSpec.every;
         const effectiveMult = Math.max(0.25, Number(s.effectiveMult) || 1);
-        const payoutPerProc = Math.round(pearlSpec.coins * effectiveMult);
+        const isV6PearlSource = isV6State && (id === "052" || (id === "035" && s.mimicCardId === "052"));
+        const basePearlCoins = isV6PearlSource
+          ? resolveCardLevelValue("052", s.behaviorLevel, pearlSpec.coins)
+          : pearlSpec.coins;
+        const payoutPerProc = Math.round(basePearlCoins * effectiveMult);
         const payout = payoutPerProc * procs;
         const paid = coins(id, payout, `${nameOf(id)} · 珍珠金币`);
         trig(id, "instant", { deltaText: paid ? `珍珠 +${paid}` : "本轮返奖已领完" });
@@ -3018,7 +3094,10 @@ function hasRevengeCharge(state) {
 export function consumeRevenge(bookState) {
   const state = ensureShape(bookState);
   if (!hasRevengeCharge(state)) return false;
-  if (Number(state.schemaVersion) >= 6) state.widgets["055"].custom.grudge = 0;
+  if (Number(state.schemaVersion) >= 6) {
+    const grudge = Math.max(0, Math.floor(Number(state.widgets["055"]?.custom?.grudge) || 0));
+    state.widgets["055"].custom.grudge = Math.max(0, grudge - 3);
+  }
   else delete state.cardExp["055"];
   return true;
 }
@@ -3059,17 +3138,27 @@ export function applySever(bookState, { cardId, on = true, slots = null, maxSlot
     state.severed = state.severed.filter((x) => x !== id);
     return { ok: true, severed: [...state.severed] };
   }
+  const isV6State = Number(state.schemaVersion) >= 6;
   const active = activeOf(slots || layoutFor(state, { ownedCardIds, altCardIds, catalogById, now }).slots);
-  const shears = active.find((s) => s.exclusiveSpec?.sever);
+  const shears = active.find((s) => s.exclusiveSpec?.sever || (isV6State && s.mimicCardId === "014"));
   if (!shears) return { ok: false, severed: [...state.severed], reason: "inactive" };
   const card = catalogById instanceof Map ? catalogById.get(id) : null;
   if (!id || RESERVED_CARD_IDS.has(id) || (catalogById instanceof Map && card?.type !== "slot")) {
     return { ok: false, severed: [...state.severed], reason: "not_regular" };
   }
   if (state.severed.includes(id)) return { ok: true, severed: [...state.severed] };
+  let derivedLimit = shears.exclusiveSpec?.severSlots || 1;
+  if (isV6State) {
+    const behaviorLevels = active
+      .filter((slot) => (slot.mimicCardId ?? slot.cardId) === "014")
+      .map((slot) => Number(slot.behaviorLevel) || 1);
+    const baseLevel = computeCardLevelById("014", state.cardExp["014"] || 0).level;
+    const level = Math.max(baseLevel, ...behaviorLevels);
+    derivedLimit = Math.round(resolveCardLevelValue("014", level, 2));
+  }
   const limit = Number.isFinite(Number(maxSlots)) && Number(maxSlots) > 0
     ? Math.floor(Number(maxSlots))
-    : (shears.exclusiveSpec.severSlots || 1);
+    : derivedLimit;
   if (state.severed.length >= limit) return { ok: false, severed: [...state.severed], reason: "full" };
   state.severed = [...state.severed, id];
   return { ok: true, severed: [...state.severed] };
@@ -3244,16 +3333,38 @@ export function evaluateBookDeck({
     ready: claims.length > 0,
   };
 
+  const isV6State = Number(state.schemaVersion) >= 6;
+  if (isV6State) {
+    for (const slot of layout.slots) setCurrentGrowthView(slot, state);
+  }
   const growth = active.filter((s) => s.growth).map((s) => ({ ...s.growth }));
-  const shears = active.find((s) => s.exclusiveSpec?.sever);
-  const severView = growthView("014", state.cardExp["014"] || 0);
-  const severSlots = shears ? shears.exclusiveSpec.severSlots || 1 : 0;
+  const severBehaviorLevels = active
+    .filter((slot) => (slot.mimicCardId ?? slot.cardId) === "014")
+    .map((slot) => Number(slot.behaviorLevel) || 1);
+  const shears = active.find((s) => s.exclusiveSpec?.sever || (isV6State && s.mimicCardId === "014"));
+  const legacySeverView = growthView("014", state.cardExp["014"] || 0);
+  const modernSeverView = computeCardLevelById("014", state.cardExp["014"] || 0);
+  const severView = isV6State ? modernSeverView : legacySeverView;
+  const severLevel = Math.max(modernSeverView.level, ...severBehaviorLevels);
+  const severSlots = shears
+    ? (isV6State
+      ? Math.round(resolveCardLevelValue("014", severLevel, 2))
+      : shears.exclusiveSpec.severSlots || 1)
+    : 0;
   const sever = {
     active: Boolean(shears),
     slots: severSlots,
     level: severView.level,
     exp: severView.exp,
     nextExp: severView.nextExp,
+    ...(isV6State
+      ? {
+          maxLevel: modernSeverView.maxLevel,
+          stepCopies: modernSeverView.stepCopies,
+          stepNeed: modernSeverView.stepNeed,
+          progress: modernSeverView.progress,
+        }
+      : {}),
     cards: shears ? state.severed.slice(0, severSlots) : [],
   };
 

@@ -1,13 +1,17 @@
+import { ECONOMY } from "../../domain/economy-config.ts";
 import { resolveCardLevelValue } from "../core/growth-curves.ts";
 import type { CardDefinition } from "../core/types.ts";
 
 const MIN_MS = 60 * 1000;
-const MAX_HAIR_STACKS = 8;
+/** One increment per successful collection, regardless of batch size. */
+export function hairGrowthBonus(claims: number): number {
+  return Number.isFinite(claims) ? Math.max(0, Math.floor(claims)) * (ECONOMY.tonicClaimPct / 100) : 0;
+}
 
 const LEVEL_STAT = Object.freeze({
   label: "单份产金",
-  min: 15,
-  max: 27,
+  min: 10,
+  max: 16,
   unit: "coin" as const,
 });
 
@@ -29,7 +33,7 @@ export const card069HairTonic: CardDefinition = {
     isTimedOutput: true,
     cooldownMs: 5 * MIN_MS,
     actionLabel: "领取",
-    effectLine: "放得越久产金越多，撤下就清零",
+    effectLine: `每连领 1 次增产 ${ECONOMY.tonicClaimPct}%，撤下清零`,
   }),
   chargeAccrual: {
     intervalMs: 5 * MIN_MS,
@@ -38,12 +42,12 @@ export const card069HairTonic: CardDefinition = {
     shortYield: true,
     soundCue: "coin",
     computeUnitCoins: ({ effectiveLevel, entry, mutating }) => {
-      const nextStacks = Math.min(MAX_HAIR_STACKS, Math.floor(Number(entry.custom?.hairStacks) || 0) + 1);
+      const nextStacks = Math.max(0, Math.floor(Number(entry.custom?.hairStacks) || 0)) + 1;
       if (mutating) {
         entry.custom = { ...(entry.custom || {}), hairStacks: nextStacks };
       }
       return {
-        unitCoins: resolveCardLevelValue("069", effectiveLevel, 15) * (1 + nextStacks * 0.1),
+        unitCoins: resolveCardLevelValue("069", effectiveLevel, 10) * (1 + hairGrowthBonus(nextStacks)),
       };
     },
   },
@@ -52,7 +56,4 @@ export const card069HairTonic: CardDefinition = {
     intent: "claim",
     unit: "份",
   },
-  caps: [
-    { key: "maxHairStacks", value: MAX_HAIR_STACKS, description: "连续领取叠层上限 8 层（最高 +80%），撤下清零" },
-  ],
 };

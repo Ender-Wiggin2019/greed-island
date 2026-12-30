@@ -5,7 +5,8 @@ export { effectiveRateForPack };
 import { Eye, Layers3, Sparkles, X } from "lucide-react";
 import { useI18n } from "../i18n/react.jsx";
 import { fullArtTypeName, series } from "../game";
-import { packArtId } from "../game-rules";
+import { computeEffectiveAltChance, eligibleCards, packArtId, regularPoolProgress, visibleDiscoveryStreak } from "../game-rules";
+import { chanceLabel } from "../domain/effect-scaling.ts";
 import {
   ALL_LADDER_PACKS,
   ENDGAME_TEN_PACKS,
@@ -615,6 +616,11 @@ function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
 
 export default function PackCounter({
   packs,
+  cards = [],
+  recordedCardIds = null,
+  severed = [],
+  book = null,
+  now = Date.now(),
   initialPackId = null,
   ladder = null,
   coins,
@@ -801,6 +807,12 @@ export default function PackCounter({
   const metaTag = tx(meta.tag);
   const metaDesc = tx(meta.desc);
   const freeCount = Number(safeFreePacks?.[pack.id] || 0);
+  const regularPool = !isFullArtPack(pack) && !isStereoPack(pack)
+    ? eligibleCards(cards, pack, { severed, recordedCardIds }) : [];
+  const progress = regularPoolProgress(pack, regularPool, recordedCardIds);
+  const progressLabel = !progress ? "" : progress.missing
+    ? t("缺 {n} 种", { n: progress.missing }) : t("已收齐");
+  const discoveryStreak = !freeCount ? visibleDiscoveryStreak(book, pack, regularPool, recordedCardIds) : 0;
   const packDiscountRate = effectiveRateForPack(pack.id, discountRate, streakDiscount, activeTempBuffs);
   const discountedCost = effectivePackCost(pack.cost, packDiscountRate);
   const chargeCost = freeCount > 0 ? 0 : discountedCost;
@@ -818,6 +830,13 @@ export default function PackCounter({
     ? Math.max(0, chargeCost - coins)
     : 0;
   const altPct = Number(pack.altChance);
+  const burst = book?.activeOverlays?.filter((o) => o.kind === "spring_alt_burst" && (!o.expiresAt || o.expiresAt > now))
+    .reduce((mult, o) => mult * (Number(o.value) || 2), 1) ?? book?.altBurstMult ?? 1;
+  const currentAlt = computeEffectiveAltChance(altPct, 0, {
+    hasAngelBreath: book?.hasAngelBreath,
+    altMult: book?.altMult,
+    altBurstMult: burst,
+  });
 
   const select = (id) => {
     if (id === pack.id) return;
@@ -1040,8 +1059,15 @@ export default function PackCounter({
               </>
             ) : (
               Number.isFinite(altPct) && (
-                <span><Sparkles size={14} strokeWidth={2.2} /> {t("单张基础异画 {pct}%", { pct: Number((altPct * 100).toFixed(1)) })}</span>
+                <span title={t("仅对可出异画的卡判定，基础 {chance}", { chance: chanceLabel(altPct) })}>
+                  <Sparkles size={14} strokeWidth={2.2} /> {t("可出异画的卡 · {chance}", { chance: chanceLabel(currentAlt) })}
+                </span>
               )
+            )}
+            {discoveryStreak > 0 && (
+              <span className="is-prism" title={t("仅首张生效，稀有度不变。用券不累积，也不消耗。")}>
+                {t("首张新卡加权 · 连续 {n} 包重复", { n: discoveryStreak })}
+              </span>
             )}
             {endgameTen && <span className="is-prism">{t("突破解锁 · 十连礼遇")}</span>}
           </div>
@@ -1078,10 +1104,11 @@ export default function PackCounter({
           <button
             type="button"
             className="counter-pool"
-            aria-label={t("查看{title}卡池", { title: metaTitle })}
+            aria-label={[t("查看{title}卡池", { title: metaTitle }), progressLabel].filter(Boolean).join(" · ")}
             onClick={() => { playClick(); preview(selectedPack); }}
           >
             <Eye size={15} strokeWidth={2.2} /> {t("卡池与概率")}
+            {progressLabel && <b className="counter-pool-count">{progressLabel}</b>}
           </button>
         </section>
       </div>

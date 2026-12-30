@@ -3,8 +3,8 @@ import { Coin } from "./Coin";
 import { GuideHint, guideClass } from "./GuideSpotlight";
 import { HourglassGlyph, VaultGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
-import { VAULT_DEFS, computeVaultViews, evaluateBookDeck } from "../book-engine";
-import { resolveCardLevelDisplay } from "../domain/widgets-engine.ts";
+import { VAULT_DEFS } from "../book-engine";
+import { buildHarvestPreview } from "../domain/harvest-preview.ts";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick, preloadBookVoice } from "../utils/sound";
 import "../styles/vault.css";
@@ -16,8 +16,8 @@ import "../styles/vault.css";
  * jar / fruit / silver basin), a live countdown and the claimable coins.
  * One big 【领取】 claims every ready vault; the harvest replay itself plays
  * on the Book! rail below (BookDeckDock). Accent: --sun.
- * Numbers are recomputed client-side every second from bookState
- * (computeVaultViews), falling back to the session snapshot.
+ * Numbers are recomputed client-side every second from the shared harvest
+ * preview, falling back to the session snapshot.
  * ========================================================================== */
 
 const EMPTY_SET = new Set();
@@ -66,29 +66,36 @@ function snapshotLive(view, now) {
   return { ...view, nextInMs: Math.max(0, at - now) };
 }
 
-/** Live VaultView[] — bookState first (exact), session snapshot as fallback. */
-export function useLiveVaultViews({ bookState, adventure, byId, ownedCardIds, altCardIds, now }) {
+/** Shared live vault/forecast view — bookState first, session snapshot as fallback. */
+export function useLiveHarvestPreview({ bookState, adventure, byId, ownedCardIds, altCardIds, now, walletCoins = 0 }) {
   return useMemo(() => {
     if (bookState && typeof bookState === "object") {
       try {
-        const list = computeVaultViews({
+        return buildHarvestPreview({
           bookState,
           ownedCardIds: ownedCardIds || EMPTY_SET,
           altCardIds: altCardIds || EMPTY_SET,
           catalogById: byId instanceof Map ? byId : new Map(),
+          walletCoins,
           now,
         });
-        if (Number(bookState.schemaVersion) >= 6) {
-          return list.map((v) => ({ ...v, level: resolveCardLevelDisplay(v.cardId, bookState).baseLevel }));
-        }
-        return list;
       } catch {
         /* unexpected shape: use the server snapshot below */
       }
     }
     const list = Array.isArray(adventure?.vaults) ? adventure.vaults : [];
-    return list.map((v) => snapshotLive(v, now));
-  }, [adventure?.vaults, altCardIds, bookState, byId, now, ownedCardIds]);
+    return {
+      vaults: list.map((v) => snapshotLive(v, now)),
+      harvestPreview: adventure?.harvestPreview || { base: 0, multiplier: 1, expectedCoins: 0, vaultBase: 0, ready: false },
+      harvestReady: Boolean(adventure?.harvestReady),
+      modernCardIds: [],
+    };
+  }, [adventure?.harvestPreview, adventure?.harvestReady, adventure?.vaults, altCardIds, bookState, byId, now, ownedCardIds, walletCoins]);
+}
+
+/** Live VaultView[] — retained for callers that only need the cards. */
+export function useLiveVaultViews(args) {
+  return useLiveHarvestPreview(args).vaults;
 }
 
 /* ---------- Gauges: one shape per vault kind ---------- */
@@ -285,7 +292,9 @@ export default function VaultDock({
   const clock = useVaultClock(now);
   const book = bookState || session?.bookState || null;
   const adv = adventure || session?.adventure || null;
-  const views = useLiveVaultViews({ bookState: book, adventure: adv, byId, ownedCardIds, altCardIds, now: clock });
+  const wallet = Number(session?.coins) || 0;
+  const harvestView = useLiveHarvestPreview({ bookState: book, adventure: adv, byId, ownedCardIds, altCardIds, now: clock, walletCoins: wallet });
+  const views = harvestView.vaults;
 
   const active = views.filter((v) => v.active);
   const frozen = views.filter((v) => !v.active);
@@ -293,29 +302,7 @@ export default function VaultDock({
   const ready = claimable.length > 0;
   const empty = active.length === 0;
 
-  // Expected payout: re-run the deterministic preview only when a vault's
-  // claimable amount changes (not every tick).
-  const clockRef = useRef(clock);
-  clockRef.current = clock;
-  const signature = views.map((v) => `${v.cardId}:${v.active ? 1 : 0}:${v.amount}`).join("|");
-  const wallet = Number(session?.coins) || 0;
-  const preview = useMemo(() => {
-    if (book && typeof book === "object") {
-      try {
-        return evaluateBookDeck({
-          bookState: book,
-          ownedCardIds: ownedCardIds || EMPTY_SET,
-          altCardIds: altCardIds || EMPTY_SET,
-          catalogById: byId instanceof Map ? byId : new Map(),
-          walletCoins: wallet,
-          now: clockRef.current,
-        }).harvestPreview;
-      } catch {
-        /* fall back to the session preview */
-      }
-    }
-    return adv?.harvestPreview || null;
-  }, [signature, book, ownedCardIds, altCardIds, byId, wallet, adv?.harvestPreview]); // eslint-disable-line react-hooks/exhaustive-deps
+  const preview = harvestView.harvestPreview;
 
   const expected = Math.max(
     0,

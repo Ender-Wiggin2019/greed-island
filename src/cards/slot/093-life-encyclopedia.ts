@@ -38,12 +38,9 @@ export const card093LifeEncyclopedia: CardDefinition = {
     shortYield: true,
     soundCue: "coin",
     computeUnitCoins: ({ effectiveLevel, buffs }) => {
-      const catalogCount = buffs.catalogCount;
-      const catalogValue =
-        ECONOMY.catalogFirst * Math.min(catalogCount, ECONOMY.catalogBreak) +
-        ECONOMY.catalogLater * Math.max(0, catalogCount - ECONOMY.catalogBreak);
+      const blocks = Math.floor(buffs.catalogCount / ECONOMY.catalogStep);
       return {
-        unitCoins: 12 + Math.floor(catalogValue) * resolveCardLevelValue("093", effectiveLevel, 1),
+        unitCoins: ECONOMY.catalogBase + blocks * resolveCardLevelValue("093", effectiveLevel, 1),
       };
     },
   },

@@ -7,7 +7,8 @@ import { CoinText } from "../CoinText";
 import { SubAffixRow } from "../SubAffixUI.tsx";
 import CardGrowthLadder from "../CardGrowthLadder.tsx";
 import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
-import { getPrimaryAffixView, supportsPrimaryBoost } from "../../domain/widgets-engine.ts";
+import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
+import { acceptsDirectBoost } from "../../domain/book-pipeline.ts";
 import { hasCardTag } from "../../domain/card-tags.ts";
 import { cardAttributes } from "../../domain/card-attributes.ts";
 import { BuffRelationList, CardAttribute, CardKeywords } from "../CardKeywords";
@@ -15,7 +16,10 @@ import { getCardBuffRelations } from "../../utils/card-buff-relations.js";
 import { getSpecialCardEffect } from "../../game-rules.js";
 import { SPELLS } from "../../spell-engine.js";
 import { BOOK_MAX_CARDS } from "../../domain/book-limits.ts";
+import { GM_EASTER_EGG_SPECS } from "../../domain/gm-eggs.ts";
 import { displayURL, typeName } from "../../game";
+import { cycleTime } from "../../domain/production-preview.ts";
+import { chanceLabel } from "../../domain/effect-scaling.ts";
 import { warmCardPreview } from "../../utils/card-previews";
 import { warmCardFoil } from "../../utils/foilShader";
 import { getRenderQuality } from "../../utils/render-quality";
@@ -38,6 +42,7 @@ import "../../i18n/dict-ui-book.js";
  *   guide        first-run spotlight on 「放入出战页」 (tutorial step "place")
  *   onAdd(id) · onRemove(id) · onNudge(id, dir) · onToggleAffix(item, affixId)
  *   onDetail(card, variant) · onClose()
+ *   gmTargets       existing NPC / affix / full-art targets for GM shortcuts
  * ============================================================================ */
 
 const GAP = 12;
@@ -47,6 +52,8 @@ export default function CardInspector({
   item,
   slot = null,
   pipeline = null,
+  production = null,
+  activeBadge = null,
   deckIndex = -1,
   deckLength = 0,
   maxCards = BOOK_MAX_CARDS,
@@ -64,6 +71,7 @@ export default function CardInspector({
   cushionTargetId = null,
   onBindCushion,
   onTriggerGmToy,
+  gmTargets = null,
   hasHiddenEgg = false,
 }) {
   const { t, tx, cardNameById } = useI18n();
@@ -106,6 +114,7 @@ export default function CardInspector({
 
   if (!item) return null;
   const { card } = item;
+  const gmSpec = item.isGM ? GM_EASTER_EGG_SPECS[String(card.id)] : null;
   const inDeck = deckIndex >= 0;
   const maxSlots = maxSubAffixSlots(item.hasAlt);
   const primary = item.primary || getPrimaryAffixView(card, { hasAltArt: item.hasAlt });
@@ -121,14 +130,20 @@ export default function CardInspector({
   const link = inDeck && !slot?.overflow && pipeline?.auraLinks?.find(
     (edge) => edge.fromCardId === card.id && edge.toCardId === pipeline.slots[deckIndex + 1]?.cardId,
   );
-  const aquamarineHint = inDeck && card.id === "074" && !slot?.overflow && pipeline
+  const isAquamarine = inDeck && card.id === "074" && !slot?.overflow && pipeline;
+  const helpers = isAquamarine ? pipeline.slots.slice(0, deckIndex).filter(entry => entry.active).length : 0;
+  const aquamarineHint = isAquamarine
     ? link
-      ? supportsPrimaryBoost(pipeline.slots[deckIndex + 1]?.mimicCardId ?? link.toCardId)
-        ? `${tx(link.label)} → ${cardNameById(link.toCardId, link.toCardId)}`
+      ? acceptsDirectBoost(pipeline.slots[deckIndex + 1]?.mimicCardId ?? link.toCardId)
+        ? t("左侧 {n} 张 · {bonus} → {target}", {
+            n: helpers, bonus: tx(link.label), target: cardNameById(link.toCardId, link.toCardId),
+          })
         : t("右侧卡牌的效果固定，不受数值增幅影响")
-      : !pipeline.slots.slice(0, deckIndex).some((entry) => entry.active)
+      : helpers === 0
         ? t("左侧至少放 1 张出战卡，才能产生增幅")
-        : t("右侧紧邻的格子需要一张生效中的卡")
+        : pipeline.slots[deckIndex + 1]?.active
+          ? t("右侧卡牌的效果固定，不受数值增幅影响")
+          : t("右侧紧邻的格子需要一张生效中的卡")
     : null;
   const showCushionPicker = isCushion && inDeck && typeof onBindCushion === "function";
   const buffRelations = getCardBuffRelations(String(card.id), pipeline);
@@ -230,6 +245,22 @@ export default function CardInspector({
                 showBuffDetails={false}
               />
             </p>
+            {inDeck && !slot?.overflow && production && (
+              <strong className="gb-aura-hint">
+                <CoinText text={t(
+                  production.id === "006" ? "每 {time} 升一阶，新酒首阶 {coins} 金币，满阶 {full} 金币"
+                    : production.id === "008" ? "投苗后每 {time} 多两尾，约 {coins} 金币，满塘 {full} 金币"
+                    : production.id === "060" ? "选金币包裹得 {coins} 金币，冷却 {time}"
+                    : "每 {time} 新攒约 {coins} 金币",
+                  { time: cycleTime(production.intervalMs, t), coins: production.coins, full: production.fullCoins },
+                )} />
+                {production.doubleChance === 1 ? t(" · 已含必定双倍")
+                  : production.doubleChance > 0 ? t(" · {chance} 额外翻倍", { chance: chanceLabel(production.doubleChance) }) : null}
+              </strong>
+            )}
+            {inDeck && !slot?.overflow && activeBadge && !slot?.ticket && !production && (
+              <strong className="gb-aura-hint"><CoinText text={tx(activeBadge.label)} /></strong>
+            )}
             {aquamarineHint && <strong className="gb-aura-hint">{aquamarineHint}</strong>}
             {inDeck && slot?.ticket && (
               <strong className="gb-ticket-discount">
@@ -288,12 +319,12 @@ export default function CardInspector({
               <span className="gi-eyebrow"><CardKeywords text={t("愿望软垫 · 垫于哪张【生物】卡下？")} /></span>
               {deckCreatures.length === 0 ? (
                 <small style={{ color: "var(--on-night-2)" }}>
-                  <CardKeywords text={t("先在出战页放入至少 1 张【生物】卡，即可垫入增强 +20%～+30%。")} />
+                  <CardKeywords text={t("放入能受增幅的生物卡，软垫会自动托住第一张")} />
                 </small>
               ) : (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                   {deckCreatures.map((cr) => {
-                    const active = cushionTargetId === cr.id;
+                    const active = pipeline?.cushionTargetId === cr.id;
                     return (
                       <button
                         key={cr.id}
@@ -303,11 +334,11 @@ export default function CardInspector({
                         style={{ cursor: "pointer" }}
                         onClick={() => {
                           playClick();
-                          onBindCushion(active ? null : cr.id);
+                          onBindCushion(cushionTargetId === cr.id ? null : cr.id);
                         }}
                       >
                         {cardNameById(cr.id, cr.name)}
-                        {active ? t(" · 已垫入") : ""}
+                        {active ? (cushionTargetId === cr.id ? t(" · 已垫入") : t(" · 自动")) : ""}
                       </button>
                     );
                   })}
@@ -365,7 +396,7 @@ export default function CardInspector({
           )}
           <p className="gb-insp-desc">
             <CardKeywords text={item.isGM
-              ? t("GM 暗域的隐藏彩蛋卡。")
+              ? card.description
               : item.depleted
                 ? t("次数用完了。图鉴记录还在，再开到就能补满。")
                 : card.type === "spell"
@@ -382,6 +413,97 @@ export default function CardInspector({
                 showBuffDetails={false}
               />
           </p>
+          {item.isGM && gmSpec?.uiEntry === "opponent" && (
+            <section
+              className="gi-wmodal-stage-pad"
+              style={{ padding: "8px 10px", gap: 6, display: "grid" }}
+              aria-label={t("选择要排除的对手")}
+            >
+              <small style={{ color: "var(--on-night-2)" }}>
+                {t("点选一位对手，今后的旅途将避开对方。再次点选即可撤销。")}
+              </small>
+              {gmTargets?.opponents?.length > 0 ? (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} role="list">
+                  {gmTargets.opponents.map((target) => (
+                    <button
+                      key={target.id}
+                      type="button"
+                      className={"gi-buff-chip " + (target.excluded ? "is-sun" : "is-night")}
+                      disabled={busy || !onTriggerGmToy}
+                      title={target.subtitle || target.name}
+                      onClick={() => {
+                        playClick();
+                        onTriggerGmToy?.(item.id, target.id, { remove: target.excluded });
+                      }}
+                    >
+                      {target.excluded ? t("撤销 {name}", { name: target.name }) : t("排除 {name}", { name: target.name })}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <small style={{ color: "var(--on-night-2)" }}>{t("暂无可排除的对手。")}</small>
+              )}
+            </section>
+          )}
+          {item.isGM && gmSpec?.uiEntry === "affix" && (
+            <section
+              className="gi-wmodal-stage-pad"
+              style={{ padding: "8px 10px", gap: 6, display: "grid" }}
+              aria-label={t("选择要装配副词条的卡牌")}
+            >
+              <small style={{ color: "var(--on-night-2)" }}>{t("选一张卡，免费更换已解锁的副词条。")}</small>
+              {gmTargets?.affixCards?.length > 0 ? (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} role="list">
+                  {gmTargets.affixCards.map((target) => (
+                    <button
+                      key={target.id}
+                      type="button"
+                      className="gi-buff-chip is-night"
+                      disabled={busy || !onDetail}
+                      title={target.affixSummary || target.name}
+                      onClick={() => {
+                        playClick();
+                        onDetail?.(target.card, target.variant);
+                      }}
+                    >
+                      {target.name}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <small style={{ color: "var(--on-night-2)" }}>{t("暂无已解锁副词条的卡。")}</small>
+              )}
+            </section>
+          )}
+          {item.isGM && gmSpec?.uiEntry === "foil" && (
+            <section
+              className="gi-wmodal-stage-pad"
+              style={{ padding: "8px 10px", gap: 6, display: "grid" }}
+              aria-label={t("选择要鉴赏的全幅异画")}
+            >
+              <small style={{ color: "var(--on-night-2)" }}>{t("点选已持有的全幅异画，欣赏大图与箔光。")}</small>
+              {gmTargets?.fullArtCards?.length > 0 ? (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }} role="list">
+                  {gmTargets.fullArtCards.map((target) => (
+                    <button
+                      key={target.id}
+                      type="button"
+                      className="gi-buff-chip is-night"
+                      disabled={busy || !onDetail}
+                      onClick={() => {
+                        playClick();
+                        onDetail?.(target.card, "alt");
+                      }}
+                    >
+                      {target.name}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <small style={{ color: "var(--on-night-2)" }}>{t("收录全幅异画后，就能在这里鉴赏。")}</small>
+              )}
+            </section>
+          )}
         </div>
       )}
 
@@ -430,17 +552,18 @@ export default function CardInspector({
               <BookDeckGlyph size={15} /> {deckLength >= maxCards ? t("已达 {max} 张上限", { max: maxCards }) : t("放入出战页")}
             </button>
           ))}
-        {item.isGM && onTriggerGmToy && (
+        {item.isGM && gmSpec?.uiEntry === "toy" && gmSpec.actionable && onTriggerGmToy && (
           <button
             type="button"
             className="gi-btn gi-btn--sm"
             disabled={busy}
+            title={t(gmSpec.toyDescription)}
             onClick={() => {
               playClick();
               onTriggerGmToy(item.id);
             }}
           >
-            {t("发动暗域特权")}
+            {t(gmSpec.toyLabel)}
           </button>
         )}
         <button

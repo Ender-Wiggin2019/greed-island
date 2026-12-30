@@ -9,7 +9,7 @@
  *  - 066 魔女的瘦身药       : Grants/upgrades native 【扩容】 sub-affix (A -> S -> SS) in normal affix slots
  *                             Quota grows 3 -> 9 unique cards across Lv.1..Lv.7; bottle holds 1 -> 3 doses!
  *  - 067 长老的增高药       : 24..48h target card gains temporary Level +1 (can exceed Lv.Max!)
- *  - 068 长老的精力增强药   : 10..24min manual Book! interactions trigger twice
+ *  - 068 长老的精力增强药   : 10..24min of guaranteed double rewards where supported
  *  - 070 疯狂博士的肌肉增强剂: Next Hunter Duel ignores walls, first steal +1 card (+0..60 win coins)
  *  - 071 疯狂博士的费洛蒙剂 : Next 1..4 packs draw +1 extra card guaranteed (including stereo_art)
  *  - 086 挫折之弓           : Equipped in Duel, spend 1 arrow to cast free 离开 (+0..40 escape coins)
@@ -25,7 +25,9 @@ import type {
   SubAffixRank,
   WidgetStateEntry,
 } from "./types.ts";
-import { PASSIVE_DECK_CARD_IDS, PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./card-tags.ts";
+import { PASSIVE_DECK_CARD_IDS, PAUSE_PRESERVE_CARD_IDS, SHORT_YIELD_CARD_IDS, hasCardTag } from "./card-tags.ts";
+import { carryExperience, creditCardExperience, eggProgressOf } from "./growth-credit.ts";
+import { readChargeAccrualLedger } from "./accrual-ledger.ts";
 import { getCatalogCard } from "./cards-catalog.ts";
 import {
   evaluateCardSubAffixMods,
@@ -33,10 +35,17 @@ import {
   normalizeCardAffixStateV5,
   subAffixRankOrder,
 } from "./sub-affixes.ts";
-import { cardRegistry, sanctuaryBoostMs } from "../cards/index.ts";
+import {
+  SANCTUARY_DURATIONS_MS,
+  cardRegistry,
+  evaluateSanctuaryElapsedMs,
+  sanctuaryBoostMs,
+} from "../cards/index.ts";
 import {
   candyGrantForLevel,
   computeCardLevelById,
+  EGG_HATCH_EXP,
+  MASTER_EGG_SET,
   pheromonePacksForLevel,
   resolveCardConsumableCap,
   resolveCardLevelValue,
@@ -104,7 +113,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 3,
     needsTarget: "none",
-    effectLine: "清空全场定时卡牌冷却并立刻推进产出（高等级额外推进长耗时蓄力）",
+    effectLine: "当前出战定时卡牌冷却清空并推进一轮；高等级额外推进已装备长蓄力卡与已开始未破壳奇蛋",
     actionLabel: "时光回春",
     maxRepairMs: 12 * HOUR_MS,
   }),
@@ -134,7 +143,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 5,
     needsTarget: "none",
-    effectLine: "短时间内手动互动全部连续触发 2 次（用空可在回收屋恢复）",
+    effectLine: "短时间内，口袋、鱼塘等收获必定双倍，温养和寄信经验也翻倍",
     actionLabel: "精力爆发",
     maxRepairMs: 8 * HOUR_MS,
   }),
@@ -191,6 +200,7 @@ export function getConsumableSpec(cardId: string): ConsumableSpec | null {
 }
 
 export interface ConsumableBookState {
+  counters?: Record<string, number>;
   deck?: string[];
   activePresetId?: BookPresetId;
   presets?: Record<BookPresetId, BookPreset>;
@@ -453,8 +463,14 @@ export function useConsumableCard(
     random?: () => number;
     ownedCardIds?: Set<string> | string[];
     altCardIds?: Set<string> | string[];
+    /** Active Book! slots. Consumables may be used from hand, but their area effects only touch equipped cards. */
+    activeCardIds?: Set<string> | string[];
+    /** Live per-card production speed/capacity, used to reject no-op timer targets. */
+    widgetSpeeds?: Record<string, number>;
+    widgetCapacities?: Record<string, number>;
     collection?: Record<string, number>;
     growthMult?: number;
+    targetInsightMult?: number;
     effectiveLevel?: number;
   } = {},
 ): UseConsumableResult {
@@ -532,6 +548,27 @@ export function useConsumableCard(
     }
   }
 
+  // 033 only raises ranks that are already equipped. Resolve this before the
+  // stock lookup so a target with no effective affix cannot consume a cookie
+  // or leave behind a no-op overlay.
+  if (cardId === "033") {
+    const targetCard = targetId ? getCatalogCard(targetId) : null;
+    if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard)) {
+      throw Object.assign(new Error("请选择一张可入册卡牌服下荷尔蒙饼干"), { code: "INVALID_TARGET", status: 400 });
+    }
+    const targetHasAlt = altSet.has(targetId) || Boolean(bookState.catalogAltUnlocked?.includes(targetId));
+    const targetAffixes = normalizeCardAffixStateV5(bookState.v5Affixes?.[targetId] as never, targetHasAlt);
+    const hasUpgradeableAffix = targetAffixes.equipped.some((id) =>
+      targetAffixes.unlocked.some((affix) => affix.id === id && affix.rank !== "SS"),
+    );
+    if (!hasUpgradeableAffix) {
+      throw Object.assign(new Error("请选择一张至少有 1 条未达 SS 的已装备副词条卡牌，荷尔蒙饼干才会生效。"), {
+        code: "INVALID_AFFIX_TARGET",
+        status: 409,
+      });
+    }
+  }
+
   const subMods = evaluateCardSubAffixMods(bookState.v5Affixes?.[cardId] as never, altSet.has(cardId));
   const stock = ensureConsumableStock(bookState, cardId, {
     capacityBonus: subMods.capacityBonus,
@@ -563,27 +600,17 @@ export function useConsumableCard(
           status: 400,
         });
       }
+      const before = computeCardLevelById(targetId, Number(bookState.cardExp?.[targetId]) || 0);
+      if (before.maxed) {
+        throw Object.assign(new Error("这张卡已满级，请选择另一张卡喂糖。"), { code: "INVALID_EXP_TARGET", status: 409 });
+      }
       const candy = candyGrantForLevel(effectiveLv);
       const rolledBase = candy.base + (candy.bonusChance > 0 && random() < candy.bonusChance ? 1 : 0);
-      const targetSub = evaluateCardSubAffixMods(bookState.v5Affixes?.[targetId] as never, altSet.has(targetId));
-      const gain = Math.max(1, Math.round(rolledBase * targetSub.growthMult * (Number(ctx.growthMult) || 1)));
-      if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
-      const prev = Math.max(0, Math.floor(Number(bookState.cardExp[targetId]) || 0));
-      const targetIsEgg = hasCardTag(targetId, "egg");
-      const beforeLv = computeCardLevelById(targetId, prev).level;
-      const next = prev + gain;
-      const afterLv = computeCardLevelById(targetId, next).level;
-      bookState.cardExp[targetId] = next;
-      if (targetIsEgg && targetId !== "007") {
-        if (!bookState.widgets) bookState.widgets = {};
-        const eggWidget = bookState.widgets[targetId] || { cardId: targetId, progress: 0, accrualAt: now, cooldownUntil: 0 };
-        eggWidget.progress = Math.min(12, Math.max(Number(eggWidget.progress) || 0, Math.min(12, next)));
-        if (eggWidget.progress >= 12) {
-          eggWidget.cooldownUntil = 0;
-          if (next >= 12) eggWidget.hatched = true;
-        }
-        bookState.widgets[targetId] = eggWidget;
-      }
+      const insight = ctx.targetInsightMult ??
+        evaluateCardSubAffixMods(bookState.v5Affixes?.[targetId] as never, altSet.has(targetId)).growthMult;
+      const gain = carryExperience(bookState, targetId, rolledBase, insight * (Number(ctx.growthMult) || 1));
+      const beforeLv = before.level;
+      const afterLv = creditCardExperience(bookState, targetId, gain).level;
       expAwards.push({ cardId: targetId, amount: gain, leveledUp: afterLv > beforeLv, newLevel: afterLv });
       const tName = getCatalogCard(targetId)?.name || targetId;
       statusText = `喂食黄莺糖，「${tName}」经验 +${gain}${afterLv > beforeLv ? `，升至 Lv.${afterLv}！` : ""}`;
@@ -634,7 +661,6 @@ export function useConsumableCard(
       break;
     }
     case "065": {
-      if (!bookState.widgets || typeof bookState.widgets !== "object") bookState.widgets = {};
       const shortAccrualBoostMs: Record<string, number> = {
         "022": 5 * MIN_MS,
         "046": 6 * MIN_MS,
@@ -650,13 +676,116 @@ export function useConsumableCard(
         "059": 10 * MIN_MS,
       };
       const longBoostPct = Math.max(0, Math.round(resolveCardLevelValue("065", effectiveLv, 0)));
-      const ids = new Set<string>([
-        ...Object.keys(bookState.widgets),
-        ...(Array.isArray(bookState.deck) ? bookState.deck.map(String) : []),
-      ]);
+      const activeIds = new Set<string>(
+        Array.from(
+          ctx.activeCardIds ?? (Array.isArray(bookState.deck) ? bookState.deck : []),
+          String,
+        ),
+      );
+      const speedOf = (wid: string) => Math.max(0.5, Number(ctx.widgetSpeeds?.[wid]) || 1);
+      const canAdvance = (wid: string): boolean => {
+        if (wid === "065" || !activeIds.has(wid)) return false;
+        const w = bookState.widgets?.[wid];
+        const speed = speedOf(wid);
+
+        if (wid === "004") {
+          const meter = bookState.altMeter;
+          const max = Math.max(1, Math.floor(Number(meter?.max) || 100));
+          const value = Math.max(0, Math.min(max, Math.floor(Number(meter?.value) || 0)));
+          const anchor = Number(meter?.lastAccrualAt);
+          const live = value + (Number.isFinite(anchor) && anchor > 0
+            ? Math.max(0, now - anchor) / MIN_MS * 2 * speed
+            : 0);
+          const burstActive = (bookState.activeOverlays || []).some(
+            (overlay) => overlay.kind === "spring_alt_burst" && (!overlay.expiresAt || overlay.expiresAt > now),
+          );
+          return !burstActive && live < max;
+        }
+
+        // The two sanctuary-only helpers (029/036) use arrival/repair anchors;
+        // the old generic pausedElapsedMs write never advanced either one.
+        if (PAUSE_PRESERVE_CARD_IDS.has(wid)) {
+          if (MASTER_EGG_SET.has(wid)) {
+            const progress = eggProgressOf(bookState, wid, w);
+            return Boolean(
+              longBoostPct > 0 &&
+              w &&
+              !w.hatched &&
+              progress > 0 &&
+              progress < EGG_HATCH_EXP,
+            );
+          }
+          const duration = SANCTUARY_DURATIONS_MS[wid];
+          if (!duration || !w || longBoostPct <= 0) return false;
+          const elapsed = evaluateSanctuaryElapsedMs({
+            now,
+            anchor: Number(w.accrualAt) || now,
+            pausedElapsedMs: Number(w.custom?.pausedElapsedMs) || 0,
+            effectiveSpeed: speed,
+          });
+          return elapsed > 0 && elapsed < duration;
+        }
+
+        // A cooldown card must have a real started entry; do not create a
+        // blank entry solely because it is equipped.
+        if (!w) return false;
+        if ((Number(w.cooldownUntil) || 0) > now) return true;
+        const stepMs = shortAccrualBoostMs[wid];
+        if (!stepMs) return false;
+        const interval = Math.max(1_000, Math.round(stepMs / speed));
+        const anchor = Number(w.accrualAt) || now;
+        const elapsed = Math.max(0, now - anchor);
+        if (wid === "003" || wid === "023") return elapsed < interval;
+        if (wid === "006") {
+          const staged = Number((w.custom?.stagedValue as { units?: unknown } | undefined)?.units) || 0;
+          return Math.max(Number(w.charges) || 0, staged) + Math.floor(elapsed / interval) < 6;
+        }
+        if (wid === "008") {
+          const fish = Math.max(0, Math.floor(Number(w.custom?.fishCount) || 0));
+          if (fish <= 0) return false;
+          const staged = Number((w.custom?.stagedValue as { units?: unknown } | undefined)?.units) || 0;
+          return fish + Math.max(0, staged) + Math.floor(elapsed / interval) * 2 < 24;
+        }
+        if (wid === "059") {
+          const stored = Math.min(20, Math.floor((Number(w.custom?.storedMin) || 0) + elapsed / (2 * MIN_MS)));
+          return stored < 20;
+        }
+        if (cardRegistry.isChargeAccrualCard(wid)) {
+          const cap = Math.max(1, Number(ctx.widgetCapacities?.[wid]) || 3);
+          const pending = readChargeAccrualLedger(w)?.units || 0;
+          return pending + Math.max(0, Math.floor(Number(w.charges) || 0)) + Math.floor(elapsed / interval) < cap;
+        }
+        return false;
+      };
+      const ids = new Set<string>([...activeIds].filter(canAdvance));
+      // Journey story rewards use this primitive outside the Book! widget
+      // route (there is no activeCardIds context). They still consume a real
+      // potion for the story, while a Book! click always supplies the active
+      // set and must refuse a no-op.
+      if (ids.size === 0 && ctx.activeCardIds !== undefined) {
+        throw Object.assign(new Error("当前出战没有可回春的定时卡牌或未完成长蓄力。"), {
+          code: "NO_REVIVE_TARGET",
+          status: 409,
+        });
+      }
+      if (!bookState.widgets || typeof bookState.widgets !== "object") bookState.widgets = {};
       for (const wid of ids) {
         if (wid === "065") continue;
         if (PAUSE_PRESERVE_CARD_IDS.has(wid)) {
+          // Master Eggs are manual 12-cell meters, not sanctuary clocks. Only a
+          // started, equipped, unhatched egg receives the fractional cell push;
+          // keeping the fraction in `progress` lets repeated potions add up.
+          if (MASTER_EGG_SET.has(wid)) {
+            const egg = bookState.widgets[wid];
+            const currentProgress = eggProgressOf(bookState, wid, egg);
+            if (!egg || egg.hatched || currentProgress <= 0 || currentProgress >= EGG_HATCH_EXP || longBoostPct <= 0) continue;
+            const nextProgress = Number(Math.min(
+              EGG_HATCH_EXP,
+              currentProgress + (EGG_HATCH_EXP * longBoostPct) / 100,
+            ).toFixed(6));
+            egg.progress = nextProgress;
+            continue;
+          }
           if (longBoostPct > 0) {
             const w = bookState.widgets[wid] || {
               cardId: wid,
@@ -702,8 +831,8 @@ export function useConsumableCard(
       }
       statusText =
         longBoostPct > 0
-          ? `服下魔女的回春药：全场定时卡牌冷却清空并推进一轮，同时推进长耗时蓄力 +${longBoostPct}%！`
-          : "服下魔女的回春药：全场定时卡牌冷却清空并立刻推进一轮！";
+          ? `服下魔女的回春药：当前出战定时卡牌冷却清空并推进一轮，已装备长蓄力卡与已开始未破壳奇蛋进度 +${longBoostPct}%！`
+          : "服下魔女的回春药：当前出战定时卡牌冷却清空并立刻推进一轮！";
       break;
     }
     case "066": {
@@ -779,12 +908,12 @@ export function useConsumableCard(
         id: "elder-vigor-burst",
         cardId: "068",
         kind: "vigor_double_trigger",
-        label: "精力爆发 · 互动双倍",
-        detail: `${minutes} 分钟内所有手动桌面互动连续触发 2 次`,
+        label: "精力爆发 · 收获双倍",
+        detail: `${minutes} 分钟内，口袋、鱼塘等收获必定双倍，温养和寄信经验也翻倍`,
         accent: "coral",
         expiresAt: now + minutes * MIN_MS,
       });
-      statusText = `服下精力增强药：${minutes} 分钟内所有手动集卡册互动触发双倍！`;
+      statusText = `精力增强药生效！接下来 ${minutes} 分钟，口袋、鱼塘等收获必定双倍，温养和寄信经验也翻倍。`;
       break;
     }
     case "070": {
@@ -838,8 +967,103 @@ export function useConsumableCard(
       break;
     }
     case "092": {
-      if (!targetId || PASSIVE_DECK_CARD_IDS.has(targetId) || isConsumableCard(targetId)) {
-        throw Object.assign(new Error("请选择一张正在蓄力或冷却的集卡册主动秘宝卡"), {
+      const targetCard = targetId ? getCatalogCard(targetId) : null;
+      const activeIds = new Set<string>(
+        Array.from(ctx.activeCardIds ?? (Array.isArray(bookState.deck) ? bookState.deck : []), String),
+      );
+      const targetEntry = targetId ? bookState.widgets?.[targetId] : undefined;
+      const targetSpeed = Math.max(0.5, Number(ctx.widgetSpeeds?.[targetId || ""]) || 1);
+      const shortCycleMs: Record<string, number> = {
+        ...cardRegistry.deriveShortAccrualIntervals(),
+        "006": 4 * MIN_MS,
+        "008": 4 * MIN_MS,
+        "003": 6 * MIN_MS,
+        "023": 8 * MIN_MS,
+        "059": 10 * MIN_MS,
+      };
+      const canAdvanceTarget = Boolean(
+        targetId &&
+        targetCard &&
+        ownedSet.has(targetId) &&
+        activeIds.has(targetId) &&
+        targetId !== cardId &&
+        targetCard.type !== "gm" &&
+        targetCard.type !== "spell" &&
+        !PASSIVE_DECK_CARD_IDS.has(targetId) &&
+        !isConsumableCard(targetId) &&
+        (
+          targetId === "004"
+            ? (() => {
+                const meter = bookState.altMeter;
+                const max = Math.max(1, Math.floor(Number(meter?.max) || 100));
+                const value = Math.max(0, Math.min(max, Math.floor(Number(meter?.value) || 0)));
+                const anchor = Number(meter?.lastAccrualAt);
+                const live = value + (Number.isFinite(anchor) && anchor > 0
+                  ? Math.max(0, now - anchor) / MIN_MS * 2 * targetSpeed
+                  : 0);
+                const burstActive = (bookState.activeOverlays || []).some(
+                  (overlay) => overlay.kind === "spring_alt_burst" && (!overlay.expiresAt || overlay.expiresAt > now),
+                );
+                return !burstActive && live < max;
+              })()
+            : targetId === "029"
+              ? Boolean(targetEntry?.custom?.reservedCardId && Number(targetEntry.custom.arriveAt) > now)
+              : targetId === "036"
+                ? Boolean(targetEntry?.custom?.repairTargetId && Number(targetEntry.custom.repairUntil) > now)
+                : PAUSE_PRESERVE_CARD_IDS.has(targetId)
+                  ? (() => {
+                      if (MASTER_EGG_SET.has(targetId)) {
+                        const progress = eggProgressOf(bookState, targetId, targetEntry);
+                        return !targetEntry?.hatched && progress > 0 && progress < EGG_HATCH_EXP;
+                      }
+                      if (!targetEntry) return false;
+                      const duration = SANCTUARY_DURATIONS_MS[targetId];
+                      if (!duration) return false;
+                      const elapsed = evaluateSanctuaryElapsedMs({
+                        now,
+                        anchor: Number(targetEntry.accrualAt) || now,
+                        pausedElapsedMs: Number(targetEntry.custom?.pausedElapsedMs) || 0,
+                        effectiveSpeed: targetSpeed,
+                      });
+                      return elapsed > 0 && elapsed < duration;
+                    })()
+                  : (() => {
+                      if (!targetEntry) return false;
+                      if ((Number(targetEntry.cooldownUntil) || 0) > now) return true;
+                      const baseInterval = shortCycleMs[targetId];
+                      if (!baseInterval) return false;
+                      const interval = Math.max(1_000, Math.round(baseInterval / targetSpeed));
+                      const anchor = Number(targetEntry.accrualAt) || now;
+                      const elapsed = Math.max(0, now - anchor);
+                      if (targetId === "003" || targetId === "023") return elapsed < interval;
+                      if (targetId === "006") {
+                        const staged = Number((targetEntry.custom?.stagedValue as { units?: unknown } | undefined)?.units) || 0;
+                        return Math.max(Number(targetEntry.charges) || 0, staged) + Math.floor(elapsed / interval) < 6;
+                      }
+                      if (targetId === "008") {
+                        const fish = Math.max(0, Math.floor(Number(targetEntry.custom?.fishCount) || 0));
+                        const staged = Number((targetEntry.custom?.stagedValue as { units?: unknown } | undefined)?.units) || 0;
+                        return fish > 0 && fish + Math.max(0, staged) + Math.floor(elapsed / interval) * 2 < 24;
+                      }
+                      if (targetId === "059") {
+                        const stored = Math.min(20, Math.floor((Number(targetEntry.custom?.storedMin) || 0) + elapsed / (2 * MIN_MS)));
+                        return stored < 20;
+                      }
+                      if (SHORT_YIELD_CARD_IDS.has(targetId) && cardRegistry.isChargeAccrualCard(targetId)) {
+                        const cap = Math.max(1, Number(ctx.widgetCapacities?.[targetId]) || 3);
+                        const pending = readChargeAccrualLedger(targetEntry)?.units || 0;
+                        return pending + Math.max(0, Math.floor(Number(targetEntry.charges) || 0)) + Math.floor(elapsed / interval) < cap;
+                      }
+                      return false;
+                    })()
+        ),
+      );
+      if (
+        !targetId ||
+        !targetCard ||
+        !canAdvanceTarget
+      ) {
+        throw Object.assign(new Error("请选择一张已出战、已开始且仍有未完成蓄力或冷却的主动卡牌"), {
           code: "INVALID_TARGET",
           status: 400,
         });
@@ -879,12 +1103,16 @@ export function useConsumableCard(
         const boostMs = sanctuaryBoostMs(targetId, boostRatio);
         custom.pausedElapsedMs = (Number(custom.pausedElapsedMs) || 0) + boostMs;
         if (targetId >= "037" && targetId <= "045") {
-          const eggSteps = Math.max(4, Math.round(12 * boostRatio));
-          w.progress = Math.min(12, (Number(w.progress) || 0) + eggSteps);
-          if (w.progress >= 12) w.cooldownUntil = 0;
+          const eggSteps = Math.max(4, Math.round(EGG_HATCH_EXP * boostRatio));
+          const before = eggProgressOf(bookState, targetId, w);
+          w.progress = Math.min(EGG_HATCH_EXP, before + eggSteps);
+          const gained = Number((w.progress - before).toFixed(3));
+          if (w.progress >= EGG_HATCH_EXP) w.cooldownUntil = 0;
+          statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」奇蛋孵化进度快进 +${gained}/${EGG_HATCH_EXP} 格！`;
+        } else {
+          statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」蓄力进度快进 +${boostPct}%！`;
         }
         w.custom = custom;
-        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」蓄力进度快进 +${boostPct}%！`;
       } else {
         w.cooldownUntil = 0;
         const shortCycleMs: Record<string, number> = {

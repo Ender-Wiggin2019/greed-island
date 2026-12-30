@@ -11,12 +11,8 @@ import Dialog from "./Dialog";
 import { Coin } from "./Pack";
 import { computePocketState, STARTER_CARD_ID, TORAEMON_POCKET } from "../game-rules";
 import { basePagesFor } from "../book-engine";
-import { levelValue } from "../domain/card-level-values.ts";
-import {
-  effectiveShortAccrualIntervalMs,
-  evaluateActiveBuffs,
-  evaluateWidgetViews,
-} from "../domain/widgets-engine.ts";
+import { pocketQuote } from "../domain/production-preview.ts";
+import { evaluateActiveBuffs } from "../domain/widgets-engine.ts";
 import { thumbURL } from "../game";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound";
@@ -46,39 +42,10 @@ export function getLivePocket(session, now, opts = {}) {
         walletCoins: Number(opts?.walletCoins ?? session?.coins) || 0,
       };
       const buffEval = evaluateActiveBuffs(bookState, ctx);
-      const slot022 = buffEval.pipeline.byCardId.get(STARTER_CARD_ID);
-      const [view022] = evaluateWidgetViews(bookState, { ...ctx, cardIds: [STARTER_CARD_ID] });
-      const active = Boolean(slot022?.active && view022);
-      const intervalMs = effectiveShortAccrualIntervalMs(STARTER_CARD_ID, bookState, buffEval, altSet);
-      const maxCharges = Math.max(1, Number(view022?.maxCharges) || TORAEMON_POCKET.maxCharges);
-      const unitBase = levelValue(STARTER_CARD_ID, slot022?.effectiveLevel ?? 1);
-      const unitMult = slot022?.effectiveMult ?? 1;
-      const vigorMult = buffEval.doubleTriggerChance >= 1 ? 2 : 1;
-      const coinsPerCharge = Math.max(1, Math.round(unitBase * unitMult * buffEval.treasuryCoinMult * vigorMult));
-      const charges = active ? Math.max(0, Math.min(maxCharges, Number(view022?.charges) || 0)) : 0;
-      const isFull = active && charges >= maxCharges;
-      const nextInMs = active && !isFull ? Math.max(0, Number(view022?.etaMs) || 0) : 0;
-      const claimableCoins = active
-        ? charges > 0 && view022?.previewCoins != null
-          ? Math.max(0, Math.round(Number(view022.previewCoins)))
-          : charges * coinsPerCharge
-        : 0;
-      const starterUnlocked = Boolean(base?.starterUnlocked ?? session?.starterClaimed ?? active);
+      const live = pocketQuote(bookState, ctx, buffEval);
       return {
-        unlocked: active,
-        cardId: STARTER_CARD_ID,
-        charges,
-        maxCharges,
-        coinsPerCharge,
-        claimableCoins,
-        maxCoins: maxCharges * coinsPerCharge,
-        intervalMs,
-        isFull,
-        nextInMs,
-        nextChargeAt: active && !isFull && nextInMs > 0 ? new Date(Number(now) + nextInMs).toISOString() : null,
-        pocketAccrualAt: null,
-        starterUnlocked,
-        activeInBook: active,
+        ...live,
+        starterUnlocked: Boolean(base?.starterUnlocked ?? session?.starterClaimed ?? live.unlocked),
       };
     } catch {
       /* fall back to legacy snapshot below */
@@ -141,7 +108,7 @@ function PocketSlots({ pocket, compact = false }) {
             }
             title={
               filled
-                ? t("第 {idx} 份 · 已存 +{coins} 金币", { idx: idx + 1, coins: pocket.coinsPerCharge })
+                ? t("第 {idx} 份已存好", { idx: idx + 1 })
                 : charging
                   ? t("积蓄中 · 剩余 {time}", { time: formatPocketTime(pocket.nextInMs) })
                   : t("空腹袋位")
@@ -155,7 +122,7 @@ function PocketSlots({ pocket, compact = false }) {
               />
             )}
             <span className="pocket-orb-inner">
-              {filled ? `+${pocket.coinsPerCharge}` : idx + 1}
+              {filled ? <CheckCircle2 size={compact ? 11 : 14} aria-hidden="true" /> : idx + 1}
             </span>
           </div>
         );
@@ -174,7 +141,7 @@ export function ToraemonPocketBar({
   onVisitCard,
   onOpenStarter,
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [pulse, setPulse] = useState(false);
 
   useEffect(() => {
@@ -216,7 +183,7 @@ export function ToraemonPocketBar({
 
   const variant = toraemonVariant === "alt" ? "alt" : "normal";
   const hasCoins = pocket.charges > 0;
-  const minsPerCharge = Math.max(1, Math.round(pocket.intervalMs / 60000));
+  const minsPerCharge = Number((pocket.intervalMs / 60000).toFixed(2));
 
   // Coins burst out of the claim button (sounds come from the coin-fx layer).
   async function handleClaim(event) {
@@ -265,7 +232,7 @@ export function ToraemonPocketBar({
               </em>
             )}
             <span className="td-rule-pill">
-              {t("每 {mins} 分钟 +{coins} 金币 · 上限 {max} 次", { mins: minsPerCharge, coins: pocket.coinsPerCharge, max: pocket.maxCharges })}
+              {t("每 {mins} 分钟约 {coins} 金币 · 可存 {max} 份", { mins: minsPerCharge, coins: pocket.coinsPerCharge, max: pocket.maxCharges })}
             </span>
           </div>
 
@@ -276,35 +243,10 @@ export function ToraemonPocketBar({
                 <b className="td-full-warn">
                   {t("腹袋已存满（{coins} 金币）· 领取后继续产出", { coins: pocket.claimableCoins })}
                 </b>
-              ) : hasCoins ? (
-                lang === "en" ? (
-                  <>
-                    Stored <b>{pocket.claimableCoins}</b> coins · +{pocket.coinsPerCharge} in{" "}
-                    <time>{formatPocketTime(pocket.nextInMs)}</time>
-                  </>
-                ) : lang === "ja" ? (
-                  <>
-                    貯蓄 <b>{pocket.claimableCoins}</b> コイン ·{" "}
-                    <time>{formatPocketTime(pocket.nextInMs)}</time> 後に +{pocket.coinsPerCharge}
-                  </>
-                ) : (
-                  <>
-                    已存 <b>{pocket.claimableCoins}</b> 金币 ·{" "}
-                    <time>{formatPocketTime(pocket.nextInMs)}</time> 后再 +{pocket.coinsPerCharge}
-                  </>
-                )
-              ) : lang === "en" ? (
-                <>
-                  Accruing · +{pocket.coinsPerCharge} coins in <time>{formatPocketTime(pocket.nextInMs)}</time>
-                </>
-              ) : lang === "ja" ? (
-                <>
-                  貯蓄中 · <time>{formatPocketTime(pocket.nextInMs)}</time> 後に +{pocket.coinsPerCharge} コイン受取可
-                </>
               ) : (
                 <>
-                  腹袋积蓄中 · <time>{formatPocketTime(pocket.nextInMs)}</time> 后可领 +
-                  {pocket.coinsPerCharge} 金币
+                  {hasCoins && <b>{t("已存 {coins} 金币", { coins: pocket.claimableCoins })} · </b>}
+                  {t("下次产出倒计时 {time}", { time: formatPocketTime(pocket.nextInMs) })}
                 </>
               )}
             </span>
@@ -368,7 +310,7 @@ export function ToraemonPocketCardPanel({
   if (!pocket?.unlocked) return null;
 
   const hasCoins = pocket.charges > 0;
-  const minsPerCharge = Math.max(1, Math.round(pocket.intervalMs / 60000));
+  const minsPerCharge = Number((pocket.intervalMs / 60000).toFixed(2));
 
   async function handleClaim(event) {
     if (claiming || !hasCoins) return;
@@ -393,11 +335,10 @@ export function ToraemonPocketCardPanel({
       <p className="tcp-note">
         {claimedCoins != null
           ? t("✦ 从脱拉A梦的四次元腹袋取出了 +{coins} 金币！", { coins: claimedCoins })
-          : t("脱拉A梦每隔 {mins} 分钟会在腹袋里为你攒下 {per} 金币，最多储存 {max} 次（上限 {maxCoins} 金币）。记得常回来找它领取！", {
+          : t("新攒每份约 {per} 金币，每 {mins} 分钟一份，可存 {max} 份。换阵前攒下的部分保留原来的价值。", {
               mins: minsPerCharge,
               per: pocket.coinsPerCharge,
               max: pocket.maxCharges,
-              maxCoins: pocket.maxCoins,
             })}
       </p>
 
@@ -438,7 +379,7 @@ export function ToraemonWalletDialog({
   const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const variant = toraemonVariant === "alt" ? "alt" : "normal";
   const hasCoins = Boolean(pocket?.unlocked && pocket.charges > 0);
-  const minsPerCharge = Math.max(1, Math.round((pocket?.intervalMs || 300_000) / 60000));
+  const minsPerCharge = Number(((pocket?.intervalMs || 300_000) / 60000).toFixed(2));
 
   async function handleClaim(event) {
     if (claiming || !hasCoins) return;
@@ -464,11 +405,10 @@ export function ToraemonWalletDialog({
             <div>
               <strong>{t("A-22 脱拉A梦 · 四次元腹袋")}</strong>
               <p>
-                {t("每 {mins} 分钟为你攒下 {per} 金币，腹袋最多存 {max} 次（上限 {maxCoins} 金币），需亲自找它领取。", {
+                {t("新攒每份约 {per} 金币，每 {mins} 分钟一份，可存 {max} 份。换阵前攒下的部分保留原来的价值。", {
                   mins: minsPerCharge,
                   per: pocket.coinsPerCharge,
                   max: pocket.maxCharges,
-                  maxCoins: pocket.maxCoins,
                 })}
               </p>
             </div>

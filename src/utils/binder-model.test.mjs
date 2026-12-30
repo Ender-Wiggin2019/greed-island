@@ -10,7 +10,8 @@ import {
   paginate,
 } from "../components/book/binder-model.js";
 import { LONG_YIELD_CARD_IDS, SHORT_YIELD_CARD_IDS, TIMED_YIELD_CARD_IDS } from "../domain/card-tags.ts";
-import { WIDGET_MANIFESTS } from "../domain/widgets-engine.ts";
+import { evaluateBookDeck } from "../book-engine.js";
+import { evaluateWidgetViews, WIDGET_MANIFESTS } from "../domain/widgets-engine.ts";
 
 const slots = catalog.filter((c) => c.type === "slot");
 const [mine, theirs] = slots;
@@ -108,4 +109,35 @@ test("binder timed-yield tags follow widget manifests and include passive Sleepi
   assert.equal(TIMED_YIELD_CARD_IDS.has("047"), true, "047 speeds timed and long-cycle production");
   assert.equal(SHORT_YIELD_CARD_IDS.has("047"), false);
   assert.equal(LONG_YIELD_CARD_IDS.has("047"), false);
+});
+
+test("the binder, dock and workbench distinguish fractional warmth, a ready egg and a hatched egg", () => {
+  const id = "037";
+  const cards = catalog.filter(card => card.id === id);
+  const owned = new Map([[id + "-normal", 1]]);
+  const ownedCardIds = new Set([id]);
+  const catalogById = new Map([[id, cards[0]]]);
+  for (const [progress, exp, hatched] of [[5.48, 5, false], [12, 5, false], [12, 12, true]]) {
+    const state = {
+      schemaVersion: 6, deck: [id], cardExp: { [id]: exp },
+      widgets: { [id]: { cardId: id, hatched, progress } },
+    };
+    const card = buildBinderEntries({ ...state, cards, owned })[0];
+    const slot = evaluateBookDeck({ bookState: state, catalogById, ownedCardIds }).slots[0];
+    const widget = evaluateWidgetViews(state, { ownedCardIds, now: 1_800_000_000_000 }).find(view => view.cardId === id);
+    for (const g of [card.growth, slot.growth]) {
+      assert.equal(g.awakened, hatched);
+      assert.equal(g.exp, progress);
+    }
+    if (hatched) {
+      assert.match(card.primary.effectLine, /全队提速/);
+      assert.match(slot.exclusiveAffix.text, /全队提速/);
+      assert.equal(widget.actionLabel, "已觉醒");
+    } else {
+      assert.doesNotMatch(card.primary.effectLine, /全队提速/);
+      assert.doesNotMatch(slot.exclusiveAffix.text, /全队提速/);
+      assert.equal(widget.progressLabel, progress + "/12");
+      assert.equal(widget.actionLabel, progress === 12 ? "破壳" : "温养");
+    }
+  }
 });

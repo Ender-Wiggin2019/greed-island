@@ -12,6 +12,7 @@
  *     is cleared atomically on claim without truncating legitimate storage.
  * ============================================================================ */
 
+import { productionStrength } from "../../../domain/effect-scaling.ts";
 import type {
   CardDefinition,
   ChargeAccrualBuffView,
@@ -22,6 +23,10 @@ import type {
   WidgetInteractionResult,
   WidgetStateEntry,
 } from "../../../domain/types.ts";
+import {
+  clearChargeAccrualLedger,
+  readChargeAccrualLedger,
+} from "../../../domain/accrual-ledger.ts";
 
 export interface AccrualSnapshotInput {
   readonly now: number;
@@ -87,6 +92,55 @@ export function computePostClaimAnchor(opts: {
   return opts.now - (Math.max(0, opts.elapsedMs) % Math.max(1, opts.intervalMs));
 }
 
+interface AccrualClaimSplit {
+  readonly totalUnits: number;
+  readonly claimUnits: number;
+  /** Old-layout units consumed by this claim. */
+  readonly pendingClaimUnits: number;
+  /** Current-layout units consumed by this claim. */
+  readonly liveClaimUnits: number;
+  readonly pendingClaimCoins: number;
+  readonly liveClaimCoins: number;
+  readonly liveRemainderUnits: number;
+}
+
+/**
+ * Combines old-layout fractional output with current-layout progress without
+ * making a half-charge independently claimable.  Current progress is consumed
+ * first so a full current storage cap never turns into a new over-cap cycle;
+ * any old-layout remainder stays in the value ledger.
+ */
+function splitAccrualClaim(opts: {
+  pendingUnits: number;
+  pendingCoins: number;
+  liveUnits: number;
+  liveCoinPerUnit: number;
+}): AccrualClaimSplit {
+  const pendingUnits = Math.max(0, Number(opts.pendingUnits) || 0);
+  const pendingCoins = Math.max(0, Number(opts.pendingCoins) || 0);
+  const liveUnits = Math.max(0, Number(opts.liveUnits) || 0);
+  const liveCoinPerUnit = Math.max(0, Number(opts.liveCoinPerUnit) || 0);
+  const totalUnits = pendingUnits + liveUnits;
+  const claimUnits = Math.floor(totalUnits + 1e-9);
+  const liveClaimUnits = Math.min(liveUnits, claimUnits);
+  const pendingClaimUnits = Math.min(
+    pendingUnits,
+    Math.max(0, claimUnits - liveClaimUnits),
+  );
+  const pendingClaimCoins = pendingUnits > 0
+    ? pendingCoins * (pendingClaimUnits / pendingUnits)
+    : 0;
+  return {
+    totalUnits,
+    claimUnits,
+    pendingClaimUnits,
+    liveClaimUnits,
+    pendingClaimCoins,
+    liveClaimCoins: liveClaimUnits * liveCoinPerUnit,
+    liveRemainderUnits: Math.max(0, liveUnits - liveClaimUnits),
+  };
+}
+
 export function computeChargeAccrualCapacity(
   def: CardDefinition,
   buffs: Pick<ChargeAccrualBuffView, "storageCapBonus" | "activeSlotCount">,
@@ -138,38 +192,60 @@ export function evaluateChargeAccrualView(
     mutating: false,
   });
 
-  const ready = snap.units > 0;
-  const rawPreviewCoins = ready
-    ? Math.round(snap.units * unitCoins * ctx.effectiveMult * ctx.buffs.treasuryCoinMult * ctx.previewProcMult)
+  const ledger = readChargeAccrualLedger(ctx.entry);
+  const pendingUnits = ledger?.units || 0;
+  const pendingCoins = ledger?.coins || 0;
+  // Old-layout value occupies the same storage budget.  A swap cannot create
+  // a second full warehouse while its first one remains unclaimed.
+  const liveCapacity = Math.max(0, ctx.maxCharges - pendingUnits);
+  const liveUnits = Math.min(
+    liveCapacity,
+    Math.max(0, Math.floor(Number(ctx.entry.charges) || 0) + snap.elapsedMs / intervalMs),
+  );
+  const liveCoinPerUnit = unitCoins * productionStrength(ctx.effectiveMult, ctx.buffs.treasuryCoinMult, true, ctx.buffs.treasuryPenalty);
+  const split = splitAccrualClaim({ pendingUnits, pendingCoins, liveUnits, liveCoinPerUnit });
+  const rawPreviewBase = split.claimUnits > 0
+    ? split.pendingClaimCoins + split.liveClaimCoins
     : undefined;
+  const rawPreviewCoins = rawPreviewBase != null && rawPreviewBase > 0
+    ? Math.round(rawPreviewBase * ctx.previewProcMult)
+    : undefined;
+  const ready = split.claimUnits > 0 && rawPreviewCoins != null && rawPreviewCoins > 0;
   const previewCoins = rawPreviewCoins;
   const coinNote = ctx.formatCoinNote(previewCoins, ctx.vigorActive);
+  const displayCharges = Math.max(0, Math.floor(split.totalUnits + 1e-9));
 
   const statusLine = cfg.formatStatusLine
     ? cfg.formatStatusLine({
         cardId: def.id,
-        charges: snap.units,
-        maxCharges: ctx.maxCharges,
+        charges: displayCharges,
+        maxCharges: Math.max(ctx.maxCharges, displayCharges),
         ready,
         coinNote,
         buffs: ctx.buffs,
       })
-    : snap.units >= ctx.maxCharges
+    : split.totalUnits >= ctx.maxCharges
       ? `存满了 · ${coinNote}`
       : ready
-        ? `攒了 ${snap.units} 份 · ${coinNote}`
+        ? `攒了 ${displayCharges} 份 · ${coinNote}`
         : "正在攒第一份";
 
   return {
     manifest,
-    charges: snap.units,
-    maxCharges: ctx.maxCharges,
-    progressRatio: snap.progressRatio,
-    progressLabel: `${snap.units}/${ctx.maxCharges}`,
+    charges: displayCharges,
+    // A smaller layout never destroys storage that was earned before the swap.
+    maxCharges: Math.max(ctx.maxCharges, displayCharges),
+    progressRatio: split.totalUnits >= ctx.maxCharges
+      ? 1
+      : Math.max(0, Math.min(1, split.totalUnits / ctx.maxCharges)),
+    progressLabel: `${displayCharges}/${Math.max(ctx.maxCharges, displayCharges)}`,
     ready,
     status: ready ? "ready" : "running",
     statusLine,
-    etaMs: snap.etaMs,
+    // A ready unit can coexist with a running second unit. Display its ETA too.
+    etaMs: displayCharges >= ctx.maxCharges
+      ? 0
+      : Math.max(0, Math.ceil((displayCharges + 1 - split.totalUnits) * intervalMs - 1e-6)),
     rawPreviewCoins,
     previewCoins,
   };
@@ -202,10 +278,26 @@ export function executeChargeAccrualClaim(
     intervalMs,
     maxUnits: ctx.maxCharges,
   });
-  if (snap.units <= 0) {
+  const ledger = readChargeAccrualLedger(ctx.entry);
+  const pendingUnits = ledger?.units || 0;
+  const pendingCoins = ledger?.coins || 0;
+  const baseUnits = Math.max(0, Math.floor(Number(ctx.entry.charges) || 0));
+  const liveCapacity = Math.max(0, ctx.maxCharges - pendingUnits);
+  const liveUnits = Math.min(liveCapacity, baseUnits + snap.elapsedMs / intervalMs);
+  const unitsOnlySplit = splitAccrualClaim({
+    pendingUnits,
+    pendingCoins,
+    liveUnits,
+    liveCoinPerUnit: 0,
+  });
+  if (unitsOnlySplit.claimUnits <= 0) {
     throw Object.assign(new Error("产出仍在积蓄中，请稍候领取。"), { code: "NO_CHARGES", status: 409 });
   }
 
+  // Keep the normal mutating hook semantics (069's streak, 046's status note)
+  // even when this claim consists only of an old-layout ledger.  Its current
+  // unit value is used only for live units; ledger coins already carry the old
+  // layout's effective multiplier and treasury value.
   const { unitCoins, statusSuffix } = cfg.computeUnitCoins({
     cardId: def.id,
     effectiveLevel: ctx.effectiveLevel,
@@ -216,26 +308,41 @@ export function executeChargeAccrualClaim(
     mutating: true,
   });
 
-  const coins = Math.round(snap.units * unitCoins * ctx.effectiveMult * ctx.buffs.treasuryCoinMult * ctx.procMult);
+  const liveCoinPerUnit = unitCoins * productionStrength(ctx.effectiveMult, ctx.buffs.treasuryCoinMult, true, ctx.buffs.treasuryPenalty);
+  const split = splitAccrualClaim({ pendingUnits, pendingCoins, liveUnits, liveCoinPerUnit });
+  const claimCoinMult = Math.max(0.01, Number(cfg.claimCoinMult?.({ payload: ctx.payload })) || 1);
+  const coins = Math.round((split.liveClaimCoins + split.pendingClaimCoins * claimCoinMult) * ctx.procMult);
+  if (coins <= 0) {
+    throw Object.assign(new Error("产出仍在积蓄中，请稍候领取。"), { code: "NO_CHARGES", status: 409 });
+  }
+  const accrued = split.claimUnits;
   if (ctx.entry.custom) delete ctx.entry.custom.offlineCharges;
   ctx.entry.charges = 0;
-  ctx.entry.accrualAt = computePostClaimAnchor({
-    now: ctx.now,
-    elapsedMs: snap.elapsedMs,
-    intervalMs,
-    hitCap: snap.hitCap,
-  });
+  const remainingLedgerUnits = Math.max(0, pendingUnits - split.pendingClaimUnits);
+  const remainingLedgerCoins = Math.max(0, pendingCoins - split.pendingClaimCoins);
+  clearChargeAccrualLedger(ctx.entry);
+  if (remainingLedgerUnits > 1e-9 && remainingLedgerCoins > 1e-9) {
+    ctx.entry.accrualLedger = {
+      version: 1,
+      units: remainingLedgerUnits,
+      coins: remainingLedgerCoins,
+    };
+  }
+  ctx.entry.accrualAt = split.liveRemainderUnits > 1e-9
+    ? ctx.now - split.liveRemainderUnits * intervalMs
+    : ctx.now;
 
   ctx.result.coinsDelta = coins;
   ctx.result.soundCue = cfg.soundCue ?? "coin";
-  ctx.result.statusText = `领取「${manifest.title}」${snap.units} 份产出，入账 +${coins} 金币${ctx.doubleProc ? "（双倍触发！）" : ""}${statusSuffix ?? ""}！`;
+  const unitText = Number.isInteger(accrued) ? String(accrued) : accrued.toFixed(3).replace(/0+$/u, "").replace(/\.$/u, "");
+  ctx.result.statusText = `领取「${manifest.title}」${unitText} 份产出，入账 +${coins} 金币${ctx.doubleProc ? "（双倍触发！）" : ""}${statusSuffix ?? ""}！`;
   ctx.result.rewards.push({ kind: "coins", amount: coins, label: `+${coins} 金币` });
 
   if (cfg.onClaim) {
     const hookOut = cfg.onClaim({
       cardId: def.id,
       title: manifest.title,
-      accrued: snap.units,
+      accrued,
       maxCap: ctx.maxCharges,
       coins,
       doubleProc: ctx.doubleProc,
@@ -256,5 +363,5 @@ export function executeChargeAccrualClaim(
     }
   }
 
-  return { coins, accrued: snap.units };
+  return { coins, accrued };
 }

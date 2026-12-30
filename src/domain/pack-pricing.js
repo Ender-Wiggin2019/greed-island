@@ -51,7 +51,13 @@ export function deckPricing(evaluation, buffs) {
   for (const slot of buffs.pipeline.slots) {
     if (!slot.active || (slot.mimicCardId ?? slot.cardId) !== "018") continue;
     const capPct = resolveCardLevelValue("018", slot.effectiveLevel, 20);
-    const pct = Math.min(capPct, Math.round(5 * streak.streak));
+    // V6 035 copies 018's streak value through its outgoing scale.  Physical
+    // 018 keeps its existing full value; no incoming aura or second 035 fold
+    // belongs in this separate same-pack discount path.
+    const copyScale = slot.cardId === "035" && slot.mimicCardId === "018"
+      ? Math.max(0, Number(slot.emissionScale) || 1)
+      : 1;
+    const pct = Math.round(Math.min(capPct, Math.round(5 * streak.streak)) * copyScale);
     if (pct > 0) streakPcts.push(pct);
   }
   const combinedStreakRate = combineDiscountRates(streakPcts);
