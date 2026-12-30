@@ -376,7 +376,8 @@ test("lucky floor relics (013/017/020/084) raise reset starting luck and list bo
 
   // 017 Angel's Breath + dedicated altMult / 004 burst window scale full-art independently of luck
   assert.equal(Number(computeEffectiveAltChance(0.04, 0, { hasAngelBreath: true }).toFixed(2)), 0.06);
-  assert.equal(Number(computeEffectiveAltChance(0.04, 100, { hasAngelBreath: true, altMult: 1.5, altBurstMult: 2 }).toFixed(2)), 0.18);
+  const withBurst = computeEffectiveAltChance(0.04, 100, { hasAngelBreath: true, altMult: 1.5, altBurstMult: 2 });
+  assert.ok(Math.abs(withBurst - (1 - 0.94 ** 3)) < 1e-12);
 
   // 098 Silver Hound grants extra luck on duplicate draws once 013 is owned
   const dupBase = computeNextLuck({
@@ -412,8 +413,8 @@ test("lucky floor relics (013/017/020/084) raise reset starting luck and list bo
     assert.equal(eff?.kind, "aura");
     assert.ok(eff?.summary.length > 10);
   }
-  assert.equal(getSpecialCardEffect(LUCK_PASSBOOK_CARD_ID).floorBonus, 10);
-  assert.match(getSpecialCardEffect(LUCK_PASSBOOK_CARD_ID).summary, /10%/);
+  assert.equal(getSpecialCardEffect(LUCK_PASSBOOK_CARD_ID).floorBonus, 15);
+  assert.match(getSpecialCardEffect(LUCK_PASSBOOK_CARD_ID).summary, /15 点/);
   for (const id of [RAINBOW_DIAMOND_CARD_ID, SILVER_HOUND_CARD_ID, BLUE_PLANET_CARD_ID]) {
     const eff = getSpecialCardEffect(id);
     assert.equal(eff.floorBonus, undefined);

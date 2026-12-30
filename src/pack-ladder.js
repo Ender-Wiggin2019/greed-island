@@ -21,12 +21,12 @@ export const RESERVED_EVENT_CARD_IDS = new Set([
 /** Selectable subsets of the ordinary Full Art register, in shop order. */
 export const FULL_ART_TYPES = Object.freeze(["slot", "item", "spell"]);
 
-/** Themed pack tables (moved verbatim from book-engine; reserved cards are
- *  removed at pool time, not here, so the tables stay the canon lists). */
+/** Reserved cards are removed at pool time. Fortune includes four collection
+ *  helpers: extra draws, missing cards, wishes, and recycling duplicates. */
 export const THEMED_PACK_CARD_IDS = Object.freeze({
   dorias: new Set([
-    "011", "012", "013", "015", "018", "020", "024", "025", "027", "029", "043", "045", "046",
-    "057", "060", "062", "073", "074", "075", "076", "077", "078", "079", "084", "089", "097",
+    "011", "012", "013", "015", "018", "020", "024", "025", "027", "029", "043", "044", "045", "046",
+    "050", "057", "060", "062", "064", "073", "074", "075", "076", "077", "078", "079", "084", "089", "097", "098",
     "607", "unnumbered-non-beckoning-cat", "unnumbered-cursed-statue-of-lady-luck",
   ]),
 });
@@ -164,7 +164,7 @@ const ENDGAME_TEN_SOURCE = [
     forceAlt: false, endgame: true, starterUnlocked: false, matchAll: false, gift: true,
     unlock: [
       cond("bestHarvest", 500, "单次收获达到 500 金币"),
-      cond("maxCardMult", 10, "任意出战卡倍率达到 ×10"),
+      cond("maxCardMult", 10, "产金卡自身倍率达到 ×10"),
     ],
   },
   {
@@ -174,7 +174,7 @@ const ENDGAME_TEN_SOURCE = [
     endgame: true, starterUnlocked: false, matchAll: false, gift: true,
     unlock: [
       cond("bestHarvest", 2000, "单次收获达到 2000 金币"),
-      cond("maxCardMult", 30, "任意出战卡倍率达到 ×30"),
+      cond("maxCardMult", 16, "产金卡自身倍率达到 ×16"),
     ],
   },
   {
@@ -184,7 +184,7 @@ const ENDGAME_TEN_SOURCE = [
     endgame: true, starterUnlocked: false, matchAll: false, gift: true,
     unlock: [
       cond("bestHarvest", 8000, "单次收获达到 8000 金币"),
-      cond("maxCardMult", 80, "任意出战卡倍率达到 ×80"),
+      cond("maxCardMult", 24, "产金卡自身倍率达到 ×24"),
     ],
   },
 ];

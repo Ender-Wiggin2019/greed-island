@@ -538,7 +538,7 @@ test('admin analytics endpoint is restricted to Ender admin account by default',
   assert.ok(adminStats.body.players.some((p) => p.username === 'Ender' && p.isAdmin));
 });
 
-test('starter pack grants A-22 without placing it; the pocket vault runs once 022 is in Book! (5m/10c/3-cap)', async (t) => {
+test('starter 022 keeps the tutorial gift and then pays its live level and full-art value on both claim routes', async (t) => {
   let clock = 10_000_000;
   const cards = starterCardsFixture();
   const client = await makeClient({
@@ -569,6 +569,8 @@ test('starter pack grants A-22 without placing it; the pocket vault runs once 02
   assert.equal(starter.body.cards.length, 1);
   assert.equal(starter.body.cards[0].id, '022');
   assert.equal(starter.body.cards[0].variant, 'alt');
+  assert.equal(starter.body.cards[0].dupExpGain, 3);
+  assert.equal(starter.body.cards[0].newLevel, 3);
   assert.equal(starter.body.coins, 0);
   assert.equal(starter.body.welcomeReward, 0);
   assert.equal(starter.body.coinDelta, 0);
@@ -610,7 +612,7 @@ test('starter pack grants A-22 without placing it; the pocket vault runs once 02
   assert.equal(firstClaim.response.status, 200);
   assert.equal(firstClaim.body.claimed, true);
   assert.equal(firstClaim.body.claimedCharges, 1);
-  assert.ok(firstClaim.body.earnedCoins >= 10);
+  assert.equal(firstClaim.body.earnedCoins, 10);
   assert.equal(firstClaim.body.coinDelta, firstClaim.body.earnedCoins);
   assert.equal(firstClaim.body.harvest.totalCoins, firstClaim.body.earnedCoins);
   assert.equal(firstClaim.body.coins, firstClaim.body.earnedCoins);
@@ -632,26 +634,35 @@ test('starter pack grants A-22 without placing it; the pocket vault runs once 02
   const midClaim = await client.request('/api/pocket/claim', { method: 'POST' });
   assert.equal(midClaim.body.claimed, true);
   assert.equal(midClaim.body.claimedCharges, 1);
+  // The first full art grants 3 XP. Lv.3 produces 18 per cycle, plus 15% for the foil.
+  const rawCycle = 18 * 1.15;
+  const perCycle = Math.round(rawCycle);
+  assert.equal(midClaim.body.earnedCoins, perCycle);
+  assert.equal(midClaim.body.pocket.coinsPerCharge, perCycle);
   assert.equal(midClaim.body.coins, coins + midClaim.body.earnedCoins);
   assert.equal(midClaim.body.pocket.nextInMs, 3 * 60_000);
   coins = midClaim.body.coins;
 
-  // 3 hours later the pocket is strictly capped at 3 charges (30 coins).
+  // Storage holds three of those cycles even after a long break.
   clock += 180 * 60_000;
   const cappedState = await client.request('/api/auth/me');
   assert.equal(cappedState.body.coins, coins); // no silent auto-accrual into the wallet
   assert.equal(cappedState.body.pocket.charges, 3);
-  assert.equal(cappedState.body.pocket.claimableCoins, 30);
+  assert.equal(cappedState.body.pocket.claimableCoins, Math.round(3 * rawCycle));
   assert.equal(cappedState.body.pocket.isFull, true);
 
   const capClaim = await client.request('/api/vaults/claim', { method: 'POST' });
   assert.equal(capClaim.body.claimed, true);
   assert.equal(capClaim.body.claimedCharges, 3);
-  assert.deepEqual(capClaim.body.harvest.vaults.map((v) => [v.cardId, v.amount]), [['022', 30]]);
+  assert.deepEqual(capClaim.body.harvest.vaults.map((v) => [v.cardId, v.amount]), [['022', Math.round(3 * rawCycle)]]);
+  assert.equal(capClaim.body.coinDelta, cappedState.body.pocket.claimableCoins);
   assert.equal(capClaim.body.coins, coins + capClaim.body.coinDelta);
   assert.equal(capClaim.body.session.pocket.charges, 0);
   assert.equal(capClaim.body.session.pocket.nextInMs, 5 * 60_000);
   assert.equal(capClaim.body.pocket, undefined);
+  const repeat = await client.request('/api/pocket/claim', { method: 'POST' });
+  assert.equal(repeat.body.coinDelta, 0);
+  assert.equal(repeat.body.coins, capClaim.body.coins);
 });
 
 test('starter opening is one-time under concurrent retries and credits the winner once', async (t) => {

@@ -34,11 +34,9 @@ import type {
   SubAffixRank,
   WidgetStateEntry,
 } from "./types.ts";
-import {
-  CARD_CATALOG,
-  computeCardLevelFromExp,
-  getCatalogCard,
-} from "./cards-catalog.ts";
+import { CARD_CATALOG, getCatalogCard } from "./cards-catalog.ts";
+import { computeCardLevelById, EGG_HATCH_EXP, getCardGrowthSpec, MASTER_EGG_SET } from "../cards/core/growth-curves.ts";
+import { creditCardExperience, eggProgressOf } from "./growth-credit.ts";
 import {
   SUB_AFFIX_DEFS,
   describeSubAffix,
@@ -105,7 +103,6 @@ import {
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
-const EGG_SET = new Set<string>(EGG_WIDGET_IDS);
 
 export type JourneyEventTier = "common" | "rare" | "legendary" | "twist" | "story";
 export type JourneyEventMood = "gold" | "mystic" | "casino" | "danger" | "sanctuary" | "story";
@@ -534,6 +531,13 @@ function getUpgradableAffix(entry: CardAffixStateV5): SubAffix | null {
   return null;
 }
 
+function journeyLevel(ctx: JourneyEventCtx, id: string) {
+  const exp = Math.max(0, int(ctx.bookState.cardExp?.[id]));
+  const entry = ctx.bookState.widgets?.[id];
+  const hatched = MASTER_EGG_SET.has(id) && Boolean(entry?.hatched || exp >= EGG_HATCH_EXP);
+  return computeCardLevelById(id, exp, { hatched });
+}
+
 function buildCandidates(ctx: JourneyEventCtx, mode: JourneyTargetMode): TargetCardCandidate[] {
   const deckSet = activeDeckSet(ctx);
   const deckOrder = new Map((ctx.activeDeck || ctx.bookState.deck || []).map((id, idx) => [String(id), idx]));
@@ -544,10 +548,7 @@ function buildCandidates(ctx: JourneyEventCtx, mode: JourneyTargetMode): TargetC
     if (!card || !isGameDeckCard(card)) continue;
     const hasAlt = ctx.alts.has(cardId);
     const inDeck = deckSet.has(cardId);
-    const isEgg = EGG_SET.has(cardId);
-    const maxLevel = isEgg ? (cardId === "007" ? 1 : 2) : 5;
-    const exp = Math.max(0, int(ctx.bookState.cardExp?.[cardId]));
-    const lv = computeCardLevelFromExp(exp, maxLevel, isEgg);
+    const lv = journeyLevel(ctx, cardId);
     const normAffix = normalizeCardAffixStateV5(ctx.bookState.v5Affixes?.[cardId], hasAlt);
     const descriptors = normAffix.unlocked
       .map((a) => describeSubAffix(a))
@@ -558,7 +559,7 @@ function buildCandidates(ctx: JourneyEventCtx, mode: JourneyTargetMode): TargetC
     if (mode === "upgradable_affix") {
       if (!upgDesc) continue;
     } else if (mode === "growth_card") {
-      if (isEgg || lv.maxed) continue;
+      if (!getCardGrowthSpec(cardId) || lv.isEggUnhatched || lv.maxed) continue;
     } else if (mode === "normal_only") {
       if (hasAlt || RESERVED_EVENT_CARD_IDS.has(cardId)) continue;
     } else if (mode === "damaged_consumable") {
@@ -663,7 +664,7 @@ function countIncubatingEggs(ctx: JourneyEventCtx): number {
     const w = ctx.bookState.widgets?.[eid];
     if (eid === "007") {
       if (deck.has(eid)) count += 1;
-    } else if (!w?.hatched && int(ctx.bookState.cardExp?.[eid]) < 12) {
+    } else if (!w?.hatched && eggProgressOf(ctx.bookState, eid, w) < EGG_HATCH_EXP) {
       count += 1;
     }
   }
@@ -830,14 +831,10 @@ function applyCardExp(
   targetCardId: string,
   gain: number,
 ): { beforeLv: number; afterLv: number; gain: number } {
-  if (!ctx.bookState.cardExp) ctx.bookState.cardExp = {};
-  const isEgg = EGG_SET.has(targetCardId);
-  const maxLv = isEgg ? (targetCardId === "007" ? 1 : 2) : 5;
-  const prev = Math.max(0, int(ctx.bookState.cardExp[targetCardId]));
-  const beforeLv = computeCardLevelFromExp(prev, maxLv, isEgg).level;
-  const next = prev + Math.max(1, int(gain, 1));
-  ctx.bookState.cardExp[targetCardId] = next;
-  const afterLv = computeCardLevelFromExp(next, maxLv, isEgg).level;
+  const before = journeyLevel(ctx, targetCardId);
+  const beforeLv = before.level;
+  if (before.maxed || !getCardGrowthSpec(targetCardId)) return { beforeLv, afterLv: beforeLv, gain: 0 };
+  const afterLv = creditCardExperience(ctx.bookState, targetCardId, gain).level;
   delta.highlights.push({
     kind: "exp",
     cardId: targetCardId,
@@ -849,16 +846,14 @@ function applyCardExp(
 }
 
 function applyAllDeckExp(ctx: JourneyEventCtx, delta: JourneyChoiceDelta, gain = 1): number {
-  if (!ctx.bookState.cardExp) ctx.bookState.cardExp = {};
   const deck = (ctx.activeDeck || ctx.bookState.deck || []).map(String);
   let affected = 0;
-  for (const cid of deck) {
-    if (EGG_SET.has(cid)) continue;
+  for (const cid of new Set(deck)) {
     const card = getCatalogCard(cid);
-    if (!card || !isGameDeckCard(card)) continue;
-    const prev = Math.max(0, int(ctx.bookState.cardExp[cid]));
-    if (computeCardLevelFromExp(prev, 5, false).maxed) continue;
-    ctx.bookState.cardExp[cid] = prev + gain;
+    if (!card || !isGameDeckCard(card) || !getCardGrowthSpec(cid)) continue;
+    const lv = journeyLevel(ctx, cid);
+    if (lv.isEggUnhatched || lv.maxed) continue;
+    creditCardExperience(ctx.bookState, cid, gain);
     affected += 1;
   }
   if (affected > 0) {
@@ -889,12 +884,10 @@ function applyEggBoost(ctx: JourneyEventCtx, delta: JourneyChoiceDelta, amount =
       }
       continue;
     }
-    if (w.hatched || int(ctx.bookState.cardExp[eid]) >= 12) continue;
-    const nextProg = Math.min(12, Math.max(int(w.progress), int(ctx.bookState.cardExp[eid])) + amount);
-    w.progress = nextProg;
-    ctx.bookState.cardExp[eid] = nextProg;
-    if (nextProg >= 12) w.cooldownUntil = 0;
-    ctx.bookState.widgets[eid] = w;
+    const progress = eggProgressOf(ctx.bookState, eid, w);
+    if (w.hatched || progress >= EGG_HATCH_EXP) continue;
+    // This is warmth only. Preserve fractional progress and stop at hatching.
+    creditCardExperience(ctx.bookState, eid, Math.min(amount, EGG_HATCH_EXP - Math.floor(progress)));
     boosted += 1;
   }
   if (boosted > 0) {
@@ -2890,19 +2883,19 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
           id: "elder-vigor-burst",
           cardId: "068",
           kind: "vigor_double_trigger",
-          label: "精力爆发 · 互动双倍",
-          detail: "10 分钟内所有手动桌面互动连续触发 2 次",
+          label: "精力爆发 · 收获双倍",
+          detail: "10 分钟内，口袋、鱼塘等收获必定双倍，温养和寄信经验也翻倍",
           accent: "coral",
           expiresAt: ctx.now + 10 * MIN_MS,
         });
         delta.highlights.push({
           kind: "buff",
           cardId: "068",
-          label: "10 分钟手动桌面互动双倍触发",
+          label: "10 分钟收获双倍",
           detail: "回工作台畅快触发秘宝",
           accent: "coral",
         });
-        delta.text = "一股清凉暖流直冲四肢：接下来 10 分钟内，你的所有手动照料全部连续触发两次！";
+        delta.text = "一股暖流直冲四肢！接下来 10 分钟，口袋、鱼塘等收获必定双倍，温养和寄信经验也翻倍。";
         return { won: true, stamp: "精力爆发", nextNode: null };
       }
       applyGrantCard(ctx, delta, "032", "normal");
@@ -3561,7 +3554,9 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         return { won: true, stamp: "替身护佑", nextNode: null };
       }
       if (choiceId === "beast_bond") {
-        const beastId = (ctx.activeDeck || ctx.bookState.deck || []).map(String).find((id) => hasCardTag(id, "creature"));
+        const beastId = (ctx.activeDeck || ctx.bookState.deck || []).map(String).find(
+          (id) => hasCardTag(id, "creature") && getCardGrowthSpec(id) && !journeyLevel(ctx, id).maxed,
+        );
         if (beastId) {
           applyCardExp(ctx, delta, beastId, 3);
           delta.text = `你的生物伙伴「${cardName(beastId)}」一露面，兽群立刻放下敌意摇尾亲近，一同嬉戏后经验暴涨 +3！`;
@@ -4800,8 +4795,15 @@ function pickDynamicJourneyEventMeta(
   }
   const weighted = pool.map((ev) => {
     let w = Math.max(1, ev.weight(ctx));
-    if ((ev.tier === "rare" || ev.tier === "legendary") && hasActiveCard(ctx, "010")) {
-      w *= 1.8;
+    if (ev.tier === "rare" || ev.tier === "legendary") {
+      // 010's level-scaled value is assembled by the Book! buff evaluator and
+      // passed through the journey context. Keep the old 1.8 fallback for
+      // direct/legacy callers that only provide an active deck.
+      const rareStoryWeightMult = Math.max(
+        1,
+        Number(ctx.mods?.rareStoryWeightMult) || (hasActiveCard(ctx, "010") ? 1.8 : 1),
+      );
+      w *= rareStoryWeightMult;
     }
     return [ev, w] as const;
   });
@@ -5030,6 +5032,12 @@ export function resolveJourneyEventChoice(
   }
   if (!choice.enabled) {
     throw Object.assign(new Error(choice.reason || "当前无法选择该项"), { code: "CHOICE_DISABLED", status: 409 });
+  }
+  // A stale target must not spend the choice on another card. Omitted targets
+  // still use the existing automatic selection for non-interactive callers.
+  if (choice.targetMode && input.targetCardId != null &&
+    !choice.targetCandidates?.some((card) => card.cardId === String(input.targetCardId))) {
+    throw Object.assign(new Error("这张卡现在无法获得该奖励，请重新选择。"), { code: "INVALID_TARGET", status: 400 });
   }
 
   const delta: JourneyChoiceDelta = {

@@ -14,6 +14,7 @@ import {
 } from "../adventure-actions.js";
 import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
 import { evaluateWidgetViews } from "../domain/widgets-engine.ts";
+import { ECONOMY } from "../domain/economy-config.ts";
 import { STARTER_PACK, findMilestonePack, packConfigs } from "../game-rules.js";
 
 /* ---------- fixtures ---------- */
@@ -347,6 +348,66 @@ test("v6 spell and duel outcomes keep win rewards separate from card growth", ()
   assert.deepEqual(win.bookTriggers, []);
 });
 
+test("V6 018 pricing reads 035's resolved mimic level on the real shop-open path", () => {
+  const collection = owns("018", "035");
+  const bookState = v4State({
+    schemaVersion: 6,
+    growthVersion: 3,
+    collection,
+    deck: ["018", "035"],
+    cardExp: { "035": 32 },
+    widgets: { "035": { cardId: "035", targetCardId: "018" } },
+  });
+  bookState.lastPack = { id: "relic", streak: 5 };
+
+  const session = buildBookSession({ bookState, collection, catalogById, coins: 100, now: NOW });
+  assert.equal(session.book.streakDiscount?.pct, 35, "Lv.1 physical 018 (20%) and Lv.7 035 mimic (18.5%, rounded) combine to 35%");
+  assert.equal(session.book.streakDiscount?.deckRate, 0.352);
+
+  const relic = packConfigs().find((entry) => entry.id === "relic");
+  const opened = resolvePackOpen({
+    bookState,
+    pack: relic,
+    catalog: CATALOG,
+    catalogById,
+    collection,
+    coins: 100,
+    luck: 0,
+    random: () => 0.5,
+    now: NOW,
+  });
+  assert.equal(opened.chargeCost, 6, "the same 35.2% V6 deck rate is consumed by the real open route");
+  assert.equal(bookState.lastPack.streak, 6, "a paid open advances the same-pack streak after pricing");
+});
+
+test("V6 053 returns its minimum floor through the real shop-open path", () => {
+  const collection = owns("053");
+  const relic = packConfigs().find((entry) => entry.id === "relic");
+  const open = (deck) => {
+    const bookState = v4State({ schemaVersion: 6, growthVersion: 3, collection, deck });
+    if (deck.includes("053")) {
+      bookState.widgets["053"] = { cardId: "053", custom: { beetlePoints: ECONOMY.beetleSpend - 1 } };
+    }
+    const result = resolvePackOpen({
+      bookState,
+      pack: relic,
+      catalog: CATALOG,
+      catalogById,
+      collection,
+      coins: 100,
+      luck: 0,
+      random: () => 0.25,
+      now: NOW,
+    });
+    return { result, bookState };
+  };
+
+  const baseline = open([]);
+  const beetle = open(["053"]);
+  assert.equal(beetle.result.coinDelta - baseline.result.coinDelta, ECONOMY.beetleMin);
+  assert.equal(beetle.bookState.widgets["053"].custom.beetlePoints, 9, "the 240-coin ledger carries its remainder");
+});
+
 test("a full 24-card legacy vault combo cannot multiply its own previous payout", () => {
   const deck = [
     "022", "025", "084", "017", "031", "024", "051", "054", "068", "067", "035", "056",
@@ -359,6 +420,9 @@ test("a full 24-card legacy vault combo cannot multiply its own previous payout"
   const cardExp = Object.fromEntries(deck.map((id) => [id, 56]));
   const bookState = v4State({ collection, schemaVersion: 6, v5Affixes, cardExp });
   applyDeckSave(bookState, deck, { collection, catalogById, now: NOW });
+  // Exercise the legacy-only fallback. A real V6 widget has its own clock
+  // and is intentionally tested against the workbench instead of this vault.
+  delete bookState.widgets["022"];
   bookState.stats.lastHarvest = 1_000_000; // Existing wallet history predates the cap.
 
   for (const t of [NOW + 5 * MIN, NOW + 10 * MIN]) {
@@ -605,8 +669,40 @@ test("battles: fleeing or winning never drives coins or copies negative", () => 
   );
 });
 
+test("v6 055 consumes only 3 grudge layers after the first real theft, and none after an empty theft", () => {
+  const collection = owns("055", "1005", "1007", "1014");
+  const bookState = v4State({
+    schemaVersion: 6,
+    growthVersion: 3,
+    collection,
+    deck: ["055"],
+    widgets: { "055": { cardId: "055", custom: { grudge: 4 } } },
+  });
+  const ctx = ctxFor(bookState, collection, { coins: 100, random: () => 0.5 });
+  applyAdventureAction("spells/cast", { spellId: "1005" }, ctx);
+  bookState.adventure.battle.intent = { kind: "wall" };
+  const stolen = applyAdventureAction("battle/action", { kind: "spell", spellId: "1007" }, ctx);
+  if (!stolen.response.ended) applyAdventureAction("battle/action", { kind: "spell", spellId: "1014" }, ctx);
+  assert.equal(bookState.widgets["055"].custom.grudge, 1, "4 layers leave 1 after one successful theft");
+
+  const emptyBook = v4State({
+    schemaVersion: 6,
+    growthVersion: 3,
+    collection,
+    deck: ["055"],
+    widgets: { "055": { cardId: "055", custom: { grudge: 3 } } },
+  });
+  const emptyCtx = ctxFor(emptyBook, collection, { coins: 100, random: () => 0.5 });
+  applyAdventureAction("spells/cast", { spellId: "1005" }, emptyCtx);
+  emptyBook.adventure.battle.pouch.cards = [];
+  emptyBook.adventure.battle.intent = { kind: "wall" };
+  applyAdventureAction("battle/action", { kind: "spell", spellId: "1007" }, emptyCtx);
+  applyAdventureAction("battle/action", { kind: "spell", spellId: "1014" }, emptyCtx);
+  assert.equal(emptyBook.widgets["055"].custom.grudge, 3, "an empty first theft leaves grudge untouched");
+});
+
 test("014 sever board only works while 断缘之剪 sits in Book!", () => {
-  const collection = owns("014", "003", "011");
+  const collection = owns("014", "003", "011", "006");
   const bookState = v4State({ collection });
   assert.throws(
     () => applyAdventureAction("book/sever", { cardId: "003", on: true }, ctxFor(bookState, collection)),
@@ -618,8 +714,10 @@ test("014 sever board only works while 断缘之剪 sits in Book!", () => {
   const cut = applyAdventureAction("book/sever", { cardId: "003", on: true }, ctxFor(bookState, collection));
   assert.deepEqual(cut.response.severed, ["003"]);
   assert.deepEqual(buildBookSession({ bookState, collection, catalogById, now: NOW }).adventure.sever.cards, ["003"]);
+  const second = applyAdventureAction("book/sever", { cardId: "011", on: true }, ctxFor(bookState, collection));
+  assert.deepEqual(second.response.severed, ["003", "011"]);
   assert.throws(
-    () => applyAdventureAction("book/sever", { cardId: "011", on: true }, ctxFor(bookState, collection)),
+    () => applyAdventureAction("book/sever", { cardId: "006", on: true }, ctxFor(bookState, collection)),
     (err) => err.details?.reason === "full",
   );
   assert.throws(
@@ -627,7 +725,9 @@ test("014 sever board only works while 断缘之剪 sits in Book!", () => {
     (err) => err.details?.reason === "not_regular",
   );
   const back = applyAdventureAction("book/sever", { cardId: "003", on: false }, ctxFor(bookState, collection));
-  assert.deepEqual(back.response.severed, []);
+  assert.deepEqual(back.response.severed, ["011"]);
+  const backLast = applyAdventureAction("book/sever", { cardId: "011", on: false }, ctxFor(bookState, collection));
+  assert.deepEqual(backLast.response.severed, []);
 });
 
 /* ---------- old saves ---------- */
@@ -1008,7 +1108,7 @@ test("089 keeps previously earned tax above a lower preset cap, including partia
     bookState.economy.availableCents = viaPanda ? 30_000 : 48_000;
     assert.equal(preview().rawPreviewCoins, 330);
     assert.equal(preview().previewCoins, viaPanda ? 300 : 330);
-    assert.equal(claim(viaPanda ? "099" : "089").coinDelta, viaPanda ? 300 + 12 : 330);
+    assert.equal(claim(viaPanda ? "099" : "089").coinDelta, viaPanda ? 300 : 330);
     const remaining = viaPanda ? 55 : 25;
     assert.equal(bookState.widgets["089"].custom.pendingReturn, remaining);
     bookState.economy.availableCents = 48_000;
@@ -1026,7 +1126,10 @@ test("099 auto-claim debits tax separately and holds unpaid tax for a later clai
   });
   const ctx = ctxFor(bookState, collection);
   const result = applyAdventureAction("widgets/interact", { cardId: "099", action: "primary" }, ctx);
-  assert.equal(result.coinDelta, 12 + 3);
+  assert.equal(result.coinDelta, 3);
+  assert.equal(result.response.widget.meta.baseTip, 0);
+  assert.equal(result.response.widget.meta.claimBonusCoins, 0);
+  assert.equal(result.response.widget.eventProgressDelta, 0);
   assert.equal(bookState.economy.availableCents, 0);
   assert.equal(bookState.widgets["089"].custom.pendingReturn, 13);
 });
@@ -1190,8 +1293,10 @@ test("regression: vigor 068 doubles tapered widget coins cleanly, journey coin g
   const evRes = applyAdventureAction("events/trigger", { interactive: false }, ctxFor(photoBook, colPhoto, { now, random: () => 0.05 }));
   assert.ok(evRes.coinDelta > 0, "journey fortune awards coins");
   assert.ok(photoBook.stats.lastBigCoinGain >= evRes.coinDelta, "journey coins update lastBigCoinGain");
+  const exposure = photoBook.stats.lastBigCoinGain;
   const replay = applyAdventureAction("widgets/interact", { cardId: "056", action: "primary" }, ctxFor(photoBook, colPhoto, { now, random: () => 0.5 }));
-  assert.ok(replay.coinDelta >= Math.round(photoBook.stats.lastBigCoinGain * 0.5), `056 should not be crushed to 4 coins (got ${replay.coinDelta})`);
+  assert.equal(replay.coinDelta, Math.round(exposure * 0.5));
+  assert.equal(photoBook.stats.lastBigCoinGain || 0, 0);
 
   // 3. 068 vigor double-trigger doubles full WYSIWYG widget coins accurately
   const baseBook = v4State({
@@ -1226,10 +1331,10 @@ test("prepareBookState initializes equipped eggs, deck swap preserves boosted eg
   const prepared = prepareBookState(raw, { collection: col, catalog: CATALOG, catalogById, now: start }).bookState;
   assert.equal(prepared.widgets["037"]?.accrualAt, start);
 
-  // 2. After 20m with 047 Lv.1 (+30%), swapping out 047 bakes 26m into pausedElapsedMs so progress never regresses
+  // 2. After 20m with 047 Lv.1 (+10%), swapping out 047 bakes 22m into pausedElapsedMs so progress never regresses
   const after20m = start + 20 * 60_000;
   applyDeckSave(prepared, ["037"], ctxFor(prepared, col, { now: after20m }));
-  assert.equal(prepared.widgets["037"].custom?.pausedElapsedMs, 26 * 60_000);
+  assert.equal(prepared.widgets["037"].custom?.pausedElapsedMs, 22 * 60_000);
   assert.equal(prepared.widgets["037"].accrualAt, after20m);
 
   // 3. Partial-rebate 099 claim (089 capped by return pool) still warms ready egg and preserves warmed-egg notice
@@ -1277,11 +1382,13 @@ function settleOne(bookState, collection, id, roll = 0.9, variant = "normal") {
 
 test("054 uses the same amplified awakening chance as Book!, and powder waits for an eligible card", () => {
   const collection = owns("022", "054", "074");
-  const before = v4State({ collection, deck: ["054"] });
-  const after = v4State({ collection, deck: ["022", "074", "054"] });
-  // 074 Lv.1 gives +8% -> 054 is 30% * 1.08 = 32% (28% * 1.30 = 36.4% vs 28% * 1.32 = 36.96%).
-  assert.equal(settleOne(before, collection, "046", 0.366).v5SubAffix, null);
-  assert.ok(settleOne(after, collection, "046", 0.366).v5SubAffix);
+  const before = v4State({ collection, deck: ["054"], schemaVersion: 6, growthVersion: 3, cardExp: { "054": 27 } });
+  const after = v4State({ collection, deck: ["022", "074", "054"], schemaVersion: 6, growthVersion: 3, cardExp: { "054": 27 } });
+  // At Lv.7, 054's 90% multiplier is rounded to 91% after 074 Lv.1's +1%
+  // primary boost. The exact repeated chances are 1 − .72^1.90 ≈ 46.43%
+  // versus 1 − .72^1.91 ≈ 46.60%; a .465 roll must distinguish the two.
+  assert.equal(settleOne(before, collection, "046", 0.465).v5SubAffix, null);
+  assert.ok(settleOne(after, collection, "046", 0.465).v5SubAffix);
   after.activeTempBuffs = [{ kind: "guaranteed_high_subaffix", chargesLeft: 1, cardId: "054" }];
   settleOne(after, collection, "1002");
   assert.equal(after.activeTempBuffs.length, 1);
@@ -1295,24 +1402,39 @@ test("copy growth retains fractional XP per card across reloads and applies equi
   const book = v4State({ collection, deck: ["016", "022"] });
   assert.equal(settleOne(book, collection, "022").dupExpGain, 1);
   assert.equal(settleOne(book, collection, "046").dupExpGain, 1);
+  assert.equal(book.counters["growth:022"], 40);
+  assert.equal(book.counters["growth:046"], 40);
   const loaded = prepareBookState(JSON.parse(JSON.stringify(book)), { collection, catalogById, now: NOW }).bookState;
-  assert.equal(settleOne(loaded, collection, "022").dupExpGain, 2);
-  assert.equal(settleOne(loaded, collection, "046").dupExpGain, 2);
-  assert.equal(loaded.cardExp["022"], 3);
+  // 016 Lv.1 contributes 2% per active card: each duplicate is 1.04 XP.
+  // The target-local 0.04 remainder survives reload and 24 more draws.
+  for (const id of ["022", "046"]) {
+    for (let i = 0; i < 23; i++) assert.equal(settleOne(loaded, collection, id).dupExpGain, 1);
+    assert.equal(loaded.counters["growth:" + id], 960);
+    assert.equal(settleOne(loaded, collection, id).dupExpGain, 2);
+    assert.equal(loaded.cardExp[id], 26);
+    assert.equal(loaded.counters["growth:" + id], undefined);
+  }
   const single = v4State({ collection, deck: ["022"] });
   single.v5Affixes["022"] = { unlocked: [{ id: "insight", rank: "SS" }], equipped: ["insight"] };
   assert.equal(settleOne(single, collection, "022", 0.9, "alt").dupExpGain, 6);
   assert.equal(settleOne(single, collection, "046").dupExpGain, 1);
 });
 
-test("切换阵容按原本的加速结算，保留卡按新速度衔接半个周期", () => {
+test("切换阵容按原本的加速结算，保留卡用 ledger 衔接半个周期", () => {
   const collection = owns("062", "022");
   for (const deck of [["062"], ["022", "062"]]) {
     const bookState = v4State({ collection, deck: ["062", "022"] });
     bookState.widgets["022"] = { cardId: "022", charges: 0, accrualAt: NOW - 225_000 };
     applyDeckSave(bookState, deck, { collection, catalogById, now: NOW });
-    assert.equal(bookState.widgets["022"].charges, 1);
-    assert.equal(bookState.widgets["022"].accrualAt, deck.includes("022") ? NOW - 150_000 : NOW);
+    // The old layout's 1.5 units are value-provenanced in the ledger. Raw
+    // charges stays empty so the next layout cannot reprice those units.
+    assert.equal(bookState.widgets["022"].charges, 0);
+    assert.equal(bookState.widgets["022"].accrualAt, NOW);
+    assert.deepEqual(bookState.widgets["022"].accrualLedger, {
+      version: 1,
+      units: 1.5,
+      coins: 24,
+    });
   }
 });
 
@@ -1355,4 +1477,72 @@ test("编辑备用配置只保存该配置，保留主卡组及计时，确认�
   applyDeckSave(saved, saved.presets.preset_2.deck, opts);
   assert.deepEqual(saved.deck, ["006"]);
   assert.equal(saved.activePresetId, "preset_2");
+});
+
+test("031 postcard applies through widgets/interact and refuses a maxed recipient before consuming the duplicate", () => {
+  const collection = { ...owns("031", "011", "022"), "011|normal": 2 };
+  const makeBook = (targetExp) => v4State({
+    collection,
+    schemaVersion: 6,
+    growthVersion: 3,
+    deck: ["031", "022"],
+    cardExp: { "022": targetExp },
+    widgets: {
+      "031": { cardId: "031", accrualAt: NOW - 31 * MIN, custom: { pausedElapsedMs: 0 } },
+    },
+  });
+
+  const ready = makeBook(0);
+  const used = applyAdventureAction(
+    "widgets/interact",
+    { cardId: "031", action: "primary", cardIds: ["011"], targetCardId: "022" },
+    ctxFor(ready, collection),
+  );
+  assert.equal(used.response.widget.expAwards[0].cardId, "022");
+  assert.equal(used.response.widget.collectionDelta[0].delta, -1);
+  assert.equal(
+    ready.cardExp["022"],
+    used.response.widget.expAwards[0].amount,
+    "the applied target EXP matches the route response",
+  );
+  assert.ok(used.response.widget.expAwards[0].amount > 0);
+
+  const maxed = makeBook(27);
+  const beforeEntry = structuredClone(maxed.widgets["031"]);
+  assert.throws(
+    () => applyAdventureAction(
+      "widgets/interact",
+      { cardId: "031", action: "primary", cardIds: ["011"], targetCardId: "022" },
+      ctxFor(maxed, collection),
+    ),
+    (error) => error.code === "INVALID_EXP_TARGET" && error.status === 409,
+  );
+  assert.equal(maxed.cardExp["022"], 27);
+  assert.deepEqual(maxed.widgets["031"], beforeEntry, "a refused postcard leaves the source ready");
+});
+
+test("033 cookie rejects an un-equipped target through widgets/interact and consumes only when it can raise an affix", () => {
+  const collection = owns("033", "022");
+  const bookState = v4State({
+    collection,
+    schemaVersion: 6,
+    growthVersion: 3,
+    deck: ["033"],
+    consumables: { "033": { remaining: 1, max: 10, lockedByRepair: false } },
+    v5Affixes: { "022": { unlocked: [], equipped: [] } },
+  });
+  const ctx = ctxFor(bookState, collection);
+
+  assert.throws(
+    () => applyAdventureAction("widgets/interact", { cardId: "033", action: "primary", targetCardId: "022" }, ctx),
+    (error) => error.code === "INVALID_AFFIX_TARGET" && error.status === 409,
+  );
+  assert.equal(bookState.consumables["033"].remaining, 1);
+  assert.deepEqual(bookState.activeOverlays, []);
+
+  bookState.v5Affixes["022"] = { unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] };
+  const used = applyAdventureAction("widgets/interact", { cardId: "033", action: "primary", targetCardId: "022" }, ctx);
+  assert.equal(bookState.consumables["033"].remaining, 0);
+  assert.equal(used.response.widget.meta.depleted, true);
+  assert.equal(bookState.activeOverlays.find((overlay) => overlay.targetCardId === "022").kind, "cookie_max_affix");
 });

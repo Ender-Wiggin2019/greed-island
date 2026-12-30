@@ -336,9 +336,11 @@ test("[Card Contract 6 / Phase B] Golden Burst, Endgame 10-Pull Packs, and Reser
   const t0 = 1_760_000_000_000;
 
   // 1) High-Harvest Golden Burst (>= 1000 coins) + Record-Break (>= +25% over prev best >= 500 -> free rare voucher)
-  // Build a super-boosted 022 Lv.7 + 001 Lv.3 + 035 Lv.7(mimic 001) + 081 Lv.3 + 048 Lv.7 + 049 Lv.7 + 099 deck yielding >= 1000 coins
+  // Collect the same five charges on either side of the actual 1,000-coin threshold.
+  // A maxed cushion plus three support foils should still unlock a Golden Burst.
   const burstState: WidgetEngineBookState = {
-    deck: ["001", "035", "081", "048", "022", "049", "099"],
+    deck: ["001", "035", "081", "030", "048", "022", "049", "099"],
+    cushionTargetId: "022",
     cardExp: { "001": 12, "035": 32, "081": 12, "048": 27, "022": 27, "049": 27, "099": 32 },
     stats: { maxSingleHarvestCoins: 700 },
     widgets: {
@@ -346,17 +348,23 @@ test("[Card Contract 6 / Phase B] Golden Burst, Endgame 10-Pull Packs, and Reser
       "022": { cardId: "022", charges: 5, accrualAt: t0 },
     },
   };
+  const claimContext = {
+    now: t0, basePages: 10, ownedCardIds: burstState.deck!,
+    altCardIds: ["022"], random: () => 0.99,
+  };
+  const standard = interactWithWidget(
+    structuredClone(burstState), { cardId: "022", action: "primary" }, claimContext,
+  );
+  assert.equal(standard.coinsDelta, 813);
+  assert.ok(!standard.burstReward?.triggered);
+  assert.equal(standard.freePacks.rare ?? 0, 0);
+  burstState.cardExp!["030"] = 24;
   const burstRes = interactWithWidget(
     burstState,
     { cardId: "022", action: "primary" },
-    {
-      now: t0,
-      basePages: 10,
-      ownedCardIds: ["001", "035", "081", "048", "022", "049", "099"],
-      altCardIds: ["022"],
-      random: () => 0.99,
-    },
+    { ...claimContext, altCardIds: ["022", "001", "035", "048"] },
   );
+  assert.equal(burstRes.coinsDelta, 1028);
   assert.ok(burstRes.coinsDelta >= 1000, `expected >= 1000 coins for Golden Burst, got ${burstRes.coinsDelta}`);
   assert.equal(burstRes.burstReward?.triggered, true);
   assert.equal(burstRes.burstReward?.bonusRareVoucher, true);
@@ -372,9 +380,11 @@ test("[Card Contract 6 / Phase B] Golden Burst, Endgame 10-Pull Packs, and Reser
   const newly1 = refreshPackUnlocks(egBook, { bestHarvest: 500 });
   assert.ok(newly1.includes("rare_ten"));
   assert.equal((egBook.freePacks as Record<string, number>).rare_ten, 1);
-  const newly2 = refreshPackUnlocks(egBook, { maxCardMult: 30 });
+  assert.deepEqual(refreshPackUnlocks(egBook, { maxCardMult: 15.99 }), []);
+  const newly2 = refreshPackUnlocks(egBook, { maxCardMult: 16 });
   assert.ok(newly2.includes("full_art_ten"));
   assert.equal((egBook.freePacks as Record<string, number>).full_art_ten, 1);
+  assert.deepEqual(refreshPackUnlocks(egBook, { maxCardMult: 23.99 }), []);
   const newly3 = refreshPackUnlocks(egBook, { bestHarvest: 8000 });
   assert.ok(newly3.includes("stereo_ten"));
   assert.equal((egBook.freePacks as Record<string, number>).stereo_ten, 1);

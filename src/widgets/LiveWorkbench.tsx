@@ -17,6 +17,7 @@ import {
 } from "../domain/widgets-engine.ts";
 import { isChameleonMimicableCard } from "../domain/card-tags.ts";
 import { getCatalogCard } from "../domain/cards-catalog.ts";
+import { computeCardLevelById } from "../cards/core/growth-curves.ts";
 import { CONSUMABLE_SPECS, collectSlimmingAppliedIds, computeRepairDurationMs, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
 import { SLIMMING_POTION_ID } from "../domain/book-limits.ts";
 import { normalizeBookPresets } from "../domain/book-presets.ts";
@@ -228,6 +229,7 @@ export default function LiveWorkbench({
         equippedAffixIds: safeBook.v5Affixes?.[cid]?.equipped || [],
         lockedByRepair: isLockedByRepairShop(safeBook, cid),
         isDeckCard: isGameDeckCard(card),
+        maxed: computeCardLevelById(cid, Number(safeBook.cardExp?.[cid]) || 0).maxed,
       });
     }
     return list;

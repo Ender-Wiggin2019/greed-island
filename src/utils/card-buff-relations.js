@@ -1,5 +1,5 @@
 import { getCatalogCard } from "../domain/cards-catalog.ts";
-import { supportsPrimaryBoost } from "../domain/widgets-engine.ts";
+import { acceptsDirectBoost } from "../domain/book-pipeline.ts";
 
 /*
  * Player-facing explanations for the card rules that are easiest to misread
@@ -9,19 +9,19 @@ import { supportsPrimaryBoost } from "../domain/widgets-engine.ts";
 export const CARD_BUFF_RULES = Object.freeze({
   "001": Object.freeze({
     title: "密林的增益范围",
-    detail: "增强右侧所有【生物】卡的主效果；全书采用先加后乘结算，光环之间不嵌套。",
+    detail: "增强右侧生物。多份密林的加成相加，掌上人鱼、掌上恐龙等全队辅助只获得该加成的四分之一。",
   }),
   "030": Object.freeze({
     title: "愿望软垫的落点",
-    detail: "不占页，垫在指定的 1 张【生物】卡下；只增强那张卡，不会扩散到旁边卡位。",
+    detail: "不占页，自动增强第一张能受增幅的生物。点选可固定目标，再点一次恢复自动。",
   }),
   "035": Object.freeze({
     title: "变色龙猫的拟态",
-    detail: "按自身等级加页，并复制选定的被动伙伴；不能复制工作台卡，也不会把增益传回左侧。",
+    detail: "自身不占页，固定加 1 页。选 1 张被动伙伴，数值增幅从 50% 成长至 74%，加页和特殊权限照常生效。",
   }),
   "048": Object.freeze({
     title: "香气少女的增幅范围",
-    detail: "只向右增强紧邻的 2 张卡；采用先加后乘结算，光环之间不嵌套，不向左回溯。",
+    detail: "增强右侧紧邻的 2 张卡。受到增益的光环不会把这份增益继续传下去。",
   }),
   "058": Object.freeze({
     title: "秘密录像带的目标",
@@ -33,7 +33,7 @@ export const CARD_BUFF_RULES = Object.freeze({
   }),
   "074": Object.freeze({
     title: "贤者的海蓝宝石的增幅",
-    detail: "左侧每有 1 张生效中的卡，就增强右侧紧邻卡（不设卡数上限）。右卡若是固定效果，仍会显示关系，但数值不会被放大。",
+    detail: "只增强右邻。左侧每张出战卡都按卡面比例增加右邻的主效果，不占页的卡也算。固定效果不变。",
   }),
   "079": Object.freeze({
     title: "彩虹钻石的共享方向",
@@ -45,7 +45,7 @@ export const CARD_BUFF_RULES = Object.freeze({
   }),
   "081": Object.freeze({
     title: "蓝色行星的增益范围",
-    detail: "增强右侧所有【宝石】卡；图鉴收录数带来的产金提升为全书共享效果，随收录数持续增长不设上限。",
+    detail: "增强右侧宝石。同类加成相加，绿宝石只获得宝石加成的四分之一。图鉴每收录 20 种另加 1% 全队产金。",
   }),
   "7018": Object.freeze({
     title: "奇顿的目标",
@@ -53,7 +53,7 @@ export const CARD_BUFF_RULES = Object.freeze({
   }),
   "047": Object.freeze({
     title: "睡眠少女的实际作用",
-    detail: "全书定时产出与长蓄力时间加速随等级提升（不设硬上限），且离线储存上限翻倍。这是全书共享效果。",
+    detail: "全书共享效果。所有产金卡和长蓄力都享受相同的提速。离线期间，按份储存的产金卡可多存一倍。",
   }),
   "unnumbered-holy-golden-flag": Object.freeze({
     title: "神圣金旗的结算范围",
@@ -92,48 +92,18 @@ function slotFor(pipeline, cardId) {
 export function canReceiveNumericBuff(cardId, pipeline = null) {
   const id = asId(cardId);
   const slot = slotFor(pipeline, id);
-  return supportsPrimaryBoost(asId(slot?.mimicCardId || id));
+  return acceptsDirectBoost(asId(slot?.mimicCardId || id));
 }
 
-function pathToTarget(targetId, links, maxDepth = 8) {
-  const incoming = new Map();
-  for (const link of links) {
-    const list = incoming.get(link.toCardId) || [];
-    list.push(link);
-    incoming.set(link.toCardId, list);
-  }
-  const paths = [];
-  const walk = (id, cards, path, depth) => {
-    if (depth >= maxDepth) return;
-    const parents = incoming.get(id) || [];
-    if (parents.length === 0) {
-      if (cards.length > 1) paths.push({ cards: [...cards].reverse(), links: [...path].reverse() });
-      return;
-    }
-    for (const link of parents) {
-      if (cards.includes(link.fromCardId)) continue;
-      walk(link.fromCardId, [...cards, link.fromCardId], [...path, link], depth + 1);
-    }
-  };
-  walk(targetId, [targetId], [], 0);
-  return paths;
-}
-
-/**
- * Normalized direct and chained relationships for one card.
- * The pipeline is intentionally read-only here: UI can explain the current
- * draft without reimplementing any multiplier math.
- */
+/** Only direct links have a defined value. Showing paths suggests the same bonus travels twice. */
 export function getCardBuffRelations(cardId, pipeline = null) {
   const id = asId(cardId);
   const links = linksFromPipeline(pipeline);
   const incoming = links.filter((link) => link.toCardId === id);
   const outgoing = links.filter((link) => link.fromCardId === id);
-  const chains = pathToTarget(id, links).filter((path) => path.cards.length > 2);
   return {
     incoming,
     outgoing,
-    chains,
     receivesNumericBuff: canReceiveNumericBuff(id, pipeline),
     rule: CARD_BUFF_RULES[id] || null,
   };

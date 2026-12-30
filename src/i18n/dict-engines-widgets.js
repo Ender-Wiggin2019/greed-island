@@ -565,9 +565,9 @@ registerDict({
     ja: "歌声の祝福：Book! 全体のコイン収益を +20%〜+28% 強化",
     en: "Song Blessing: Boosts all Book! Coin income by +20% to +28%",
   },
-  "极速进化：拆包时未收录新卡的出现率提升 ×1.4～×2.0": {
-    ja: "急速進化：パック開封時の未収録カード出現重みを ×1.4〜×2.0 強化",
-    en: "Rapid Evolution: Multiplies uncollected card odds in packs by ×1.4 to ×2.0",
+  "极速进化：未收录卡的抽取权重 ×1.4～×2.12": {
+    ja: "急速進化：未収録カードの抽選の重みが 1.4～2.12 倍",
+    en: "Rapid Evolution gives uncollected cards ×1.4 to ×2.12 weight.",
   },
   "抽到立得 25 金币；每实付 400 金币爆出 48 珍珠金币，余数保留": {
     ja: "獲得時に即 25 コイン。実支払 400 コインごとに真珠 48 コインが弾ける（端数繰越）",

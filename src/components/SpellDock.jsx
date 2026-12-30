@@ -221,9 +221,10 @@ function TargetPicker({ kind, spellId, byId, ownedCardIds, owned, value, onChang
     for (const card of cardsOf(byId)) {
       if (!card || !DECK_TYPES.has(card.type)) continue;
       if (spellId === "1024" && !isGameDeckCard(card)) continue;
+      if (spellId === "1010" && card.rank === "SS") continue;
       const id = String(card.id);
       if (noReserved && RESERVED_CARD_IDS.has(id)) continue;
-      const have = ownedCardIds?.has?.(id) || copiesOf(owned, id) > 0;
+      const have = copiesOf(owned, id) > 0 || (kind === "regularCard" && ownedCardIds?.has?.(id));
       if (kind === "ownedCard" && !have) continue;
       let extra = 0;
       if (kind === "duplicateCard") {

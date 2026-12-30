@@ -6,6 +6,7 @@ import { guideClass } from "./GuideSpotlight";
 import { BookClaspGlyph, CrackBurstGlyph, GreedRingGlyph, IcosahedronGlyph, VaultGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
 import { computeVaultViews, describeUniversalAffix, evaluateBookDeck } from "../book-engine";
+import { buildHarvestPreview } from "../domain/harvest-preview.ts";
 import { BOOK_MAX_PAGES } from "../domain/book-limits.ts";
 import { getRarityTier } from "../utils/rarity";
 import { playClick, preloadBookVoice } from "../utils/sound";
@@ -121,7 +122,20 @@ export default function BookDeckDock({
       }),
     [altCardIds, bookState, byId, ownedCardIds, replayKey, session?.coins, vaultSig], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const forecast = deckEval.harvestPreview || session?.adventure?.harvestPreview || { base: 0, multiplier: 1, expectedCoins: 0, ready: false };
+  const harvestView = useMemo(
+    () => buildHarvestPreview({
+      bookState,
+      deck: replayDeck,
+      legacyEvaluation: deckEval,
+      ownedCardIds: ownedCardIds || EMPTY_SET,
+      altCardIds,
+      catalogById: byId,
+      walletCoins: Number(session?.coins) || 0,
+      now: clock,
+    }),
+    [altCardIds, bookState, byId, clock, deckEval, ownedCardIds, replayDeck, replayKey, session?.coins],
+  );
+  const forecast = harvestView.harvestPreview || session?.adventure?.harvestPreview || { base: 0, multiplier: 1, expectedCoins: 0, ready: false };
 
   const harvestId = recentHarvest?.id ?? null;
   const cascade = useHarvestCascade(recentHarvest, {

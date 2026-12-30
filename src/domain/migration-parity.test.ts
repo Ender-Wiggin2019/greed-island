@@ -10,6 +10,7 @@ import { CARD_GROWTH_VERSION, computeCardLevelFromExp } from "./cards-catalog.ts
 import { MAIN_STORY_EVENTS } from "./event-engine.ts";
 import { createLocalGameApi } from "../storage/local-game-api.js";
 import { createMemorySnapshotStore } from "../storage/index.js";
+import { evaluateWidgetViews } from "./widgets-engine.ts";
 
 const catalogById = new Map(catalog.map((c) => [String(c.id), c]));
 
@@ -20,6 +21,38 @@ const prepBook = prepareBookState as unknown as (raw: unknown, opts: Record<stri
 const runAdvAction = applyAdventureAction as unknown as (route: string, body: Record<string, unknown>, ctx: Record<string, unknown>) => any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mkLocalApi = createLocalGameApi as unknown as (opts: Record<string, unknown>) => (route: string, opts?: Record<string, unknown>) => Promise<any>;
+
+test("legacy partial egg warmth reconciles cardExp into the widget meter without double-counting", () => {
+  const now = 1_760_500_000_000;
+  const collection = { "037|normal": 1 };
+  const { bookState } = prepBook({
+    schemaVersion: 5,
+    deck: ["037"],
+    cardExp: { "037": 5 },
+    widgets: {},
+  }, { collection, catalog, catalogById, now });
+
+  assert.equal(bookState.cardExp["037"], 5);
+  assert.equal(bookState.widgets["037"].progress, 5);
+  assert.equal(bookState.widgets["037"].hatched, false);
+  const view = evaluateWidgetViews(bookState, { now, cardIds: ["037"] })[0];
+  assert.equal(view.progressLabel, "5/12");
+
+  const again = prepBook(bookState, { collection, catalog, catalogById, now }).bookState;
+  assert.equal(again.cardExp["037"], 5);
+  assert.equal(again.widgets["037"].progress, 5);
+  assert.equal(again.widgets["037"].hatched, false);
+
+  const alreadyHatched = prepBook({
+    schemaVersion: 6,
+    deck: ["037"],
+    cardExp: { "037": 0 },
+    widgets: { "037": { cardId: "037", progress: 4, hatched: true, accrualAt: now } },
+  }, { collection, catalog, catalogById, now }).bookState;
+  assert.equal(alreadyHatched.widgets["037"].hatched, true);
+  assert.equal(alreadyHatched.widgets["037"].progress, 12);
+  assert.equal(alreadyHatched.cardExp["037"] ?? 0, 0);
+});
 
 test("Layer-4 Save Migration: 5 historical save archetypes migrate losslessly to schemaVersion 6 with idempotency", () => {
   const now = 1_760_500_000_000;
@@ -205,6 +238,11 @@ test("Layer-4 Double-Click & Concurrency Safety: hatch, last consumable, 036 rep
   const { bookState: bookCons } = prepBook({
     schemaVersion: 6,
     deck: ["022", "065"],
+    widgets: {
+      // 065 is a workbench timer aid; give the fixture one genuinely started
+      // active timer so the first click is a legal use rather than a no-op.
+      "022": { cardId: "022", accrualAt: now, charges: 0, cooldownUntil: 0, custom: {} },
+    },
     consumables: { "065": { remaining: 1, max: 3, vanishedAt: null } },
   }, { collection: consCol, catalog, catalogById, now });
   const consCtx = { bookState: bookCons, collection: consCol, coins: 100, luck: 0, paidPacksCount: 5, catalog, catalogById, now, random: rng };

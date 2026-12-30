@@ -246,3 +246,20 @@ export function hasCardTag(cardId: string, tag: CardTagId): boolean {
       return false;
   }
 }
+
+// A multiplier can travel through the pipeline even when the receiving card
+// only grants a fixed permission, page count, or battle rule. Those cards
+// must never advertise a percentage that has no effect on the outcome.
+const SCALABLE_PRIMARY = new Set([
+  ...cardRegistry.deriveScalablePrimaryIds(),
+  "001", "004", "006", "008", "011", "013", "015", "016", "018",
+  "020", "026", "027", "031", "040", "047", "048", "049",
+  "050", "051", "052", "053", "054", "058", "060", "061", "062", "074",
+  "076", "077", "081", "089", "096", "097", "098", "099",
+  "101", "102", "110", "263", "266", "585", "7018", "unnumbered-antique-clock",
+  "unnumbered-non-beckoning-cat", "unnumbered-holy-golden-flag",
+]);
+
+export function supportsPrimaryBoost(cardId: string): boolean {
+  return SCALABLE_PRIMARY.has(cardId);
+}

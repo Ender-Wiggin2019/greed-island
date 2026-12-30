@@ -94,14 +94,14 @@ test("card adjustment eligibility snapshots actual ownership and acknowledgement
   assert.equal(heal.coinDelta, 25);
 
   const photo = await api("widgets/interact", post({ cardId: "056" }));
-  // Phase B uncapped 056: Full-Art (×1.15) × 50% of 500_000 = 287_500!
-  assert.equal(photo.coinDelta, 287_500);
-  assert.equal(photo.session.adventure.stats.lastBigCoinGain, 500_000);
+  // The old exposure is honored once. Its source already earned its own bonuses.
+  assert.equal(photo.coinDelta, 250_000);
+  assert.equal(photo.session.adventure.stats.lastBigCoinGain || 0, 0);
 
   await api("adventure/ack", post({ kind: "card-adjustments", releaseIds: [releaseId], expectedUserId: "hunter" }));
   const reloaded = await api("auth/me");
   assert.equal(reloaded.bookState.cardAdjustmentNotices[releaseId].seen, true);
-  assert.equal(reloaded.coins, 500_000 + 25 + 287_500);
+  assert.equal(reloaded.coins, 500_000 + 25 + 250_000);
   const other = hunter({ book: { catalogUnlocked: ["056", "076", "263"] } });
   const otherSession = await other.api("auth/me");
   assert.ok(Object.values(otherSession.bookState.cardAdjustmentNotices).every((entry) => entry.cardIds.length === 0));
@@ -1217,7 +1217,7 @@ test("battle/preset decouples duel page from active Book! page and preserves idl
 test("Aquamarine amplifies the adjoining Transport Ticket and the paid price agrees with Book!", async () => {
   for (const [deck, pct, expectedCost] of [
     [["074", "266", "022"], 6, 85],
-    [["022", "673", "074", "266"], 7, 84],
+    [["022", "673", "074", "266"], 6.12, 84],
     [["074", "022", "266"], 6, 85],
   ]) {
     const { api } = hunter({
@@ -1228,19 +1228,30 @@ test("Aquamarine amplifies the adjoining Transport Ticket and the paid price agr
     assert.equal(initial.book.discountPct, pct);
     assert.equal(initial.book.discountRate, pct / 100);
     const paid = await api("packs/rare/open", post({ expectedCost }));
-    assert.equal(paid.pack.cost, expectedCost);
+    assert.equal(paid.pack.cost, expectedCost, "the server charged the same amount Book! displayed");
+    assert.equal(paid.session.coins, paid.coins, "the persisted wallet matches the opening response");
   }
 });
 
-test("074 scales both shop passes and charges exactly the displayed amount", async () => {
-  for (const [id, pct, cost] of [["102", 9, 82], ["110", 13, 78], ["027", 11, 80]]) {
+test("074 scales shop passes at their whole-point thresholds and charges the displayed price", async () => {
+  // One Lv.1 helper gives +1% of the discount. Three helpers, including two
+  // zero-page cards, give +6.6% at Lv.7 and move all three passes up one point.
+  for (const [id, xp, pct, cost] of [
+    ["102", 0, 8, 83], ["110", 0, 12, 79], ["027", 0, 10, 81],
+    ["102", 27, 9, 82], ["110", 27, 13, 78], ["027", 27, 11, 80],
+  ]) {
+    const deck = xp ? ["022", "030", "673", "074", id] : ["022", "074", id];
     const { api } = hunter({
-      coins: 500, collection: { "074|normal": 1, [id + "|normal"]: 1 },
-      book: { deck: ["022", "074", id], schemaVersion: 6, unlockedPacks: ["relic", "rare"] },
+      coins: 500, collection: { "074|normal": 1, "030|normal": 1, "673|normal": 1, [id + "|normal"]: 1 },
+      book: { deck, cardExp: { "074": xp }, schemaVersion: 6, growthVersion: 3, unlockedPacks: ["relic", "rare"] },
     });
     const session = await api("session");
+    assert.equal(session.book.auraLinks.find(link => link.fromCardId === "074")?.label,
+      xp ? "挚友共鸣 +6.6%" : "挚友共鸣 +1%");
     assert.equal(session.book.discountPct, pct);
-    assert.equal((await api("packs/rare/open", post({ expectedCost: cost }))).pack.cost, cost);
+    const paid = await api("packs/rare/open", post({ expectedCost: cost }));
+    assert.equal(paid.pack.cost, cost, "the server charged the same amount as the displayed pass");
+    assert.equal(paid.session.coins, paid.coins);
   }
 });
 

@@ -13,7 +13,7 @@ import "../styles/card-keywords.css";
 /**
  * Compact read-only relationship ledger shared by card print, inspector, and
  * affix codex. `pipeline` is optional: without it the card's authored rule is
- * still explained; with it the currently resolved links and chain are shown.
+ * still explained; with it the currently resolved direct links are shown.
  */
 export function BuffRelationList({ cardId, pipeline = null, compact = false, inline = false }) {
   const { t, tx } = useI18n();
@@ -36,7 +36,7 @@ export function BuffRelationList({ cardId, pipeline = null, compact = false, inl
       <Row key={`in:${link.fromCardId}:${link.toCardId}:${link.label}`} {...rowA11y}>
         <b>{t("受谁增益")}</b>
         <span>{tx(buffRelationLabel(link, "incoming", pipeline))}</span>
-        {!relations.receivesNumericBuff && <em>{t("目标效果固定，不受数值增幅影响")}</em>}
+        {!relations.receivesNumericBuff && link.primaryBoost && <em>{t("目标效果固定，不受数值增幅影响")}</em>}
       </Row>,
     );
   }
@@ -47,16 +47,7 @@ export function BuffRelationList({ cardId, pipeline = null, compact = false, inl
       <Row key={`out:${link.fromCardId}:${link.toCardId}:${link.label}`} {...rowA11y}>
         <b>{t("增益了谁")}</b>
         <span>{tx(buffRelationLabel(link, "outgoing", pipeline))}</span>
-        {!targetCanScale && <em>{t("{name} 的效果固定，不吃数值增幅", { name: targetName })}</em>}
-      </Row>,
-    );
-  }
-  for (const chain of relations.chains) {
-    rows.push(
-      <Row key={`chain:${chain.cards.join(">")}`} className="gi-buff-chain" {...rowA11y}>
-        <b>{t("链式路径")}</b>
-        <span>{chain.cards.map((id2) => cardDisplayName(id2)).join(" → ")}</span>
-        <em>{t("按从左到右逐跳结算，后一步吃到的是前一步的实际增益")}</em>
+        {!targetCanScale && link.primaryBoost && <em>{t("{name} 的效果固定，不吃数值增幅", { name: targetName })}</em>}
       </Row>,
     );
   }

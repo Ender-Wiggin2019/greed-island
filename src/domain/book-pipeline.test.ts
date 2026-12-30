@@ -26,10 +26,11 @@ test("strict left-to-right add-first-then-multiply with zero aura nesting: 048 -
   const s049 = forward.byCardId.get("049")!;
 
   assert.equal(s048.effectiveMult, 1);
-  assert.equal(s001.effectiveMult, 1.3); // +30% from 048
-  // Add-first-then-multiply, zero aura nesting: (1 + 0.30 from 048) × 2.0 (from 001) = 2.60!
-  assert.equal(s049.effectiveMult, 2.6);
-  assert.ok(forward.auraLinks.length >= 3);
+  assert.equal(s001.effectiveMult, 1); // 001 cannot relay 048.
+  // 049 receives the direct +30% and one quarter of the family bonus.
+  assert.equal(s049.effectiveMult, 1.55);
+  assert.equal(forward.auraLinks.length, 2);
+  assert.deepEqual(forward.auraLinks.map(l => l.label), ["香气增幅 +30%", "密林生物 +25%"]);
 
   // Reversed order: 049 -> 001 -> 048 (nothing is to the right of 048 or 001)
   const reversed = evaluateBookPipeline({
@@ -50,11 +51,11 @@ test("074 counts ALL active cards to its left without an arbitrary 8-card cap", 
   ]));
   const result = evaluateBookPipeline({ deck, basePages: 6, v5Affixes });
   assert.equal(result.overCapacity, false);
-  // 11 active cards to the left of 074 × +8% at Lv.1 = +88% -> 1.88 (no 8-card cap!)
-  assert.equal(result.byCardId.get("022")?.effectiveMult, 1.88);
+  // All 11 active helpers, including zero-page cards, contribute one point.
+  assert.equal(result.byCardId.get("022")?.effectiveMult, 1.11);
 });
 
-test("035 变色龙猫 gives level-scaled expansion, copies primary effect additively without nesting", () => {
+test("035 变色龙猫 gives fixed expansion, copies primary effect additively without nesting", () => {
   const res = evaluateBookPipeline({
     deck: ["048", "035", "049"],
     basePages: 3,
@@ -64,8 +65,8 @@ test("035 变色龙猫 gives level-scaled expansion, copies primary effect addit
   assert.equal(res.byCardId.get("035")!.pageCost, 0);
   assert.equal(res.byCardId.get("035")!.bonusPages, 1);
   assert.equal(res.totalCapacity, 4);
-  // Zero aura nesting: 048 (+30%) + copied 048 (+30%) = 1 + 0.60 = 1.60!
-  assert.equal(res.byCardId.get("049")!.effectiveMult, 1.6);
+  // Zero aura nesting: 048 (+30%) + copied 048 (+15%) = 1.45
+  assert.equal(res.byCardId.get("049")!.effectiveMult, 1.45);
 });
 
 test("035 变色龙猫 copies passive capacity/global cards (002/057/000/030) and never mimics workbench widgets", () => {
@@ -99,14 +100,14 @@ test("035 变色龙猫 copies passive capacity/global cards (002/057/000/030) an
   assert.equal(ruler.byCardId.get("049")!.effectiveLevel, 3);
   assert.equal(ruler.byCardId.get("049")!.subMods.amplifyMult, 1.28); // A -> S -> SS (+28%)
 
-  // 030 愿望软垫 copied by 035 stacks additively (+20% + +20% = 1.40) on the attached creature
+  // 030 愿望软垫 copied by 035 stacks additively (+20% + 10% = 1.30) on the attached creature
   const cushion = evaluateBookPipeline({
     deck: ["030", "035", "049"],
     cushionTargetId: "049",
     basePages: 4,
     widgets: { "035": { cardId: "035", targetCardId: "030" } },
   });
-  assert.equal(cushion.byCardId.get("049")!.effectiveMult, 1.4);
+  assert.equal(cushion.byCardId.get("049")!.effectiveMult, 1.3);
 
   // Legacy/invalid workbench target (e.g., 022 脱拉A梦) and workbench left neighbor are cleanly ignored
   const workbenchOnly = evaluateBookPipeline({
@@ -362,4 +363,20 @@ test("back-row capacity cards (002/057/039/035/000/079) are reserved before over
 
   const rulerNoExpand = evaluateBookPipeline({ deck: ["003", "013", "011", "000"], basePages: 3 });
   assert.equal(rulerNoExpand.byCardId.get("000")?.active, false);
+});
+
+test("a cushion shows its resolved target and exact contribution, including automatic and copied bindings", () => {
+  const automatic = evaluateBookPipeline({
+    deck: ["001", "035", "598", "030", "022"], basePages: 5, cardExp: { "030": 24 },
+  });
+  assert.equal(automatic.cushionTargetId, "022", "a mimicked forest or a fixed battle effect cannot absorb the cushion");
+  assert.equal(automatic.cushionBonusPct, 41);
+  const bound = evaluateBookPipeline({
+    deck: ["030", "035", "049", "022"], basePages: 4, cushionTargetId: "022",
+    widgets: { "035": { cardId: "035", targetCardId: "030" } },
+    cardExp: { "030": 1 },
+  });
+  assert.equal(bound.cushionBonusPct, 33.5);
+  assert.equal(bound.byCardId.get("022")!.effectiveMult, 1.335);
+  assert.equal(bound.byCardId.get("049")!.effectiveMult, 1);
 });

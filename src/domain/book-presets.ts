@@ -25,6 +25,7 @@ import type {
   WidgetStateEntry,
 } from "./types.ts";
 import { PAUSE_PRESERVE_CARD_IDS } from "./card-tags.ts";
+import { readChargeAccrualLedger } from "./accrual-ledger.ts";
 import { cardRegistry, preserveCooldownUntil } from "../cards/index.ts";
 
 /** Global 3-minute deck swap cooldown removed in v6 for fluid combo play. */
@@ -437,6 +438,11 @@ export function commitBookPresetDraft(
     const elapsed = Number.isFinite(prevAnchor) && prevAnchor > 0 ? Math.max(0, now - prevAnchor) : 0;
     const baseCharges = Math.max(0, Math.floor(Number(prev?.charges) || 0));
     const nextCustom = prev?.custom ? { ...prev.custom } : {};
+    // Charge producers keep old-layout value in a separate provenance ledger.
+    // Preserve it when the generic removed-card rebind recreates the widget;
+    // otherwise the exact checkpoint made immediately before this function
+    // would be discarded for cards left out of the next deck.
+    const accrualLedger = readChargeAccrualLedger(prev);
     let preservedCharges = baseCharges;
     if (item.cardId === "008") {
       const fishCount = Math.max(0, Math.floor(Number(nextCustom.fishCount) || 0));
@@ -461,6 +467,7 @@ export function commitBookPresetDraft(
     }
     bookState.widgets[item.cardId] = {
       cardId: item.cardId,
+      ...(accrualLedger ? { accrualLedger } : {}),
       stance: prev?.stance,
       targetCardId: prev?.targetCardId ?? null,
       hatched: prev?.hatched ?? false,

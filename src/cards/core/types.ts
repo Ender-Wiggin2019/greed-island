@@ -68,6 +68,7 @@ export interface CardCapDoc {
 export interface ChargeAccrualBuffView {
   readonly widgetSpeedMult: number;
   readonly treasuryCoinMult: number;
+  readonly treasuryPenalty?: number;
   readonly storageCapBonus: number;
   readonly catalogCount: number;
   readonly emptyPages: number;
@@ -134,6 +135,12 @@ export interface ChargeAccrualConfig {
   readonly formatManifest?: (manifest: WidgetManifest, maxCharges: number) => WidgetManifest;
   /** Computes per-charge coin value (shared identically by preview and claim!). */
   readonly computeUnitCoins: (ctx: ChargeAccrualUnitContext) => ChargeAccrualUnitResult;
+  /**
+   * Optional claim-time multiplier that also applies to value already produced
+   * under an older layout (for example 046's deliberate sweep).  It must not
+   * depend on the current Book! multiplier; that is captured at production.
+   */
+  readonly claimCoinMult?: (ctx: { payload?: WidgetInteractionPayload }) => number;
   /** Optional hook run after coins are computed (e.g. 009 full-tree pack voucher). */
   readonly onClaim?: (ctx: ChargeAccrualClaimHookContext) => ChargeAccrualClaimHookResult | void;
   /** Optional custom status line formatter for workbench tile previews. */

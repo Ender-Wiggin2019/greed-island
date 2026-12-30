@@ -19,11 +19,42 @@ test("simulatePlayer is deterministic for the same seed and completes with zero 
   assert.ok(a.trace.length >= 5, "trace records realistic player steps");
   assert.equal(a.checkpoints[0].unlockedPacks, 1, "minute-0 has zero snowball unlocks (only relic starter open)");
   assert.equal(a.checkpoints[0].freePacks, 0, "minute-0 opens zero free packs for shop_default");
+  assert.equal(a.checkpoints[0].longestPaidRepeat, 0);
+  const last = a.checkpoints[30];
+  assert.ok(last.paidWithNewCard > 0 && last.paidWithNewCard <= last.paidPacks);
+  assert.ok(last.longestPaidRepeat > 0 && last.longestPaidRepeat <= last.paidPacks - last.paidWithNewCard);
+  assert.ok(last.permanentCatalog >= last.collectibleOwned);
+  assert.equal(a.purchaseTrace.length, last.paidPacks);
+  assert.equal(Math.max(...a.purchaseTrace.map(row => row.repeat)), last.longestPaidRepeat);
+});
+
+test("optional collector behavior waits until the fortune pool is complete before switching", () => {
+  const originalTZ = process.env.TZ;
+  try {
+    process.env.TZ = "America/New_York";
+    const opts = { archetype: "adventure_rusher", seed: 2036, duration: 150, recordTrace: true };
+    const base = simulatePlayer(opts);
+    const assisted = simulatePlayer({ ...opts, overrides: { avoidCompletedFortune: true } });
+    assert.equal(base.completedPoolSwitches, 0);
+    assert.ok(assisted.completedPoolSwitches > 0);
+    const at = base.purchaseTrace.findIndex(p => p.pack === "dorias" && !p.unseen.length);
+    assert.ok(at > 0);
+    assert.deepEqual(assisted.purchaseTrace.slice(0, at), base.purchaseTrace.slice(0, at));
+    assert.equal(assisted.purchaseTrace[at].pack, "relic");
+    assert.ok(assisted.purchaseTrace[at].unseen.length > 0);
+    assert.equal(assisted.softlockErrors + assisted.guardHits, 0);
+  } finally {
+    if (originalTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTZ;
+  }
 });
 
 test("shop_default can roll 025 past the max-level threshold without maxing it", () => {
   const run = simulatePlayer({ archetype: "shop_default", seed: 1, duration: 60, checkpoints: [60] });
   const hour = run.checkpoints[60];
+  assert.ok(run.firstFortyPaid && run.firstFortyPaid.minute <= 60);
+  assert.ok(run.firstFortyPaid.paidWithNewCard + run.firstFortyPaid.longestPaidRepeat <= 40);
+  assert.ok(run.firstFortyPaid.longestPaidRepeat <= hour.longestPaidRepeat);
   assert.ok(hour.diceRolls >= 18);
   assert.ok(hour.diceExp < 18);
 });

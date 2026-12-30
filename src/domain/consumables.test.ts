@@ -26,6 +26,54 @@ import {
 import { interactWithWidget } from "./widgets-engine.ts";
 import type { WidgetEngineBookState } from "./widgets-engine.ts";
 
+test("legacy egg cardExp remains usable by 065 and 092, with 092 reporting its rounded cell push", () => {
+  const now = 30_000_000;
+  const owned = new Set(["065", "092", "037"]);
+  const collection = { "065|normal": 1, "092|normal": 1, "037|normal": 1 };
+  const state065: WidgetEngineBookState = {
+    deck: ["065", "037"],
+    cardExp: { "037": 5 },
+    widgets: {
+      "037": { cardId: "037", progress: 0, hatched: false, accrualAt: now, cooldownUntil: 0 },
+    },
+    consumables: { "065": { remaining: 3, max: 3 } },
+  };
+
+  const spring = useConsumableCard(
+    state065,
+    { cardId: "065" },
+    { now, ownedCardIds: owned, activeCardIds: new Set(["065", "037"]), collection, effectiveLevel: 2 },
+  );
+  assert.equal(state065.widgets!["037"].progress, 5.48);
+  assert.equal(spring.remaining, 2);
+
+  const state092: WidgetEngineBookState = {
+    deck: ["092", "037"],
+    cardExp: { "037": 5 },
+    widgets: {
+      "037": { cardId: "037", progress: 0, hatched: false, accrualAt: now, cooldownUntil: 0 },
+    },
+    consumables: { "092": { remaining: 10, max: 10 } },
+  };
+  const ticket = useConsumableCard(
+    state092,
+    { cardId: "092", targetCardId: "037" },
+    { now, ownedCardIds: owned, activeCardIds: new Set(["092", "037"]), collection, effectiveLevel: 1 },
+  );
+  assert.equal(state092.widgets!["037"].progress, 9);
+  assert.equal(ticket.remaining, 9);
+  assert.match(ticket.statusText, /奇蛋孵化进度快进 \+4\/12 格/);
+  state092.widgets!["037"].progress = 11.52;
+  const last = useConsumableCard(
+    state092,
+    { cardId: "092", targetCardId: "037" },
+    { now, ownedCardIds: owned, activeCardIds: new Set(["092", "037"]), collection, effectiveLevel: 1 },
+  );
+  assert.equal(state092.widgets!["037"].progress, 12);
+  assert.equal(state092.widgets!["037"].hatched, false);
+  assert.match(last.statusText, /奇蛋孵化进度快进 \+0\.48\/12 格/);
+});
+
 test("all 11 consumable cards decrement on use, keep the card at 0/max for 036 recovery, and refill on duplicate draw", () => {
   assert.equal(CONSUMABLE_CARD_IDS.length, 11);
   const now = 10_000_000;
@@ -397,4 +445,40 @@ test("071 费洛蒙剂 is a recoverable 1-bottle potion (24h in 036) and 036 rep
   assert.equal(claim.ok, true);
   assert.equal(bookState.consumables!["071"].remaining, 1);
   assert.equal(isLockedByRepairShop(bookState, "071"), false);
+});
+
+test("033 荷尔蒙饼干 rejects a target with no equipped sub-affix before consuming stock", () => {
+  const now = 80_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["033", "022"],
+    consumables: { "033": { remaining: 1, max: 10, lockedByRepair: false } },
+    widgets: {},
+    activeOverlays: [],
+    v5Affixes: { "022": { unlocked: [], equipped: [] } },
+  };
+  const owned = new Set(["033", "022"]);
+
+  assert.throws(
+    () => useConsumableCard(state, { cardId: "033", targetCardId: "022" }, { now, ownedCardIds: owned }),
+    (error: { code?: string }) => error.code === "INVALID_AFFIX_TARGET",
+  );
+  assert.equal(state.consumables!["033"].remaining, 1);
+  assert.deepEqual(state.activeOverlays, []);
+
+  state.v5Affixes!["022"] = { unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] };
+  const used = useConsumableCard(state, { cardId: "033", targetCardId: "022" }, { now, ownedCardIds: owned });
+  assert.equal(used.remaining, 0);
+  const cookieOverlay = state.activeOverlays?.[0] as { targetCardId?: string; kind?: string } | undefined;
+  assert.equal(cookieOverlay?.targetCardId, "022");
+  assert.equal(cookieOverlay?.kind, "cookie_max_affix");
+
+  const allSs = structuredClone(state);
+  allSs.consumables!["033"].remaining = 1;
+  allSs.activeOverlays = [];
+  allSs.v5Affixes!["022"] = { unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] };
+  assert.throws(
+    () => useConsumableCard(allSs, { cardId: "033", targetCardId: "022" }, { now, ownedCardIds: owned }),
+    (error: { code?: string }) => error.code === "INVALID_AFFIX_TARGET",
+  );
+  assert.equal(allSs.consumables!["033"].remaining, 1);
 });

@@ -17,11 +17,13 @@ import type {
   WidgetInteractionPayload,
   WidgetRuntimeView,
 } from "../domain/types.ts";
+import { ECONOMY } from "../domain/economy-config.ts";
 import { CARD_CATALOG, getCatalogCard } from "../domain/cards-catalog.ts";
 import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
 import { resolveGenieCardWishPlan, BUBBLE_RIPEN_MS, type GenieCardWishPlan } from "../domain/widgets-engine.ts";
 import { SLIMMING_POTION_ID, canSlimCard } from "../domain/book-limits.ts";
-import { PAUSE_PRESERVE_CARD_IDS } from "../domain/card-tags.ts";
+import { PAUSE_PRESERVE_CARD_IDS, SHORT_YIELD_CARD_IDS } from "../domain/card-tags.ts";
+import { isGameDeckCard } from "../book-engine.js";
 import {
   SUB_AFFIX_DEFS,
   SUB_AFFIX_IDS,
@@ -31,6 +33,7 @@ import {
 } from "../domain/sub-affixes.ts";
 import {
   candyGrantForLevel,
+  getCardGrowthSpec,
   postcardGrantForLevel,
   resolveCardLevelValue,
   slimmingTierForLevel,
@@ -53,6 +56,25 @@ function localizeEffect(raw: string, lang: string, tx: (s: string) => string): s
   return fromPlain;
 }
 
+function canShowShadowTicketTarget(view: WidgetRuntimeView): boolean {
+  const id = view.cardId;
+  if (!SHORT_YIELD_CARD_IDS.has(id) && !PAUSE_PRESERVE_CARD_IDS.has(id) && !["004", "029", "036"].includes(id)) {
+    return false;
+  }
+  if (view.progressLabel === "超页") return false;
+  if (id === "004") return view.status !== "impact" && view.progressRatio < 1;
+  if (view.custom?.__started !== true) return false;
+  if (id === "029") return Boolean(view.custom?.reservedCardId) && view.cooldownRemainingMs > 0;
+  if (id === "036") return Boolean(view.custom?.repairTargetId) && view.cooldownRemainingMs > 0;
+  if (id === "008") {
+    return Number(view.custom?.fishCount) > 0 && view.progressRatio < 1;
+  }
+  if (PAUSE_PRESERVE_CARD_IDS.has(id)) {
+    return view.progressRatio > 0 && view.progressRatio < 1;
+  }
+  return view.cooldownRemainingMs > 0 || view.progressRatio < 1;
+}
+
 export interface DrawerOwnedCard {
   cardId: string;
   name: string;
@@ -65,6 +87,7 @@ export interface DrawerOwnedCard {
   equippedAffixIds?: string[];
   lockedByRepair?: boolean;
   isDeckCard?: boolean;
+  maxed?: boolean;
 }
 
 export interface DrawerMimicCandidate {
@@ -221,7 +244,23 @@ export default function WidgetDrawerModal({
   const { cardId, manifest } = view;
   const tile = presentTile(view);
   const otherDeck = deckViews.filter((v) => v.cardId !== cardId);
-  const cameraTargets = otherDeck.filter((v) => !PAUSE_PRESERVE_CARD_IDS.has(v.cardId));
+  const isValidGrowthView = (candidate: WidgetRuntimeView): boolean => {
+    const catalogCard = getCatalogCard(candidate.cardId);
+    const ownedCard = ownedById.get(candidate.cardId);
+    return Boolean(
+      ownedCard &&
+        ownedCard.isDeckCard !== false &&
+        catalogCard &&
+        isGameDeckCard(catalogCard) &&
+        getCardGrowthSpec(candidate.cardId) &&
+        candidate.nextExp !== null &&
+        candidate.progressLabel !== "超页",
+    );
+  };
+  const cameraTargets = otherDeck.filter((v) => !PAUSE_PRESERVE_CARD_IDS.has(v.cardId) && v.manifest.isTimedOutput);
+  const shadowTicketTargets = otherDeck.filter(
+    canShowShadowTicketTarget,
+  );
   const deckOwnedCards = ownedCards.filter((c) => c.isDeckCard !== false);
   const nonAltOwned = ownedCards.filter((c) => !c.hasAltArt);
   const cardsWithSubAffix = deckOwnedCards.filter(
@@ -608,7 +647,7 @@ export default function WidgetDrawerModal({
       </button>
     );
   } else if (cardId === "017") {
-    /* ===== 017 大天使的气息: Full-Art + guaranteed S/SS sub-affix ===== */
+    /* ===== 017 大天使的气息: Full-Art + guaranteed S/SS sub-affix (or S/SS affix blessing once all regular full arts are owned) ===== */
     usesBookPicker = true;
     const ssPct = Math.min(100, Math.round(resolveCardLevelValue("017", view.level, 0)));
     const affixPreview =
@@ -617,28 +656,56 @@ export default function WidgetDrawerModal({
         : ssPct > 0
           ? t("赋予新 S 阶副词条（{pct}% 升级为 SS 阶）", { pct: ssPct })
           : t("必赋予 1 条全新 S 阶副词条");
-    const regularNonAltOwned = nonAltOwned.filter((c) => !RESERVED_EVENT_CARD_IDS.has(c.cardId));
-    const effTarget = regularNonAltOwned.some((c) => c.cardId === selectedTarget)
+    const regularOwned = ownedCards.filter((c) => {
+      const targetCard = getCatalogCard(c.cardId);
+      return Boolean(
+        targetCard &&
+        c.cardId !== "017" &&
+        !RESERVED_EVENT_CARD_IDS.has(c.cardId) &&
+        isGameDeckCard(targetCard),
+      );
+    });
+    const regularNonAltOwned = regularOwned.filter((c) => !c.hasAltArt);
+    const affixOnlyFallback = regularNonAltOwned.length === 0 && regularOwned.length > 0;
+    const pickerPool = affixOnlyFallback
+      ? [...regularOwned].sort((a, b) => {
+          const aAllSS = (a.subAffixes?.filter((s) => s.rank === "SS").length || 0) >= SUB_AFFIX_IDS.length;
+          const bAllSS = (b.subAffixes?.filter((s) => s.rank === "SS").length || 0) >= SUB_AFFIX_IDS.length;
+          if (aAllSS !== bAllSS) return aAllSS ? 1 : -1;
+          return (a.subAffixes?.length || 0) - (b.subAffixes?.length || 0);
+        })
+      : regularNonAltOwned;
+    const effTarget = pickerPool.some((c) => c.cardId === selectedTarget)
       ? selectedTarget
-      : regularNonAltOwned[0]?.cardId || "";
-    const targetObj = regularNonAltOwned.find((c) => c.cardId === effTarget);
+      : pickerPool[0]?.cardId || "";
+    const targetObj = pickerPool.find((c) => c.cardId === effTarget);
     const targetDisplayName = targetObj ? displayName(targetObj.cardId, targetObj.name) : t("卡牌");
-    const items = regularNonAltOwned.map((c) => toPickerItem(c, { meta: t("点化全幅 + 新词条") }));
+    const items = pickerPool.map((c) =>
+      toPickerItem(c, { meta: affixOnlyFallback ? t("圣光赐福 · 新 S/SS 词条") : t("点化全幅 + 新词条") }),
+    );
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
         <BookCardPicker
           items={items}
           selectedId={effTarget}
           selectTone="violet"
-          heading={t("选一张普通卡点化为全幅异画，并直接赋予高阶副词条")}
-          emptyText={t("所有常规已收录卡牌均已解锁全幅异画！")}
+          heading={
+            affixOnlyFallback
+              ? t("常规全幅异画已齐 · 选一张普通 Book! 卡牌赐福 S/SS 副词条")
+              : t("选一张已收录、尚无全幅异画的普通 Book! 卡牌")
+          }
+          emptyText={t("暂无可接受大天使赐福的普通 Book! 卡牌。")}
           onSelect={(cid) => setSelectedTarget(cid)}
           renderInspector={() => (
             <>
               <p className="gi-wmodal-desc">
-                {t("点化效果：解锁全幅异画、开放第 2 副词条槽、基础倍率 +15%，且「{affix}」。", {
-                  affix: affixPreview,
-                })}
+                {affixOnlyFallback
+                  ? t("常规全幅异画已全部收录，本次点化自动转为圣光赐福：不重复发卡，改为「{affix}」并重置蓄力。", {
+                      affix: affixPreview,
+                    })
+                  : t("点化效果：解锁全幅异画、开放第 2 副词条槽、基础倍率 +15%，且「{affix}」。", {
+                      affix: affixPreview,
+                    })}
               </p>
               {targetObj && (targetObj.subAffixes?.length || 0) > 0 && (
                 <div className="gi-bp-affixes">
@@ -667,7 +734,64 @@ export default function WidgetDrawerModal({
         disabled={busy || !view.ready || !effTarget}
         onClick={(e) => submit({ cardId, action: "primary", targetCardId: effTarget }, e.currentTarget)}
       >
-        {view.ready ? t("点化「{name}」为全幅异画", { name: targetDisplayName }) : t("圣光还在凝聚")}
+        {view.ready
+          ? affixOnlyFallback
+            ? t("为「{name}」赐福副词条", { name: targetDisplayName })
+            : t("点化「{name}」为全幅异画", { name: targetDisplayName })
+          : t("圣光还在凝聚")}
+      </button>
+    );
+  } else if (cardId === "102") {
+    /* ===== 102 兑换券: Angel's Breath resonance upgrade or one-shot charge advance ===== */
+    const custom = view.custom || {};
+    const copies = Math.max(0, Math.floor(Number(custom.voucherCopies) || 0));
+    const hasAngel = Boolean(custom.angelHasCopy);
+    const canResonate = Boolean(custom.angelCanResonate);
+    const resonateStage = typeof custom.angelResonateStage === "string" ? custom.angelResonateStage : null;
+    const angelAffixFallback = Boolean(custom.angelAffixFallback);
+    const canAccelerate = !canResonate && Boolean(custom.angelCanAccelerate);
+    const remainingMs = Math.max(0, Number(custom.angelRemainingMs) || 0);
+    const boostPct = Number(custom.angelBoostPct) || 0;
+    const nominalPct = Number(custom.angelNominalBoostPct) || 50;
+    const remainingHours = Number((remainingMs / 3_600_000).toFixed(1));
+    bodyContent = (
+      <div className="gi-wmodal-stage-pad">
+        <span className="gi-eyebrow">{t("兑换券 · 余 {n} 张", { n: copies })}</span>
+        <p className="gi-wmodal-desc">
+          {canResonate
+            ? resonateStage === "normal"
+              ? t("消耗 3 张兑换券产生共鸣，引来传说中的「017 大天使的气息」。")
+              : resonateStage === "alt"
+                ? t("消耗 3 张兑换券产生共鸣，将「017 大天使的气息」晋升为全幅异画。")
+                : t("消耗 3 张兑换券产生共鸣，将「017 大天使的气息」晋升为立体全幅。")
+            : canAccelerate
+              ? t("本次消耗 1 张，推进大天使的气息 {pct}%（最多 {max}%）；当前还差 {hours} 小时，接近满格时只结算剩余部分。", {
+                  pct: boostPct,
+                  max: nominalPct,
+                  hours: remainingHours,
+                })
+              : hasAngel && remainingMs <= 0
+                ? angelAffixFallback
+                  ? t("大天使的气息已经蓄满，常规全幅已齐时可先前往大天使赐福副词条，再使用兑换券加速。")
+                  : t("大天使的气息已经蓄满，请先点化一张普通 Book! 卡牌。")
+                : t("集齐 3 张可引来或升格大天使的气息；已有大天使时，1 张可推进一次蓄力。")}
+        </p>
+      </div>
+    );
+    footerContent = (
+      <button
+        type="button"
+        className="gi-btn gi-btn--coral"
+        disabled={busy || !view.ready}
+        onClick={(e) => submit({ cardId, action: "primary" }, e.currentTarget)}
+      >
+        {view.ready
+          ? canResonate
+            ? t("兑现圣息共鸣")
+            : canAccelerate
+              ? t("消耗 1 张，推进圣息（余 {hours} 小时）", { hours: remainingHours })
+              : t("兑现圣息共鸣")
+          : t("兑换券尚未满足发动条件")}
       </button>
     );
   } else if (cardId === "014") {
@@ -799,12 +923,15 @@ export default function WidgetDrawerModal({
     usesBookPicker = mailDuplicates.length > 0;
     const grant = postcardGrantForLevel(view.level);
     const baseExpLabel = grant.bonusChance > 0 ? `${grant.base}~${grant.base + 1}` : `${grant.base}`;
+    const postcardTargets = deckOwnedCards.filter(
+      (c) => c.cardId !== cardId && !c.maxed && Boolean(getCardGrowthSpec(c.cardId)),
+    );
     const effSource = mailDuplicates.some((d) => d.cardId === selectedSource)
       ? selectedSource
       : mailDuplicates[0]?.cardId || "";
-    const effTarget = deckOwnedCards.some((c) => c.cardId === selectedTarget)
+    const effTarget = postcardTargets.some((c) => c.cardId === selectedTarget)
       ? selectedTarget
-      : otherDeck[0]?.cardId || deckOwnedCards[0]?.cardId || cardId;
+      : postcardTargets[0]?.cardId || "";
     const srcObj = mailDuplicates.find((d) => d.cardId === effSource);
     const dstObj = ownedById.get(effTarget);
     const srcDisplayName = srcObj ? displayName(srcObj.cardId, srcObj.name) : "";
@@ -821,7 +948,7 @@ export default function WidgetDrawerModal({
         meta: t("基础 +{base} 经验（含阶位 +{rb}）", { base: grant.base + rankBonus, rb: rankBonus }),
       };
     });
-    const dstItems: BookCardPickerItem[] = deckOwnedCards.map((c) =>
+    const dstItems: BookCardPickerItem[] = postcardTargets.map((c) =>
       toPickerItem(c, { meta: t("接收回函经验") }),
     );
 
@@ -829,6 +956,10 @@ export default function WidgetDrawerModal({
       mailDuplicates.length === 0 ? (
         <div className="gi-wmodal-stage-pad">
           <p className="gi-wmodal-desc">{t("暂无可寄出的多余普通重复卡（需持有 2 张以上，且脱拉A梦不可寄出）。")}</p>
+        </div>
+      ) : postcardTargets.length === 0 ? (
+        <div className="gi-wmodal-stage-pad">
+          <p className="gi-wmodal-desc">{t("当前没有可获得经验的已持有出战卡（未满级且有成长）。")}</p>
         </div>
       ) : (
         <div className="gi-wmodal-stage-pad">
@@ -901,7 +1032,7 @@ export default function WidgetDrawerModal({
         <button
           type="button"
           className="gi-btn"
-          disabled={busy || !effSource}
+          disabled={busy || !effSource || !effTarget}
           onClick={() => {
             playClick();
             setWizardStep("target");
@@ -1210,11 +1341,12 @@ export default function WidgetDrawerModal({
   } else if (cardId === "098") {
     /* ===== 098 银犬 ===== */
     const activeChoice = selectedChoice === "growth_bottle" ? "growth_bottle" : "half_price";
-    usesBookPicker = activeChoice === "growth_bottle" && otherDeck.length > 0;
-    const effTarget = otherDeck.some((d) => d.cardId === selectedTarget)
+    const growthTargets = otherDeck.filter(isValidGrowthView);
+    usesBookPicker = activeChoice === "growth_bottle" && growthTargets.length > 0;
+    const effTarget = growthTargets.some((d) => d.cardId === selectedTarget)
       ? selectedTarget
-      : otherDeck[0]?.cardId || cardId;
-    const deckPickerItems: BookCardPickerItem[] = otherDeck.map((d) => ({
+      : growthTargets[0]?.cardId || "";
+    const deckPickerItems: BookCardPickerItem[] = growthTargets.map((d) => ({
       cardId: d.cardId,
       name: d.manifest.title,
       hasAltArt: d.hasAltArt,
@@ -1249,12 +1381,13 @@ export default function WidgetDrawerModal({
             <small>{t("给指定出战卡提供成长经验")}</small>
           </button>
         </div>
-        {activeChoice === "growth_bottle" && deckPickerItems.length > 0 && (
+        {activeChoice === "growth_bottle" && (
           <BookCardPicker
             items={deckPickerItems}
             selectedId={effTarget}
             selectTone="sun"
             heading={t("选择接收经验瓶的卡牌")}
+            emptyText={t("当前没有可获得经验的已持有出战卡（未满级且有成长）。")}
             onSelect={(cid) => setSelectedTarget(cid)}
           />
         )}
@@ -1264,7 +1397,7 @@ export default function WidgetDrawerModal({
       <button
         type="button"
         className="gi-btn"
-        disabled={busy || !view.ready}
+        disabled={busy || !view.ready || (activeChoice === "growth_bottle" && !effTarget)}
         onClick={(e) =>
           submit(
             {
@@ -1283,15 +1416,16 @@ export default function WidgetDrawerModal({
   } else if (cardId === "063") {
     /* ===== 063 虚拟餐厅 ===== */
     const activeChoice = selectedChoice || "speed";
-    usesBookPicker = activeChoice === "growth";
+    const growthTargets = deckViews.filter(isValidGrowthView);
+    usesBookPicker = activeChoice === "growth" && growthTargets.length > 0;
     const mealMult = resolveCardLevelValue("063", view.level, 1);
-    const speedPct = Math.round(30 * mealMult);
+    const speedPct = Math.round(ECONOMY.mealSpeedPct * mealMult);
     const growthPts = Math.max(1, Math.round(1 * mealMult));
     const journeyPts = Math.round(35 * mealMult);
-    const effTarget = deckViews.some((d) => d.cardId === selectedTarget)
+    const effTarget = growthTargets.some((d) => d.cardId === selectedTarget)
       ? selectedTarget
-      : deckViews[0]?.cardId || cardId;
-    const deckPickerItems: BookCardPickerItem[] = deckViews.map((d) => ({
+      : growthTargets[0]?.cardId || "";
+    const deckPickerItems: BookCardPickerItem[] = growthTargets.map((d) => ({
       cardId: d.cardId,
       name: d.manifest.title,
       hasAltArt: d.hasAltArt,
@@ -1350,6 +1484,7 @@ export default function WidgetDrawerModal({
             selectedId={effTarget}
             selectTone="sun"
             heading={t("选择享用成长营养剂的卡牌")}
+            emptyText={t("当前没有可获得经验的已持有出战卡（未满级且有成长）。")}
             onSelect={(cid) => setSelectedTarget(cid)}
           />
         )}
@@ -1359,7 +1494,7 @@ export default function WidgetDrawerModal({
       <button
         type="button"
         className="gi-btn"
-        disabled={busy || !view.ready}
+        disabled={busy || !view.ready || (activeChoice === "growth" && !effTarget)}
         onClick={(e) =>
           submit(
             {
@@ -1417,7 +1552,7 @@ export default function WidgetDrawerModal({
                 disabled: true,
               };
     const activeChoice = selectedChoice && !(selectedChoice === "card" && cardWishDisabled) ? selectedChoice : "pack";
-    const genieCoinsPreview = view.previewCoins ?? 110;
+    const genieCoinsPreview = view.previewCoins ?? resolveCardLevelValue("015", view.level, 110);
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
         <span className="gi-eyebrow">{t("三选一心愿")}</span>
@@ -1471,13 +1606,13 @@ export default function WidgetDrawerModal({
   } else if (cardId === "060") {
     /* ===== 060 失物速递 ===== */
     const activeChoice = selectedChoice || "card";
-    const parcelCoinsPreview = view.previewCoins ?? 28;
+    const parcelCoinsPreview = view.previewCoins ?? resolveCardLevelValue("060", view.level, 24);
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
         <span className="gi-eyebrow">{t("挑一个失物包裹签收")}</span>
         <div className="gi-wmodal-grid">
           {[
-            { id: "card", title: t("卡册遗失包裹"), sub: t("优先找回 1 张未收录低中阶卡") },
+            { id: "card", title: t("卡册遗失包裹"), sub: t("找回 1 张未收录的 B～H 级常规卡，收齐后改领金币") },
             { id: "spell", title: t("蜡封咒语卷轴"), sub: t("拾回 1 张实用咒语卡（含同行 / 漂流等探索咒语）") },
             {
               id: "coins",
@@ -1920,7 +2055,7 @@ export default function WidgetDrawerModal({
 
       const candidates =
         spec.needsTarget === "widget_card"
-          ? otherDeck.map((d) => ({
+          ? (cardId === "092" ? shadowTicketTargets : otherDeck).map((d) => ({
               cardId: d.cardId,
               name: d.manifest.title,
               rank: getCatalogCard(d.cardId)?.rank,
@@ -1929,42 +2064,60 @@ export default function WidgetDrawerModal({
               inDeck: true,
               subAffixes: d.subAffixes,
             }))
-          : deckOwnedCards.filter((c) => c.cardId !== cardId);
+          : deckOwnedCards.filter((c) => {
+              if (c.cardId === cardId) return false;
+              if (cardId === "032") return !c.maxed;
+              if (cardId === "033") {
+                const equipped = new Set(c.equippedAffixIds || []);
+                return Boolean(c.subAffixes?.some((affix) => equipped.has(affix.id) && affix.rank !== "SS"));
+              }
+              return true;
+            });
       const effTarget = candidates.some((c) => c.cardId === selectedTarget)
         ? selectedTarget
         : candidates[0]?.cardId || "";
       const picked = candidates.find((c) => c.cardId === effTarget);
       const pickedName = picked ? displayName(picked.cardId, picked.name) : "";
-      const items: BookCardPickerItem[] = candidates.map((c) => ({
-        cardId: c.cardId,
-        name: c.name,
-        rank: c.rank,
-        number: c.number,
-        hasAltArt: c.hasAltArt,
-        inDeck: c.inDeck,
-        subAffixes: c.subAffixes,
-        meta:
-          cardId === "033"
-            ? c.subAffixes?.length
-              ? t("{h} 小时全词条升 SS", { h: durationHours })
-              : t("暂无副词条")
-            : cardId === "067"
-              ? t("{h} 小时临时等级 +1", { h: durationHours })
-              : cardId === "032" && candy
-                ? candy.bonusChance > 0
-                  ? t("经验 +{a}~{b}", { a: candy.base, b: candy.base + 1 })
-                  : t("经验 +{a}", { a: candy.base })
-                : cardId === "092"
-                  ? t("短周期立刻就绪 / 长蓄力 +{pct}%", { pct: shadowPct })
-                  : t("设为目标"),
-      }));
+      const items: BookCardPickerItem[] = candidates.map((c) => {
+        const equippedAffixIds = "equippedAffixIds" in c ? c.equippedAffixIds : undefined;
+        return {
+          cardId: c.cardId,
+          name: c.name,
+          rank: c.rank,
+          number: c.number,
+          hasAltArt: c.hasAltArt,
+          inDeck: c.inDeck,
+          subAffixes: cardId === "033"
+            ? c.subAffixes?.filter((affix) => equippedAffixIds?.includes(affix.id))
+            : c.subAffixes,
+          meta:
+            cardId === "033"
+              ? c.subAffixes?.some((affix) => equippedAffixIds?.includes(affix.id) && affix.rank !== "SS")
+                ? t("{h} 小时全词条升 SS", { h: durationHours })
+                : t("暂无副词条")
+              : cardId === "067"
+                ? t("{h} 小时临时等级 +1", { h: durationHours })
+                : cardId === "032" && candy
+                  ? candy.bonusChance > 0
+                    ? t("经验 +{a}~{b}", { a: candy.base, b: candy.base + 1 })
+                    : t("经验 +{a}", { a: candy.base })
+                  : cardId === "092"
+                    ? t("短周期立刻就绪 / 长蓄力 +{pct}%", { pct: shadowPct })
+                    : t("设为目标"),
+        };
+      });
       bodyContent = (
         <div className="gi-wmodal-stage-pad">
           <BookCardPicker
             items={items}
             selectedId={effTarget}
             selectTone="coral"
-            heading={t("选择目标卡牌 · 剩余 {progress}，用空可在回收屋恢复", { progress: tx(view.progressLabel) })}
+            heading={
+              cardId === "033"
+                ? t("选择有已装备副词条的目标卡牌 · 剩余 {progress}", { progress: tx(view.progressLabel) })
+                : t("选择目标卡牌 · 剩余 {progress}，用空可在回收屋恢复", { progress: tx(view.progressLabel) })
+            }
+            emptyText={cardId === "033" ? t("当前没有可提升的已装备副词条卡牌，饼干不会产生效果。") : undefined}
             onSelect={(cid) => setSelectedTarget(cid)}
           />
         </div>

@@ -426,8 +426,8 @@ export function journeyGaugeMax(
   if (eventsDone >= 45) base = 220;
   else if (eventsDone >= 25) base = 170;
   else if (eventsDone >= 10) base = 130;
-  const modifier = Math.max(0.5, Math.min(1, Number(thresholdMult) || 1));
-  return Math.round(base * modifier);
+  const modifier = Number(thresholdMult);
+  return Number.isFinite(modifier) && modifier > 0 ? Math.max(1, Math.round(base * modifier)) : base;
 }
 
 function addJourneyProgress(gauge: EventGauge, gain: number): void {
@@ -631,6 +631,13 @@ export interface JourneyEventMods {
   villagerCoinUnits?: number;
   hasBlankMap?: boolean;
   hasWanderingRuby?: boolean;
+  /** Ruby deposits are snapshotted when the journey occurs, before a later claim. */
+  wanderingRubyMovedCoins?: number;
+  wanderingRubyStayedCoins?: number;
+  /** Active-slot index of the source, including a 035 -> 076 mimic. */
+  wanderingRubySlotIdx?: number;
+  /** 010 is consumed by the dynamic story selector; keep the live value in the journey context. */
+  rareStoryWeightMult?: number;
   activeDeck?: string[];
   gmExcludedIds?: string[];
 }
@@ -764,14 +771,25 @@ export function applyPostEventPassives(
   if (mods.hasWanderingRuby || deck.includes("076")) {
     if (!bookState.widgets) bookState.widgets = {};
     const w76 = bookState.widgets["076"] || { cardId: "076", custom: {} };
-    const idx = deck.indexOf("076");
+    const configuredIdx = Number(mods.wanderingRubySlotIdx);
+    const idx = Number.isInteger(configuredIdx) && configuredIdx >= 0
+      ? configuredIdx
+      : deck.indexOf("076");
     const lastIdx = typeof w76.custom?.lastEventSlotIdx === "number" ? w76.custom.lastEventSlotIdx : -1;
     let stale = Math.floor(Number(w76.custom?.staleEvents) || 0);
+    const movedCoins = Math.max(0, Math.round(Number(mods.wanderingRubyMovedCoins) || RUBY_MOVED_COINS));
+    const stayedCoins = Math.max(0, Math.round(Number(mods.wanderingRubyStayedCoins) || RUBY_STAYED_COINS));
     if (idx !== lastIdx) {
       res.rubyMoved = true;
       stale = 0;
       const prevGold = Math.floor(Number(w76.custom?.roamCoins) || 0);
-      w76.custom = { ...(w76.custom || {}), lastEventSlotIdx: idx, staleEvents: 0, roamCoins: prevGold + RUBY_MOVED_COINS };
+      w76.custom = {
+        ...(w76.custom || {}),
+        lastEventSlotIdx: idx,
+        staleEvents: 0,
+        roamCoins: prevGold + movedCoins,
+        roamCoinsFrozen: true,
+      };
     } else {
       stale += 1;
       const prevGold = Math.floor(Number(w76.custom?.roamCoins) || 0);
@@ -779,7 +797,8 @@ export function applyPostEventPassives(
         ...(w76.custom || {}),
         lastEventSlotIdx: idx,
         staleEvents: stale,
-        roamCoins: stale < 3 ? prevGold + RUBY_STAYED_COINS : prevGold,
+        roamCoins: stale < 3 ? prevGold + stayedCoins : prevGold,
+        roamCoinsFrozen: true,
       };
     }
     bookState.widgets["076"] = w76;

@@ -673,7 +673,7 @@ function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, a
           )}
           {status.length > 0 || hasDecoy ? (
             <BattleStatusList
-              statuses={status.length > 0 ? status : [{ id: "decoy", label: t("赝品诱饵"), short: t("被偷时可能掉包"), detail: t("对手发动偷窃时，有机会把目标换成赝品，并令对手震晕一回合。"), count: 1, unit: "" }]}
+              statuses={status.length > 0 ? status : [{ id: "decoy", label: t("赝品诱饵"), short: t("被偷时可能掉包"), detail: t("对手发动偷窃时，有 45% 机会把目标换成赝品，并令对手震晕一回合。"), count: 1, unit: "" }]}
               side="player"
               ariaLabel={t("你的防护")}
               onSelect={onStatus}

@@ -549,6 +549,10 @@ const patternsJa = [
     (_, name) => `影武者切符で代行し、「${tCard(name, "ja")}」のチャージ進行を +30% 早送り！`,
   ],
   [
+    /^撕下影武者套票代班，「([^」]+)」奇蛋孵化进度快进 \+(\d+(?:\.\d+)?)\/(\d+) 格！$/,
+    (_, name, steps, total) => `影武者切符で代行し、「${tCard(name, "ja")}」の奇卵孵化を +${steps}/${total} マス早送り！`,
+  ],
+  [
     /^撕下影武者套票，「([^」]+)」立刻蓄满就绪！$/,
     (_, name) => `影武者切符を切り、「${tCard(name, "ja")}」が即座に準備完了！`,
   ],
@@ -1020,6 +1024,10 @@ const patternsEn = [
   [
     /^撕下影武者套票代班，「([^」]+)」蓄力进度快进 \+30%！$/,
     (_, name) => `Tore a Swap Ticket: "${tCard(name, "en")}" charge progress fast-forwarded +30%!`,
+  ],
+  [
+    /^撕下影武者套票代班，「([^」]+)」奇蛋孵化进度快进 \+(\d+(?:\.\d+)?)\/(\d+) 格！$/,
+    (_, name, steps, total) => `Tore a Swap Ticket: "${tCard(name, "en")}" Master Egg hatch progress advanced +${steps}/${total} cells!`,
   ],
   [
     /^撕下影武者套票，「([^」]+)」立刻蓄满就绪！$/,

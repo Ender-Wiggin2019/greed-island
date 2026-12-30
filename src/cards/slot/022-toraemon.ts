@@ -6,7 +6,7 @@ const MIN_MS = 60 * 1000;
 const LEVEL_STAT = Object.freeze({
   label: "单份产金",
   min: 16,
-  max: 28,
+  max: 22,
   unit: "coin" as const,
 });
 

@@ -140,7 +140,7 @@ export default React.memo(function CardFace({
   const roleBadge = !full && card ? getCardRoleBadge(card) : null;
   const primaryEffect = !full && card && isGameDeckCard(card) ? getPrimaryAffixView(card, { hasAltArt: full }) : null;
   const specialEffect = !full && !primaryEffect && card?.id ? getSpecialCardEffect(card.id) : null;
-  const rawGameplayLine = primaryEffect?.effectLine || (card?.id === "607" ? "抽到时立刻兑付 +15 金币现钞。" : specialEffect?.summary) || "";
+  const rawGameplayLine = primaryEffect?.effectLine || specialEffect?.summary || "";
   const faceDescription = rawGameplayLine
     ? (language === "zh" ? rawGameplayLine : tx(rawGameplayLine))
     : (card?.description || "");

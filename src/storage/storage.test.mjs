@@ -76,7 +76,7 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(welcome.pocket.charges, 0);
   assert.equal(welcome.session.adventure.tutorial.step, "done");
 
-  // An immediate second claim is empty; one 5-minute cycle later +10 is ready.
+  // The legacy tutorial pays +10 once. The first live 5-minute unit is worth 16.
   const immediate = await api("pocket/claim", { method: "POST" });
   assert.equal(immediate.claimed, false);
   assert.equal(immediate.earnedCoins, 0);
@@ -85,7 +85,7 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   const firstPocket = await api("auth/me");
   assert.equal(firstPocket.coins, 10);
   assert.equal(firstPocket.pocket.charges, 1);
-  assert.equal(firstPocket.pocket.claimableCoins, 10);
+  assert.equal(firstPocket.pocket.claimableCoins, 16);
 
   // Buy a basic pack (10)
   const open = await api("packs/relic/open", {
@@ -112,19 +112,21 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(replay.coinDelta, -10);
   assert.deepEqual(replay.cards.map((card) => card.id), open.cards.map((card) => card.id));
 
-  // Advance 25 minutes -> no silent uncapped accrual, pocket caps strictly at 3 charges (+30 coins)
+  // The only eligible card was 022. Its first duplicate raises the value of
+  // future units to 17. The existing one keeps its value of 16.
   clock += 25 * 60_000;
   const beforeClaim = await api("auth/me");
   assert.equal(beforeClaim.coins, afterOpenCoins);
   assert.equal(beforeClaim.pocket.charges, 3);
-  assert.equal(beforeClaim.pocket.claimableCoins, 30);
+  assert.equal(beforeClaim.pocket.coinsPerCharge, 17);
+  assert.equal(beforeClaim.pocket.claimableCoins, 16 + 17 + 17);
   assert.equal(beforeClaim.pocket.isFull, true);
 
   const capClaim = await api("pocket/claim", { method: "POST" });
   assert.equal(capClaim.claimed, true);
   assert.equal(capClaim.claimedCharges, 3);
-  assert.equal(capClaim.earnedCoins, 30);
-  assert.equal(capClaim.coins, afterOpenCoins + 30);
+  assert.equal(capClaim.earnedCoins, beforeClaim.pocket.claimableCoins);
+  assert.equal(capClaim.coins, afterOpenCoins + 50);
   assert.equal(capClaim.pocket.charges, 0);
 
   assert.equal((await api("history")).openings.length, 2);

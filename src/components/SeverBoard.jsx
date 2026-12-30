@@ -10,7 +10,7 @@ import "../styles/sever.css";
 
 /* ============================================================================
  * 断缘剪影板 — № 014 断缘之剪 in Book! (docs/gameplay-v4.md §4.3 / §9).
- * 1–5 cut slots (014 level → Lv.2/3/4/5 at 5/15/30/50 exp). A regular slot
+ * The 014 growth table defines the available slots at each level. A regular slot
  * card placed here is torn along the middle and never drops from packs again.
  *   in : drag a card from the binder onto a slot (BookStage owns the drag and
  *        hit-tests [data-sever-slot]), or tap an empty slot → compact picker
@@ -26,7 +26,6 @@ import "../styles/sever.css";
  *   onCardPointerDown(event, cardId)  → start dragging a torn card out
  * ============================================================================ */
 
-export const SEVER_MAX_SLOTS = 5;
 const SEVER_LEVELS = GROWTH_DEFS["014"]?.levels || [0, 5, 15, 30, 50];
 
 function TornCard({ id, variant = "normal", fresh = false }) {
@@ -99,12 +98,14 @@ const SeverBoard = forwardRef(function SeverBoard(
 
   if (!sever?.active) return null;
 
-  const open = Math.max(1, Math.min(SEVER_MAX_SLOTS, Number(sever.slots) || 1));
+  const open = Math.max(1, Math.floor(Number(sever.slots) || 1));
   const busy = Boolean(busyId) || disabled;
   const shown = cards.slice(0, open);
   const full = shown.length >= open;
   const g = sever.progress != null ? { progress: sever.progress } : growthView("014", sever.exp || 0);
   const thresholds = Array.isArray(sever.thresholds) ? sever.thresholds : SEVER_LEVELS;
+  const counts = sever.slotCounts ?? thresholds.map((_, index) => index + 1);
+  const total = Math.max(open, counts.at(-1) || 1);
   const maxed = sever.nextExp == null;
   const expText = maxed
     ? t("满级")
@@ -119,9 +120,11 @@ const SeverBoard = forwardRef(function SeverBoard(
   };
 
   const slots = [];
-  for (let i = 0; i < SEVER_MAX_SLOTS; i += 1) {
+  for (let i = 0; i < total; i += 1) {
     if (i >= open) {
-      const need = thresholds[i] ?? null;
+      const levelIndex = counts.findIndex((count) => count >= i + 1);
+      const lv = levelIndex + 1;
+      const need = thresholds[levelIndex] ?? null;
       slots.push(
         <div
           key={`lock-${i}`}
@@ -131,14 +134,14 @@ const SeverBoard = forwardRef(function SeverBoard(
           role="listitem"
           aria-label={
             need != null
-              ? t("第 {idx} 剪位 · 014 升到 Lv.{lv}（经验 {need}）解锁", { idx: i + 1, lv: i + 1, need })
-              : t("第 {idx} 剪位 · 014 升到 Lv.{lv} 解锁", { idx: i + 1, lv: i + 1 })
+              ? t("第 {idx} 剪位 · 014 升到 Lv.{lv}（经验 {need}）解锁", { idx: i + 1, lv, need })
+              : t("第 {idx} 剪位 · 014 升到 Lv.{lv} 解锁", { idx: i + 1, lv })
           }
           title={need != null ? t("剪缘经验 {need} 解锁", { need }) : undefined}
           onClick={() => playLockedTap()}
         >
           <LockMark size={compact ? 12 : 14} />
-          <b>Lv.{i + 1}</b>
+          <b>Lv.{lv}</b>
         </div>,
       );
       continue;
@@ -209,6 +212,7 @@ const SeverBoard = forwardRef(function SeverBoard(
       ref={setRefs}
       className={"sv-board" + (armed ? " is-armed" : "") + (busy ? " is-busy" : "") + (compact ? " is-compact" : "")}
       data-sever-board=""
+      data-wide={total > 5 ? total : undefined}
       aria-label={t("断缘剪影板")}
     >
       <div className="sv-grid">

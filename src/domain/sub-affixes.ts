@@ -1,3 +1,5 @@
+import { repeatedChance } from "./effect-scaling.ts";
+
 /* ============================================================================
  * GREED ISLAND v2 — Scarce A/S/SS Auxiliary Sub-Affixes (v6 Finalized)
  *
@@ -232,7 +234,7 @@ export function rollSubAffixV5(options: RollSubAffixOptions = {}): SubAffix | nu
 
   const isAlt = variant === "alt";
   if (!isAlt && !guaranteed) {
-    const chance = Math.min(1, NORMAL_SUB_AFFIX_CHANCE * Math.max(1, awakenRateMult));
+    const chance = repeatedChance(NORMAL_SUB_AFFIX_CHANCE, Math.max(1, awakenRateMult));
     if (random() >= chance) return null;
   }
 

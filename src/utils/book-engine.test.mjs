@@ -760,6 +760,12 @@ test("v6 keeps 055 grudge separate from permanent copies and ignores legacy acti
   assert.equal(consumeRevenge(state), true);
   assert.equal(ready(), false);
   assert.equal(consumeRevenge(state), false);
+  state.widgets["055"].custom.grudge = 4;
+  assert.equal(consumeRevenge(state), true);
+  assert.equal(state.widgets["055"].custom.grudge, 1, "V6 revenge consumes exactly 3 layers from 4/5");
+  state.widgets["055"].custom.grudge = 5;
+  assert.equal(consumeRevenge(state), true);
+  assert.equal(state.widgets["055"].custom.grudge, 2, "V6 revenge leaves 2 layers after a 5-layer trigger");
   assert.deepEqual(state.cardExp, { "055": 4 });
 });
 
@@ -831,7 +837,47 @@ test("v6 035 变色龙猫 stacks 052 珍珠蝗虫 pearl payouts and 018 same-pac
     isPaid: true,
     now: 1_000,
   });
-  assert.equal(pearlRes.instantCoins, ECONOMY.pearlCoins * 2);
+  // The physical Lv.1 052 pays 48; its Lv.1 035 mimic pays the same growth
+  // value after the already-resolved 50% copy multiplier, not a second full
+  // 48-coin payout.
+  assert.equal(pearlRes.instantCoins, ECONOMY.pearlCoins + Math.round(ECONOMY.pearlCoins * 0.5));
+
+  const pearlMax = book(["052"]);
+  pearlMax.state.schemaVersion = 6;
+  pearlMax.state.cardExp = { "052": 24 };
+  pearlMax.state.economy.availableCents = 20000;
+  const pearlMaxRes = performPackOpenBookEffects({
+    bookState: pearlMax.state,
+    draws: [{ id: "060", variant: "normal" }],
+    ownedBefore: pearlMax.owned,
+    ownedCardIds: pearlMax.owned,
+    altCardIds: new Set(),
+    catalogById,
+    pack: { id: "relic" },
+    chargeCost: ECONOMY.pearlSpend,
+    isPaid: true,
+    now: 1_000,
+  });
+  assert.equal(pearlMaxRes.instantCoins, 90, "V6 052 reads its Lv.7 growth value in the real open path");
+
+  const pearlMimicMax = book(["052", "035"]);
+  pearlMimicMax.state.schemaVersion = 6;
+  pearlMimicMax.state.cardExp = { "035": 32 };
+  pearlMimicMax.state.economy.availableCents = 20000;
+  pearlMimicMax.state.widgets = { "035": { cardId: "035", targetCardId: "052" } };
+  const pearlMimicMaxRes = performPackOpenBookEffects({
+    bookState: pearlMimicMax.state,
+    draws: [{ id: "060", variant: "normal" }],
+    ownedBefore: pearlMimicMax.owned,
+    ownedCardIds: pearlMimicMax.owned,
+    altCardIds: new Set(),
+    catalogById,
+    pack: { id: "relic" },
+    chargeCost: ECONOMY.pearlSpend,
+    isPaid: true,
+    now: 1_000,
+  });
+  assert.equal(pearlMimicMaxRes.instantCoins, 48 + Math.round(90 * 0.74), "035 Lv.7 uses its 74% resolved copy multiplier");
 
   const streak = book(["018", "035"]);
   streak.state.schemaVersion = 6;
